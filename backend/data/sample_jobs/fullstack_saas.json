@@ -1,0 +1,6 @@
+{
+  "title": "Full Stack Engineer (Next.js / NestJS)",
+  "company": "Ledgerly",
+  "location": "Remote (EMEA)",
+  "description": "Ledgerly builds accounting automation for small businesses.\n\nYou will\n- Build product features across a Next.js frontend and NestJS backend in TypeScript.\n- Design PostgreSQL schemas and write efficient queries.\n- Implement authentication, authorization and audit logging for a multi-tenant SaaS.\n- Write unit and integration tests and take part in code review.\n\nYou have\n- 2+ years with TypeScript, React/Next.js and Node.js.\n- Experience with PostgreSQL and REST API design.\n- Familiarity with Docker and CI/CD (GitHub Actions).\n- Bonus: GraphQL, Prisma, Stripe integrations."
+}

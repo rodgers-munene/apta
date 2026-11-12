@@ -1,0 +1,6 @@
+{
+  "title": "Mobile Developer (Flutter)",
+  "company": "SokoPay",
+  "location": "Nairobi, Kenya",
+  "description": "SokoPay builds mobile payments for informal retailers.\n\nYou will\n- Build and ship cross-platform apps in Flutter/Dart for Android and iOS.\n- Integrate REST APIs, Firebase (auth, Firestore, push notifications) and M-Pesa.\n- Support offline-first flows and sync.\n- Publish to Google Play and the App Store.\n\nYou bring\n- Production Flutter experience.\n- Firebase and state management (Bloc, Riverpod or Provider).\n- Testing of mobile apps.\n- Bonus: native Android (Kotlin), fintech experience."
+}

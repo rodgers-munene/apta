@@ -1,0 +1,143 @@
+/* ATS-friendly resume styles. Shared by the browser preview and WeasyPrint.
+   Page size is set in the template (@page size); margins live here. */
+
+@page {
+  margin: 14mm 15mm;
+}
+
+:root {
+  --ink: #111;
+  --muted: #444;
+  --rule: #999;
+}
+
+* { box-sizing: border-box; }
+
+html {
+  /* Liberation Sans has Arial's metrics; both are safe for ATS text extraction. */
+  font-family: "Liberation Sans", Arial, Helvetica, sans-serif;
+  font-size: 10pt;
+  line-height: 1.3;
+  color: var(--ink);
+  background: #fff;
+}
+
+body { margin: 0; }
+
+/* Browser preview: show the sheet at its printed width. */
+@media screen {
+  html { background: #e9e9e9; }
+  body {
+    width: 210mm;
+    min-height: 297mm;
+    margin: 24px auto;
+    padding: 14mm 15mm;
+    background: #fff;
+    box-shadow: 0 1px 4px rgba(0, 0, 0, 0.2);
+  }
+}
+
+a { color: inherit; text-decoration: none; }
+
+header { margin-bottom: 7pt; }
+
+h1 {
+  font-size: 18pt;
+  line-height: 1.1;
+  margin: 0;
+  letter-spacing: 0.2pt;
+}
+
+.headline {
+  font-size: 10.5pt;
+  margin: 2pt 0 0;
+}
+
+.contact {
+  font-size: 9pt;
+  color: var(--muted);
+  margin: 3pt 0 0;
+}
+
+.sep { color: var(--rule); padding: 0 1pt; }
+.contact .item { white-space: nowrap; }
+
+section { margin-top: 8pt; }
+
+h2 {
+  font-size: 10.5pt;
+  text-transform: uppercase;
+  letter-spacing: 0.6pt;
+  margin: 0 0 4pt;
+  padding-bottom: 1.5pt;
+  border-bottom: 0.75pt solid var(--rule);
+  /* Keep a heading with the first lines of its section. */
+  break-after: avoid;
+}
+
+p { margin: 0; }
+
+.entry { margin-bottom: 5pt; }
+.entry:last-child { margin-bottom: 0; }
+
+.entry-head {
+  /* Flex keeps title and dates in document order, so parsers read them
+     together (absolute or floated dates are drawn out of order). The
+     heading gets a fixed share because WeasyPrint won't shrink a flex item
+     to make room for the dates. */
+  display: flex;
+  justify-content: space-between;
+  align-items: baseline;
+  break-after: avoid;
+}
+
+h3 {
+  width: 79%;
+  font-size: 10pt;
+  font-weight: normal;
+  margin: 0;
+}
+
+.role, .org { font-weight: bold; }
+
+.dates {
+  white-space: nowrap;
+  text-align: right;
+  font-size: 9.5pt;
+  color: var(--muted);
+}
+
+.meta {
+  font-size: 9pt;
+  color: var(--muted);
+  margin-top: 0.5pt;
+}
+
+ul {
+  margin: 2pt 0 0;
+  padding-left: 12pt;
+}
+
+li {
+  margin: 0 0 1.5pt;
+  padding-left: 1pt;
+  break-inside: avoid;
+}
+
+.skills p { margin-bottom: 1.5pt; }
+.label { font-weight: bold; }
+
+.certifications ul { margin-top: 0; }
+
+/* Compact density: used when the normal layout runs past one page.
+   Still 9.5pt body text, which stays readable and parses the same. */
+body.compact { font-size: 9.5pt; line-height: 1.22; }
+body.compact h1 { font-size: 16pt; }
+body.compact header { margin-bottom: 5pt; }
+body.compact section { margin-top: 6pt; }
+body.compact h2 { font-size: 10pt; margin-bottom: 3pt; }
+body.compact h3 { font-size: 9.5pt; }
+body.compact .dates { font-size: 9pt; }
+body.compact .entry { margin-bottom: 4pt; }
+body.compact li { margin-bottom: 1pt; }
+body.compact .skills p { margin-bottom: 1pt; }

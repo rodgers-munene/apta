@@ -1,0 +1,99 @@
+# Apta
+
+A human-in-the-loop job application pipeline. Apta takes in job postings, runs an LLM keyword-gap analysis against a master CV, writes tailored resume bullets and a cover letter, and renders an ATS-friendly PDF after you approve it.
+
+| Path        | Stack                                                     |
+|-------------|-----------------------------------------------------------|
+| `backend/`  | FastAPI, SQLAlchemy 2 (async), Alembic, Groq, Jinja2, WeasyPrint |
+| `frontend/` | Next.js 15 (App Router), TypeScript, Tailwind v4, pnpm    |
+| `schema.sql`| Plain-SQL dump of the current schema, for reference only. Alembic is the source of truth. |
+
+## Run locally
+
+```bash
+cp .env.example .env        # add GROQ_API_KEY
+docker compose up --build
+```
+
+- Web: http://localhost:3000
+- API: http://localhost:8000, which redirects to the interactive Swagger docs at `/docs` (ReDoc at `/redoc`, health check at `/health`)
+- The API runs `alembic upgrade head` on start.
+
+### Load your master CV
+
+```bash
+cp backend/data/master_cv.example.json backend/data/master_cv.json   # then edit; file is gitignored
+docker compose exec api python -m scripts.seed_cv
+```
+
+Each run with changed content creates a new active version, and rerunning an unchanged file does nothing. Give every role, project and highlight a unique lowercase `id` (e.g. `acme-latency`) and keep it stable across edits, because tailored bullets cite these ids. Dates use `YYYY-MM`.
+
+CV endpoints: `GET /cv/active`, `GET /cv/versions`, `GET /cv/{id}`, `POST /cv`, `POST /cv/{id}/activate`.
+
+Job endpoints: `POST /jobs`, `POST /jobs/bulk`, `GET /jobs` (filters: `status` (repeatable), `fetched_on`, `q`; `sort`/`order`/`limit`/`offset`), `GET /jobs/{id}`, `PATCH /jobs/{id}`. Posting the same `source_url` again returns the existing job (200) after tracking params are stripped. By hand, a job can only be rejected or requeued; the other statuses are set by the pipeline.
+
+### Tailoring
+
+`POST /jobs/{id}/tailor` (optional body `{"instructions": "..."}`) returns 202 with the job in `analyzing` and runs in the background: Groq (`GROQ_MODEL`, default `openai/gpt-oss-120b`) gets the active CV without contact details, the output is checked against the CV (cited highlight ids, no new numbers, every role present) with one repair call if needed, and the result is stored as draft revision N+1 (earlier drafts become `superseded`). Poll `GET /jobs/{id}` until it is `in_review` or `failed`; on failure `error` says why, and tailoring again retries. Allowed from `queued`, `in_review` and `failed`. Jobs stuck in `analyzing` by a restart are marked `failed` on startup. Each draft's `generation_meta` records attempts, repaired problems, token usage and keyword cross-check flags.
+
+Job descriptions are cleaned before prompting (HTML stripped, EEO/accommodation/privacy boilerplate dropped, cut to `JD_MAX_CHARS`, default 6000). Output checks come in three kinds: **errors** (unknown highlight ids, numbers not in the CV, missing roles, bullet counts, a tool named in a bullet or cover-letter sentence for a role/project whose CV entry doesn't show it) trigger a repair call and fail the run if they persist; **auto-fixes** (skills not spelled as in the CV are dropped, "missing" keywords that appear in the CV move to matched) are applied in code and listed in `generation_meta.auto_fixes`; **warnings** (filler words, cover-letter length, company not named, a project called an employer) are stored in `generation_meta.warnings` for review. Each LLM call is logged with model, latency, tokens and problem count.
+
+Try the prompt without the DB pipeline: `docker compose exec api python -m scripts.try_tailor [job.json]`. Evaluate a prompt version over a folder of postings: `docker compose exec api python -m scripts.eval_tailor [folder]` (writes `data/eval/<prompt_version>/`, gitignored; paced for the rate limit). Drop real postings into `backend/data/sample_jobs/` as `{title, company, location, description}` JSON. Prompt history: `tailor_v3` needed a repair on 5/10 sample postings (skill spelling) and tied tools to the wrong job in cover letters; `tailor_v4` fixed skills in code (9/10 first try, ~5.9k tokens avg) and catches tool misattribution; `tailor_v5` writes cover letters in the first person. Cover letters can still overstate soft claims ("high-traffic", "led a team"), which no check catches, so read them before approving. The free tier also has a daily token cap, which `eval_tailor` stops at (today it ran out after about 25 runs). On Groq's free tier (8000 tokens/min) a tailoring run uses about 4k tokens, 8-9k with a repair, so back-to-back runs may wait on the rate limit.
+
+### Tests
+
+```bash
+docker compose exec api pytest          # or: cd backend && .venv/bin/pytest
+```
+
+Tests run against a separate `apta_test` database that is created and migrated automatically. Each test is rolled back, so your real data is never touched.
+
+### Using Neon instead of local Postgres
+
+Set `DATABASE_URL` in `.env` to your Neon URL. Use the asyncpg driver and SSL:
+`postgresql+asyncpg://USER:PASS@ep-xxx.neon.tech/apta?ssl=require`. Then remove the
+`DATABASE_URL` override and the `depends_on: db` block from the `api` service in
+`docker-compose.yml`.
+
+### Backend without Docker
+
+```bash
+cd backend
+python -m venv .venv && .venv/bin/pip install -r requirements.txt
+.venv/bin/alembic upgrade head
+.venv/bin/uvicorn app.main:app --reload
+```
+
+
+### Resume template
+
+`backend/app/templates/resume.html.j2` + `resume.css` (inlined into the HTML, so browser preview and WeasyPrint see the same thing). It's ATS-friendly:
+- one column with standard headings;
+- real text only: no tables, icons or images;
+- embedded Liberation Sans, which has Arial's metrics;
+- title and dates kept in document order, so extracted text reads correctly.
+
+The template takes a flat view model (documented at the top of the template), `page_size` (`A4`/`Letter`) and `density` (`normal`/`compact`, for CVs that overflow one page). Preview it: `docker compose exec -u "$(id -u):$(id -g)" api python -m scripts.preview_resume [view.json] [--density compact] [--page-size Letter]` writes `backend/data/preview/resume.html` and `.pdf` (gitignored) and prints the page count. `backend/data/sample_resume.json` is a fictional sample.
+
+### Rendering a draft
+
+`GET /drafts/{id}/preview` returns the draft as resume HTML, built by `app/services/render.py`:
+- **The draft supplies the wording.** That means the summary, the bullets and which skills to emphasize, all taken from `content`, so your edits show up.
+- **The CV the draft was made from supplies the facts.** Titles, companies, dates and contact details come from that CV version (`master_cv_id`), so an edit can't change an employer or a date. A later CV version doesn't change older drafts.
+- **Roles and projects keep the CV's order.** One you remove from the draft is left out. A `ref_id` that isn't in the CV returns 422.
+- **`skills_to_emphasize` comes first, as a "Key Skills" line.** It is removed from the CV's own groups, so no skill is listed twice. To hide whole groups, set `RESUME_OMIT_SKILL_GROUPS` to a comma-separated list such as `Soft Skills`.
+- **`?density=auto`, the default, uses the normal layout if it fits on one page, and compact otherwise.** The response headers `X-Resume-Density` and `X-Resume-Pages` report which layout was used and the page count. `?density=normal|compact` forces one layout. `?page_size=A4|Letter` overrides `RESUME_PAGE_SIZE`.
+
+## Data model
+
+- **master_cvs**: versioned and append-only. The whole CV is stored in `data` (JSONB), validated by `app/schemas/master_cv.py`. Each highlight has a stable `id`. A partial unique index allows only one `is_active` row.
+- **jobs**: the daily queue. Columns are title, company, description, source URL (unique, for dedupe), `status` (`queued → analyzing → in_review → approved | rejected | failed`) and `fetched_on`.
+- **tailored_drafts**: one row per LLM generation. A regeneration adds revision N+1. `ai_output` is the raw LLM response and is never changed. `content` holds your edits, and the PDF is rendered from it. Both follow `app/schemas/tailoring.py`. Each bullet cites the master-CV highlight ids it came from (`source_ids`), so the reviewer can check every claim. Only one draft per job can be approved.
+
+## Schema changes
+
+```bash
+cd backend
+.venv/bin/alembic revision --autogenerate -m "describe change"
+.venv/bin/alembic upgrade head
+```

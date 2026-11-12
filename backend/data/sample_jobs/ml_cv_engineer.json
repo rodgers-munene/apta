@@ -1,0 +1,6 @@
+{
+  "title": "Machine Learning Engineer, Computer Vision",
+  "company": "AgriSense",
+  "location": "Kigali, Rwanda (Hybrid)",
+  "description": "AgriSense helps farmers detect crop disease from phone photos.\n\nWhat you'll do\n- Train and deploy object detection and classification models (YOLO, EfficientNet).\n- Build inference APIs and data pipelines for image ingestion and labelling.\n- Optimise models for mobile and edge devices (TFLite, ONNX).\n- Monitor model performance in production.\n\nWhat we need\n- Python, PyTorch or TensorFlow.\n- Experience shipping a computer vision model to real users.\n- Cloud storage and a backend framework (FastAPI or Flask).\n- Bonus: MLOps tools (MLflow, Weights & Biases), agriculture domain knowledge."
+}

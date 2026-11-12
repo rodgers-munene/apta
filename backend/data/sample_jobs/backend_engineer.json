@@ -1,0 +1,6 @@
+{
+  "title": "Backend Engineer (Python)",
+  "company": "Northwind Logistics",
+  "location": "Nairobi, Kenya (Hybrid)",
+  "description": "Northwind Logistics builds route-planning and fleet-tracking software for delivery companies across East Africa.\n\nWhat you'll do\n- Design and build REST APIs in Python (FastAPI or Django) backed by PostgreSQL.\n- Own features end to end: data modelling, API design, tests, and deployment.\n- Build multi-tenant services with role-based access control.\n- Containerise services with Docker and deploy to AWS.\n- Integrate third-party data feeds and build ingestion pipelines.\n- Work with product and frontend engineers (React/Next.js) on new features.\n\nRequirements\n- 2+ years building backend services in Python.\n- Strong SQL and PostgreSQL experience.\n- Experience with Docker and Linux servers.\n- Automated testing (pytest or similar).\n- Clear written communication.\n\nNice to have\n- Kubernetes, Terraform, or other infrastructure-as-code.\n- Experience with LLM APIs or ML in production.\n- Redis, Celery, or message queues.\n- Experience in logistics or marketplace products."
+}

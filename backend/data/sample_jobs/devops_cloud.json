@@ -1,0 +1,6 @@
+{
+  "title": "Cloud / DevOps Engineer",
+  "company": "Kijani Cloud",
+  "location": "Remote (Africa)",
+  "description": "We run infrastructure for 40+ fintech clients.\n\nThe role\n- Manage AWS infrastructure with Terraform and keep it reproducible.\n- Run containerised workloads on Kubernetes (EKS) with Helm.\n- Build CI/CD pipelines and improve deployment safety.\n- Set up observability: Prometheus, Grafana, centralised logging.\n- On-call rotation for production incidents.\n\nRequirements\n- 3+ years in DevOps/SRE.\n- AWS, Terraform, Docker, Kubernetes, Linux.\n- Scripting in Python or Bash.\n- AWS certification is a plus."
+}

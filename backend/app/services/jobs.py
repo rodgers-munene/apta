@@ -1,0 +1,159 @@
+import uuid
+from dataclasses import dataclass
+from datetime import date
+from urllib.parse import parse_qsl, urlencode, urlsplit, urlunsplit
+
+from sqlalchemy import Select, func, or_, select
+from sqlalchemy.dialects.postgresql import insert
+from sqlalchemy.ext.asyncio import AsyncSession
+from sqlalchemy.orm import defer
+
+from app.models import DraftStatus, Job, JobStatus, TailoredDraft
+from app.models.job import LOCKED_STATUSES, MANUAL_TRANSITIONS
+from app.schemas.job import JobCreate, JobSort, JobUpdate, SortOrder
+
+# Query params that only track where a click came from; dropping them lets the
+# same posting shared via different links dedupe to one row. Params that
+# identify the job (gh_jid, currentJobId, ...) are kept.
+_TRACKING_PARAMS = {"gclid", "fbclid", "trk", "trackingid", "refid", "ref", "src", "source"}
+
+
+def normalize_url(url: str) -> str:
+    parts = urlsplit(url.strip())
+    query = [
+        (k, v)
+        for k, v in parse_qsl(parts.query, keep_blank_values=True)
+        if not k.lower().startswith("utm_") and k.lower() not in _TRACKING_PARAMS
+    ]
+    path = parts.path.rstrip("/") or "/"
+    return urlunsplit((parts.scheme.lower(), parts.netloc.lower(), path, urlencode(query), ""))
+
+
+class JobConflict(Exception):
+    """A requested change is not allowed in the job's current state."""
+
+
+@dataclass
+class JobRow:
+    job: Job
+    match_score: int | None
+    revision_count: int
+
+
+def _with_draft_stats(stmt: Select) -> Select:
+    latest_score = (
+        select(TailoredDraft.match_score)
+        .where(TailoredDraft.job_id == Job.id, TailoredDraft.status != DraftStatus.superseded)
+        .order_by(TailoredDraft.revision.desc())
+        .limit(1)
+        .correlate(Job)
+        .scalar_subquery()
+    )
+    revision_count = (
+        select(func.count(TailoredDraft.id))
+        .where(TailoredDraft.job_id == Job.id)
+        .correlate(Job)
+        .scalar_subquery()
+    )
+    return stmt.add_columns(latest_score.label("match_score"), revision_count.label("revision_count"))
+
+
+async def get_row(session: AsyncSession, job_id: uuid.UUID) -> JobRow | None:
+    row = (await session.execute(_with_draft_stats(select(Job).where(Job.id == job_id)))).first()
+    return JobRow(*row) if row else None
+
+
+async def list_jobs(
+    session: AsyncSession,
+    *,
+    statuses: list[JobStatus] | None = None,
+    fetched_on: date | None = None,
+    q: str | None = None,
+    sort: JobSort = JobSort.fetched_on,
+    order: SortOrder = SortOrder.desc,
+    limit: int = 50,
+    offset: int = 0,
+) -> tuple[list[JobRow], int]:
+    filters = []
+    if statuses:
+        filters.append(Job.status.in_(statuses))
+    if fetched_on:
+        filters.append(Job.fetched_on == fetched_on)
+    if q:
+        pattern = f"%{q}%"
+        filters.append(or_(Job.title.ilike(pattern), Job.company.ilike(pattern)))
+
+    total = await session.scalar(select(func.count(Job.id)).where(*filters)) or 0
+
+    stmt = _with_draft_stats(select(Job).options(defer(Job.description)).where(*filters))
+    sort_col = {
+        JobSort.fetched_on: Job.fetched_on,
+        JobSort.created_at: Job.created_at,
+        JobSort.company: func.lower(Job.company),
+        JobSort.match_score: stmt.selected_columns.match_score,
+    }[sort]
+    primary = sort_col.asc() if order is SortOrder.asc else sort_col.desc()
+    stmt = stmt.order_by(primary.nulls_last(), Job.created_at.desc(), Job.id).limit(limit).offset(offset)
+
+    rows = (await session.execute(stmt)).all()
+    return [JobRow(*r) for r in rows], total
+
+
+async def _insert_or_get(session: AsyncSession, data: JobCreate) -> tuple[uuid.UUID, bool]:
+    values = data.model_dump(exclude_none=True, exclude={"source_url"})
+    url = normalize_url(str(data.source_url)) if data.source_url else None
+    if url is None:
+        job_id = await session.scalar(insert(Job).values(**values).returning(Job.id))
+        return job_id, True
+
+    job_id = await session.scalar(
+        insert(Job)
+        .values(**values, source_url=url)
+        .on_conflict_do_nothing(index_elements=[Job.source_url])
+        .returning(Job.id)
+    )
+    if job_id is not None:
+        return job_id, True
+    return await session.scalar(select(Job.id).where(Job.source_url == url)), False
+
+
+async def create(session: AsyncSession, data: JobCreate) -> tuple[uuid.UUID, bool]:
+    """Returns (job id, created). An already-ingested source_url returns the existing job."""
+    result = await _insert_or_get(session, data)
+    await session.commit()
+    return result
+
+
+async def create_many(
+    session: AsyncSession, items: list[JobCreate]
+) -> tuple[list[uuid.UUID], list[uuid.UUID]]:
+    created: list[uuid.UUID] = []
+    existing: list[uuid.UUID] = []
+    for item in items:
+        job_id, is_new = await _insert_or_get(session, item)
+        (created if is_new else existing).append(job_id)
+    await session.commit()
+    return created, existing
+
+
+async def update(session: AsyncSession, job: Job, changes: JobUpdate) -> Job:
+    fields = changes.model_dump(exclude_unset=True)
+    new_status = fields.pop("status", None)
+
+    if fields and job.status in LOCKED_STATUSES:
+        raise JobConflict(f"Job is {job.status.value}; its details can't be edited.")
+    if new_status is not None and new_status != job.status:
+        if new_status not in MANUAL_TRANSITIONS[job.status]:
+            allowed = sorted(s.value for s in MANUAL_TRANSITIONS[job.status]) or ["none"]
+            raise JobConflict(
+                f"Can't change status from {job.status.value} to {new_status.value}. "
+                f"Allowed: {', '.join(allowed)}."
+            )
+        job.status = new_status
+        if new_status is JobStatus.queued:
+            job.error = None
+
+    for key, value in fields.items():
+        setattr(job, key, value)
+    await session.commit()
+    return job

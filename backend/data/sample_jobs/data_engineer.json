@@ -1,0 +1,6 @@
+{
+  "title": "Data Engineer",
+  "company": "Mtaa Analytics",
+  "location": "Nairobi, Kenya (Hybrid)",
+  "description": "Mtaa Analytics turns retail transaction data into insights for FMCG brands.\n\nYou will\n- Build and maintain ETL/ELT pipelines ingesting data from many client sources.\n- Model data in PostgreSQL and a cloud warehouse (BigQuery or Snowflake).\n- Orchestrate jobs with Airflow and transform data with dbt.\n- Ensure data quality, testing and documentation.\n\nYou have\n- Strong SQL and Python.\n- Experience building data ingestion pipelines.\n- Airflow, dbt, and a cloud warehouse.\n- Bonus: Spark, streaming (Kafka), Docker."
+}

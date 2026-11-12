@@ -1,0 +1,141 @@
+{#-
+  ATS-friendly resume. One column, standard headings, real text only:
+  no tables, icons, images or multi-column layout, so parsers read it top to bottom.
+
+  Expects a `resume` view model (built by services/render.py from the master CV
+  and a draft):
+    name, headline?, contact: [str], links: [{label, url, text}],
+    summary?, experience: [{title, company, location?, dates, bullets: [str]}],
+    projects: [{name, role?, dates?, tech: [str], url?, bullets: [str]}],
+    skills: [{category, items: [str]}],
+    education: [{degree, institution, location?, dates?, details: [str]}],
+    certifications: [{name, issuer?, date?}]
+  plus `page_size` ("A4" or "Letter") and `density` ("normal" or "compact").
+-#}
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>{{ resume.name }} - Resume</title>
+<meta name="author" content="{{ resume.name }}">
+<style>
+@page { size: {{ page_size | default("A4") }}; }
+{% include "resume.css" %}
+</style>
+</head>
+<body class="{{ density | default('normal') }}">
+<header>
+  <h1>{{ resume.name }}</h1>
+  {%- if resume.headline %}
+  <p class="headline">{{ resume.headline }}</p>
+  {%- endif %}
+  <p class="contact">
+    {%- for item in resume.contact %}{% if not loop.first %} <span class="sep">|</span> {% endif %}<span class="item">{{ item }}</span>{% endfor %}
+    {%- for link in resume.links %}{% if resume.contact or not loop.first %} <span class="sep">|</span> {% endif %}<a class="item" href="{{ link.url }}">{{ link.text }}</a>{% endfor %}
+  </p>
+</header>
+
+{%- if resume.summary %}
+<section class="summary">
+  <h2>Summary</h2>
+  <p>{{ resume.summary }}</p>
+</section>
+{%- endif %}
+
+{%- if resume.experience %}
+<section class="experience">
+  <h2>Experience</h2>
+  {%- for job in resume.experience %}
+  <article class="entry">
+    <div class="entry-head">
+      <h3><span class="role">{{ job.title }}</span>, <span class="org">{{ job.company }}</span>{% if job.location %}, {{ job.location }}{% endif %}</h3>
+      {%- if job.dates %}
+      <span class="dates">{{ job.dates }}</span>
+      {%- endif %}
+    </div>
+    {%- if job.bullets %}
+    <ul>
+      {%- for bullet in job.bullets %}
+      <li>{{ bullet }}</li>
+      {%- endfor %}
+    </ul>
+    {%- endif %}
+  </article>
+  {%- endfor %}
+</section>
+{%- endif %}
+
+{%- if resume.projects %}
+<section class="projects">
+  <h2>Projects</h2>
+  {%- for project in resume.projects %}
+  <article class="entry">
+    <div class="entry-head">
+      <h3><span class="org">{{ project.name }}</span>{% if project.role %}, {{ project.role }}{% endif %}</h3>
+      {%- if project.dates %}
+      <span class="dates">{{ project.dates }}</span>
+      {%- endif %}
+    </div>
+    {%- if project.tech or project.url %}
+    <p class="meta">
+      {%- if project.tech %}{{ project.tech | join(", ") }}{% endif %}
+      {%- if project.tech and project.url %} <span class="sep">|</span> {% endif %}
+      {%- if project.url %}<a href="{{ project.url }}">{{ project.url_text or project.url }}</a>{% endif %}
+    </p>
+    {%- endif %}
+    {%- if project.bullets %}
+    <ul>
+      {%- for bullet in project.bullets %}
+      <li>{{ bullet }}</li>
+      {%- endfor %}
+    </ul>
+    {%- endif %}
+  </article>
+  {%- endfor %}
+</section>
+{%- endif %}
+
+{%- if resume.skills %}
+<section class="skills">
+  <h2>Skills</h2>
+  {%- for group in resume.skills %}
+  <p><span class="label">{{ group.category }}:</span> {{ group["items"] | join(", ") }}</p>
+  {%- endfor %}
+</section>
+{%- endif %}
+
+{%- if resume.education %}
+<section class="education">
+  <h2>Education</h2>
+  {%- for edu in resume.education %}
+  <article class="entry">
+    <div class="entry-head">
+      <h3><span class="role">{{ edu.degree }}</span>, <span class="org">{{ edu.institution }}</span>{% if edu.location %}, {{ edu.location }}{% endif %}</h3>
+      {%- if edu.dates %}
+      <span class="dates">{{ edu.dates }}</span>
+      {%- endif %}
+    </div>
+    {%- if edu.details %}
+    <ul>
+      {%- for detail in edu.details %}
+      <li>{{ detail }}</li>
+      {%- endfor %}
+    </ul>
+    {%- endif %}
+  </article>
+  {%- endfor %}
+</section>
+{%- endif %}
+
+{%- if resume.certifications %}
+<section class="certifications">
+  <h2>Certifications</h2>
+  <ul>
+    {%- for cert in resume.certifications %}
+    <li>{{ cert.name }}{% if cert.issuer %}, {{ cert.issuer }}{% endif %}{% if cert.date %} ({{ cert.date }}){% endif %}</li>
+    {%- endfor %}
+  </ul>
+</section>
+{%- endif %}
+</body>
+</html>

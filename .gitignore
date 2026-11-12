@@ -1,0 +1,19 @@
+.env
+.venv/
+__pycache__/
+*.pyc
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+backend/storage/pdfs/*
+!backend/storage/pdfs/.gitkeep
+
+node_modules/
+.next/
+frontend/out/
+
+# Personal CV data; only the example is committed.
+backend/data/master_cv.json
+docs/*.pdf
+backend/data/eval/
+backend/data/preview/

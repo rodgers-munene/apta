@@ -1,0 +1,68 @@
+{
+  "name": "Alex Rivera",
+  "headline": "Backend Engineer, distributed systems and data pipelines",
+  "contact": ["alex.rivera@example.com", "+1 555 010 0199", "Remote"],
+  "links": [
+    {"label": "GitHub", "url": "https://github.com/example", "text": "github.com/example"},
+    {"label": "LinkedIn", "url": "https://www.linkedin.com/in/example", "text": "linkedin.com/in/example"}
+  ],
+  "summary": "Backend engineer with 6 years building high-throughput APIs and event-driven data platforms in Python and Go. Rebuilt a logistics tracking pipeline on Kafka and designed idempotent payment APIs on PostgreSQL. Comfortable owning services from schema design to Kubernetes deployment.",
+  "experience": [
+    {
+      "title": "Senior Backend Engineer",
+      "company": "Northwind Logistics",
+      "location": "Remote",
+      "dates": "Mar 2022 - Present",
+      "bullets": [
+        "Rebuild the shipment-tracking ingestion path on Kafka and Go, cutting event-to-dashboard latency from minutes to seconds for 40,000 daily shipments.",
+        "Move batch workloads to spot instances on Kubernetes with checkpointed retries, reducing compute spend by 35%.",
+        "Mentor four engineers and run a design-review process for cross-team API changes.",
+        "Own the PostgreSQL schema for tracking events, including partitioning and retention policies."
+      ]
+    },
+    {
+      "title": "Backend Engineer",
+      "company": "BrightPay",
+      "location": "Austin, TX",
+      "dates": "Jun 2019 - Feb 2022",
+      "bullets": [
+        "Designed idempotent payment endpoints with Postgres advisory locks, eliminating duplicate charges on client retries.",
+        "Profiled and optimised the Python settlement service, raising sustained throughput 3x without new hardware.",
+        "Introduced Redis-backed rate limiting for partner APIs, protecting the ledger during traffic spikes.",
+        "Wrote the runbook and alerting for the nightly reconciliation job, cutting manual follow-ups to near zero."
+      ]
+    }
+  ],
+  "projects": [
+    {
+      "name": "pgwatch-lite",
+      "role": "Author",
+      "dates": "2023",
+      "tech": ["Go", "PostgreSQL"],
+      "url": "https://github.com/example/pgwatch-lite",
+      "url_text": "github.com/example/pgwatch-lite",
+      "bullets": [
+        "Built a lightweight detector that flags query-plan regressions from pg_stat_statements.",
+        "Adopted by several small teams; 600+ GitHub stars."
+      ]
+    }
+  ],
+  "skills": [
+    {"category": "Languages", "items": ["Python", "Go", "TypeScript", "SQL"]},
+    {"category": "Backend", "items": ["FastAPI", "gRPC", "REST", "Celery"]},
+    {"category": "Data", "items": ["PostgreSQL", "Kafka", "Redis", "dbt"]},
+    {"category": "Infrastructure", "items": ["AWS", "Docker", "Kubernetes", "Terraform", "GitHub Actions"]}
+  ],
+  "education": [
+    {
+      "degree": "B.S. Computer Science",
+      "institution": "University of Texas at Austin",
+      "location": "Austin, TX",
+      "dates": "Aug 2015 - May 2019",
+      "details": []
+    }
+  ],
+  "certifications": [
+    {"name": "AWS Certified Solutions Architect - Associate", "issuer": "Amazon Web Services", "date": "Apr 2023"}
+  ]
+}

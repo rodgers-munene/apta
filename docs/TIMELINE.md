@@ -1,0 +1,153 @@
+# Apta: 3-Week Build Timeline
+
+There are 15 working days, 5 per week. Each day lists what to build and what "done" means for that day. The week-level exit criteria are the gate for starting the next phase.
+
+**Day 0 (done, 2026-11-11):** monorepo scaffold, `docker-compose.yml`, FastAPI app with `/health`, SQLAlchemy models (`master_cvs`, `jobs`, `tailored_drafts`), initial Alembic migration, Pydantic shapes for the CV (`schemas/master_cv.py`) and the LLM output (`schemas/tailoring.py`), and the Next.js skeleton.
+
+---
+
+## Week 1: Backend & Intelligence (Phase 1)
+
+### Day 1: Master CV API and seed data (done)
+- Request/response schemas for the CV endpoints.
+- `GET /cv/active`, `GET /cv/versions`, `GET /cv/{id}`.
+- `POST /cv` validates against `MasterCVData`, inserts version N+1, and makes it the only active row in one transaction.
+- `scripts/seed_cv.py` loads your real CV from `backend/data/master_cv.json`, with stable highlight ids such as `acme-latency`.
+- **Done when:** your real CV is in the database, and an invalid payload returns 422 with a readable error.
+
+### Day 2: Jobs API and test harness (done)
+- `POST /jobs` (one job pasted by hand) and `POST /jobs/bulk`.
+- Dedupe on `source_url`: re-ingesting the same posting returns the existing row.
+- `GET /jobs` filters on `status` and `fetched_on`, sorts by date or match score, and paginates. `GET /jobs/{id}` returns one job.
+- `PATCH /jobs/{id}` for status changes (reject or requeue), with only valid transitions allowed.
+- pytest setup with a separate test database, a transaction rolled back per test, and an httpx `AsyncClient`.
+- **Done when:** the jobs endpoints have tests and they pass.
+
+### Day 3: Groq client and first prompt (done, 2026-11-12)
+- `services/groq_client.py`: async client with a timeout, JSON mode (`response_format={"type": "json_object"}`) and backoff on 429/5xx.
+- `prompts/tailor_v1.py`: system prompt that sends the job description, the master CV JSON, and the `TailoredContent` JSON schema. Hard rules in the prompt:
+  - never invent employers, dates or metrics;
+  - every bullet must cite `source_ids`;
+  - mirror the job description's terminology only where the CV supports it.
+- Validate the response with `TailoredContent.model_validate_json`. If validation fails, make one repair call that includes the validation errors.
+- **Done when:** a script turns one real job description into a valid `TailoredContent`.
+
+### Day 4: Tailoring pipeline (done, 2026-11-12)
+- `services/tailoring.py` runs the full flow:
+  1. Set the job to `analyzing`.
+  2. Call the LLM.
+  3. Check that every `source_ids` entry exists in the CV, and flag or drop bullets that cite unknown ids.
+  4. Cross-check the LLM's `missing_keywords` against a plain keyword match.
+  5. Insert the draft as revision N+1 and mark the previous draft `superseded`.
+  6. Set the job to `in_review`. On any error, set it to `failed` and store the message in `error`.
+- `POST /jobs/{id}/tailor` runs the pipeline as a FastAPI `BackgroundTask` and takes an optional `instructions` field for regenerating with guidance.
+- **Done when:** tailoring a job leads to a draft row and the job moving to `in_review`. A forced failure leaves the job in `failed` with a readable error.
+
+### Day 5: Prompt tuning and hardening (done, 2026-11-12)
+- Run the pipeline on 8–10 real postings and read every output against the CV.
+- Tune the prompt to `tailor_v2` if needed, and record `prompt_version` on each draft.
+- Truncate or clean very long job descriptions (strip boilerplate and EEO text) to stay within the token budget.
+- Log model, latency, token counts and validation retries for each call.
+- Unit tests with a mocked Groq client covering a valid response, a repair path, a hallucinated `source_id`, and a timeout.
+- **Week 1 exit:** real jobs produce trustworthy drafts with no invented facts, and every failure is visible in the database.
+
+---
+
+## Week 2: Document Generation (Phase 2)
+
+### Day 6: ATS-friendly resume template (done, 2026-11-12)
+- `templates/resume.html.j2` and `templates/resume.css`.
+- ATS-friendly layout:
+  - single column, standard section headings, no tables or columns for layout;
+  - all content as real text, no icons;
+  - `@page` size and margins set (Letter or A4).
+- Render a static preview with sample data and iterate on typography and spacing.
+- **Done when:** a sample resume renders cleanly at one page in a browser.
+
+### Day 7: Rendering engine (done, 2026-11-12)
+- `services/render.py` merges the master CV and draft `content` into a view model:
+  - resolves each `ref_id` to the company, title and dates from the CV;
+  - keeps the CV's chronological order;
+  - puts `skills_to_emphasize` first in the skills section.
+- Jinja2 environment with `autoescape=True` and `StrictUndefined`, so a missing field fails loudly instead of rendering blank.
+- `GET /drafts/{id}/preview` returns the rendered HTML.
+- **Done when:** any draft in the database renders to HTML with the correct data.
+
+### Day 8: WeasyPrint PDF output
+- `services/pdf.py` renders HTML to PDF, bundling the fonts so local and Docker output match.
+- Writes to `storage/pdfs/{job_id}/r{revision}.pdf`. Download filename: `Name_Company_Role.pdf`.
+- Page-count check: warn when the resume runs over the target length (1–2 pages).
+- **Done when:** the generated PDF matches the HTML preview.
+
+### Day 9: Draft lifecycle endpoints
+- `GET /jobs/{id}/drafts` and `GET /drafts/{id}`.
+- `PATCH /drafts/{id}/content` validates against `TailoredContent` and is allowed only while the draft's status is `draft`.
+- `POST /drafts/{id}/approve`:
+  - renders the PDF and sets `pdf_path` and `approved_at`;
+  - locks the draft and sets the job to `approved`.
+- `GET /drafts/{id}/pdf` streams the file with `FileResponse`. Cover letter available as plain text, or as a PDF if wanted.
+- **Done when:** the full edit → approve → download flow works through `/docs` (Swagger).
+
+### Day 10: ATS verification, typed client, buffer
+- Extract text from the generated PDFs with `pypdf` and assert that every section and keyword is present and in reading order. This is the ATS check.
+- Snapshot test of the rendered HTML.
+- Generate frontend types from FastAPI's OpenAPI spec (`openapi-typescript`) to replace the hand-written `frontend/src/lib/types.ts`.
+- The rest of the day is buffer for Week 1–2 slippage.
+- **Week 2 exit:** every backend capability the dashboard needs exists and is tested, and PDFs pass the text-extraction check.
+
+---
+
+## Week 3: Review Dashboard (Phase 3)
+
+### Day 11: Frontend foundations
+- Typed API client from the generated OpenAPI types, plus TanStack Query for fetching, mutations and polling.
+- UI building blocks in `components/ui`: `Button`, `StatusBadge`, `Kbd`, `Table`, `Dialog`, `Toast`.
+- `useHotkeys` hook for app-wide keyboard shortcuts, plus a `?` cheat-sheet overlay.
+- **Done when:** the app shows live data from `/jobs`, and the shortcut system works.
+
+### Day 12: Job queue view
+- Dense table with columns: status, match score, title, company, location, fetched date, revision count.
+- Filter by status and date, sortable columns, row count in the header.
+- Keyboard:
+  - `j`/`k` move between rows, `Enter` opens the job, `t` tailors it, `x` rejects it;
+  - `n` opens a dialog for pasting a new job.
+- Rows in `analyzing` poll until they change, and failed rows show the error on hover.
+- **Done when:** you can triage a day's jobs without touching the mouse.
+
+### Day 13: Split-screen review
+- Left pane: the job description, with matched keywords highlighted and missing ones marked.
+- Right pane: draft sections. Each bullet can be expanded to show the master-CV highlights it cites (`source_ids`), so claims can be checked side by side.
+- Header: match score, missing-keywords list, revision number and model.
+- Both panes scroll independently, and `[`/`]` move to the previous or next job in the queue.
+- **Done when:** the full draft and its evidence can be reviewed on one screen.
+
+### Day 14: Review actions
+- Inline bullet editing with debounced autosave through `PATCH /drafts/{id}/content`. Bullets can be added, removed and reordered.
+- **Regenerate** (`r`) takes an optional instruction ("lean harder on Kafka") and shows a revision switcher with a diff against the previous revision.
+- **Approve** (`⌘/Ctrl+Enter`) renders the PDF, then **Download** (`d`).
+- Tabs: Bullets / Cover letter (editable) / PDF preview (iframe).
+- **Done when:** the whole flow, from new job to approved PDF, is possible from the dashboard.
+
+### Day 15: End-to-end pass and polish
+- Run one real day of jobs through the full flow and fix the slowest points.
+- Empty, loading and error states for every view.
+- Playwright smoke test of the main flow: add job → tailor → edit → approve → download.
+- Production compose profile (`next build` + `next start`, uvicorn without `--reload`) and a README update.
+- **Week 3 exit:** you can go from a pasted job to a reviewed, downloaded, ATS-safe PDF in a few minutes, mostly from the keyboard.
+
+---
+
+## Backlog (after the 3 weeks)
+
+- **Application tracking (backend):** follow what happens after a job is approved and sent. Not scheduled yet; scope to be decided when it is picked up. A likely starting point:
+  - statuses after `approved`, such as `applied → interviewing → offer | rejected | withdrawn`, with the date of each change;
+  - when and where you applied, and which draft or PDF revision was sent;
+  - notes and follow-up dates per application;
+  - `GET /applications` with filters, and counts by status for the dashboard.
+
+## Risks and open questions
+
+- **Job ingestion source:** this plan covers manual paste and bulk JSON import. If jobs should be fetched automatically (job boards, RSS, an email inbox), add an ingestion worker after Week 3 or in place of Day 10's buffer.
+- **LLM reliability:** JSON mode plus the repair call and `source_ids` checks should cover most failures. If drafts still invent facts, add a second verification call.
+- **PDF fonts and layout:** fixing fonts in the Docker image early (Day 8) avoids PDFs that look different between local runs and Docker.
+- **Scope pressure:** if Week 3 runs over, cut the revision diff and the cover letter PDF first. Do not cut the `source_ids` evidence view; it is how the human review catches bad output.

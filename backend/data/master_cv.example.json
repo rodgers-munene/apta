@@ -1,0 +1,109 @@
+{
+  "basics": {
+    "name": "Alex Rivera",
+    "headline": "Backend Engineer, distributed systems and data pipelines",
+    "email": "alex.rivera@example.com",
+    "phone": "+1 555 010 0199",
+    "location": "Remote",
+    "summary": "Backend engineer with 6 years building high-throughput APIs and event-driven data platforms in Python and Go.",
+    "links": [
+      { "label": "GitHub", "url": "https://github.com/example" },
+      { "label": "LinkedIn", "url": "https://www.linkedin.com/in/example" }
+    ]
+  },
+  "skills": [
+    { "category": "Languages", "keywords": ["Python", "Go", "TypeScript", "SQL"] },
+    { "category": "Backend", "keywords": ["FastAPI", "gRPC", "REST", "Celery"] },
+    { "category": "Data", "keywords": ["PostgreSQL", "Kafka", "Redis", "dbt"] },
+    { "category": "Infrastructure", "keywords": ["AWS", "Docker", "Kubernetes", "Terraform", "GitHub Actions"] }
+  ],
+  "experience": [
+    {
+      "id": "northwind",
+      "company": "Northwind Logistics",
+      "title": "Senior Backend Engineer",
+      "location": "Remote",
+      "start": "2022-03",
+      "end": null,
+      "summary": "Owns the shipment-tracking platform serving 40k merchants.",
+      "tech": ["Go", "Kafka", "PostgreSQL", "Kubernetes"],
+      "highlights": [
+        {
+          "id": "northwind-tracking-latency",
+          "text": "Rebuilt the shipment-tracking ingestion path on Kafka, cutting event-to-dashboard latency from minutes to seconds.",
+          "metrics": [{ "label": "p95 latency", "value": 92, "unit": "%", "direction": "decrease" }],
+          "keywords": ["Kafka", "Go", "event-driven architecture"]
+        },
+        {
+          "id": "northwind-cost",
+          "text": "Moved batch workloads to spot instances with checkpointed retries, reducing compute spend.",
+          "metrics": [{ "label": "monthly compute cost", "value": 38, "unit": "%", "direction": "decrease" }],
+          "keywords": ["AWS", "Kubernetes", "cost optimization"]
+        },
+        {
+          "id": "northwind-mentoring",
+          "text": "Mentored four engineers and introduced a design-review process for cross-team API changes.",
+          "metrics": [],
+          "keywords": ["mentoring", "technical leadership"]
+        }
+      ]
+    },
+    {
+      "id": "brightpay",
+      "company": "BrightPay",
+      "title": "Backend Engineer",
+      "location": "Austin, TX",
+      "start": "2019-06",
+      "end": "2022-02",
+      "summary": "Payments API team.",
+      "tech": ["Python", "FastAPI", "PostgreSQL", "Redis"],
+      "highlights": [
+        {
+          "id": "brightpay-idempotency",
+          "text": "Designed idempotent payment endpoints with Postgres advisory locks, eliminating duplicate charges on client retries.",
+          "metrics": [{ "label": "duplicate charges", "value": 100, "unit": "%", "direction": "decrease" }],
+          "keywords": ["PostgreSQL", "API design", "payments"]
+        },
+        {
+          "id": "brightpay-throughput",
+          "text": "Profiled and optimised the settlement service, raising sustained throughput without new hardware.",
+          "metrics": [{ "label": "requests per second", "value": 3, "unit": "x", "direction": "increase" }],
+          "keywords": ["Python", "performance", "Redis"]
+        }
+      ]
+    }
+  ],
+  "projects": [
+    {
+      "id": "pgwatch-lite",
+      "name": "pgwatch-lite",
+      "role": "Author",
+      "url": "https://github.com/example/pgwatch-lite",
+      "start": "2023-01",
+      "end": null,
+      "description": "Open-source Postgres query-regression detector.",
+      "tech": ["Go", "PostgreSQL"],
+      "highlights": [
+        {
+          "id": "pgwatch-adoption",
+          "text": "Built a lightweight detector that flags query-plan regressions from pg_stat_statements; adopted by several small teams.",
+          "metrics": [{ "label": "GitHub stars", "value": 450, "unit": null, "direction": null }],
+          "keywords": ["PostgreSQL", "observability", "open source"]
+        }
+      ]
+    }
+  ],
+  "education": [
+    {
+      "institution": "University of Texas at Austin",
+      "degree": "B.S.",
+      "field": "Computer Science",
+      "start": "2015-08",
+      "end": "2019-05",
+      "details": []
+    }
+  ],
+  "certifications": [
+    { "name": "AWS Certified Solutions Architect – Associate", "issuer": "Amazon Web Services", "date": "2023-04", "url": null }
+  ]
+}

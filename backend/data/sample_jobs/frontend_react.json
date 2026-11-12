@@ -1,0 +1,6 @@
+{
+  "title": "Frontend Engineer, React",
+  "company": "Pixelcart",
+  "location": "Nairobi, Kenya",
+  "description": "Pixelcart is an e-commerce platform for African merchants.\n\nResponsibilities\n- Build responsive, accessible UIs in React and TypeScript.\n- Own our design system components with Tailwind CSS and Storybook.\n- Improve Core Web Vitals and frontend performance.\n- Work with designers in Figma and with backend engineers on API contracts.\n\nRequirements\n- Strong React, TypeScript and modern CSS.\n- Experience with state management (Redux, Zustand or React Query).\n- Accessibility (WCAG) knowledge.\n- Nice to have: Next.js, React Native, e-commerce experience."
+}

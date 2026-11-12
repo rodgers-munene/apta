@@ -1,0 +1,6 @@
+{
+  "title": "AI Engineer, LLM Applications",
+  "company": "Tusome AI",
+  "location": "Remote",
+  "description": "Tusome AI builds AI tutors for students across Africa.\n\nResponsibilities\n- Build LLM-powered features: prompt design, structured outputs, tool use and RAG.\n- Integrate model providers (OpenAI, Anthropic, Groq, open-source models).\n- Build evaluation pipelines to measure answer quality and safety.\n- Ship Python (FastAPI) services and React frontends for these features.\n\nRequirements\n- Shipped at least one LLM feature to real users.\n- Python, REST APIs, a vector database (pgvector, Pinecone or similar).\n- Understanding of prompt injection and LLM failure modes.\n- Bonus: edtech experience, fine-tuning."
+}

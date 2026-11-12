@@ -1,0 +1,71 @@
+name: apta
+
+# Local development stack.
+#   docker compose up --build
+#
+# - db:  local Postgres 16 for offline dev. In production/staging, point
+#        DATABASE_URL at Neon instead and drop this service (see README).
+# - api: FastAPI + Groq + Jinja2/WeasyPrint, hot-reloading from ./backend
+# - web: Next.js dev server, hot-reloading from ./frontend
+
+services:
+  db:
+    image: postgres:16-alpine
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: ${POSTGRES_USER:-apta}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-apta}
+      POSTGRES_DB: ${POSTGRES_DB:-apta}
+    ports:
+      - "5432:5432"
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER:-apta} -d ${POSTGRES_DB:-apta}"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+
+  api:
+    build:
+      context: ./backend
+    restart: unless-stopped
+    env_file: .env
+    environment:
+      # Overrides .env so the container talks to the compose db by hostname.
+      # Remove this line to use the Neon URL from .env instead.
+      DATABASE_URL: postgresql+asyncpg://${POSTGRES_USER:-apta}:${POSTGRES_PASSWORD:-apta}@db:5432/${POSTGRES_DB:-apta}
+    command: >
+      sh -c "alembic upgrade head &&
+             uvicorn app.main:app --host 0.0.0.0 --port 8000 --reload"
+    ports:
+      - "8000:8000"
+    volumes:
+      - ./backend:/app
+      - pdfs:/app/storage/pdfs
+    depends_on:
+      db:
+        condition: service_healthy
+
+  web:
+    build:
+      context: ./frontend
+    restart: unless-stopped
+    environment:
+      # Browser-side calls go to the host-mapped port.
+      NEXT_PUBLIC_API_URL: http://localhost:8000
+      # Server components / route handlers call the api by service name.
+      API_INTERNAL_URL: http://api:8000
+      WATCHPACK_POLLING: "true"
+    ports:
+      - "3000:3000"
+    volumes:
+      - ./frontend:/app
+      - /app/node_modules
+      - /app/.next
+    depends_on:
+      - api
+
+volumes:
+  pgdata:
+  pdfs:
