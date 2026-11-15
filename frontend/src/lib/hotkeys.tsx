@@ -11,7 +11,8 @@
 //
 // Combos: "j", "?", "[", "mod+enter" (⌘ on macOS, Ctrl elsewhere), "shift+x", "alt+n".
 // Keystrokes typed into inputs, textareas, selects and contenteditable elements are
-// ignored unless the binding sets `allowInInputs`. While a modal <dialog> is open,
+// ignored unless the binding sets `allowInInputs`, and plain Enter/Space on a focused
+// button or link is left to that control. While a modal <dialog> is open,
 // only bindings with `allowInDialog` fire.
 import {
   createContext,
@@ -68,6 +69,13 @@ function isTyping(target: EventTarget | null): boolean {
   return false;
 }
 
+/** Plain Enter/Space on a focused button or link is that control's own action. */
+function isControlActivation(e: KeyboardEvent): boolean {
+  if (e.metaKey || e.ctrlKey || e.altKey) return false;
+  if (e.key !== "Enter" && e.key !== " ") return false;
+  return e.target instanceof HTMLElement && !!e.target.closest("button, a[href], summary, [role=button]");
+}
+
 // --- registry ------------------------------------------------------------------------
 
 type Entry = { id: number; get: () => Hotkey[] };
@@ -100,7 +108,7 @@ class Registry {
   };
 
   dispatch(e: KeyboardEvent) {
-    if (e.defaultPrevented || e.isComposing) return;
+    if (e.defaultPrevented || e.isComposing || isControlActivation(e)) return;
     const typing = isTyping(e.target);
     const inDialog = !!document.querySelector("dialog[open]");
     // Latest registration first.
@@ -175,7 +183,9 @@ export function HotkeysProvider({ children }: { children: ReactNode }) {
 }
 
 function GlobalHotkeys({ toggle }: { toggle: () => void }) {
-  useHotkeys([{ keys: "?", description: "Show keyboard shortcuts", group: "General", handler: toggle, allowInDialog: true }]);
+  useHotkeys([
+    { keys: "?", description: "Show keyboard shortcuts", group: "General", handler: toggle, allowInDialog: true },
+  ]);
   return null;
 }
 

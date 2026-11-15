@@ -76,6 +76,7 @@ pnpm typecheck && pnpm lint
 
 - Data fetching goes through the hooks in `src/lib/queries.ts` (TanStack Query over the typed client in `src/lib/api.ts`). Components don't call `fetch` directly.
 - Shared UI lives in `src/components/ui`.
+- The queue (`/`) is keyboard-first: `j`/`k` move, `Enter` opens, `t` tailors, `x` rejects or restores, `n` adds a job, `/` searches. Press `?` for the full list. Filters and sort are kept in the URL.
 - Keyboard shortcuts are registered with `useHotkeys` from `src/lib/hotkeys.tsx`. Give a binding a `description` and it appears in the `?` cheat sheet.
 - In Docker, the `web` service keeps `node_modules` in an anonymous volume. After adding a dependency, recreate it with `docker compose up --build -V web`.
 

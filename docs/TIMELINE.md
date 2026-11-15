@@ -132,7 +132,7 @@ There are 15 working days, 5 per week. Each day lists what to build and what "do
   - with `/jobs` intercepted to return `analyzing`, the page polled 3 times in 5 s, then stopped once the status changed;
   - no console errors or hydration warnings. `pnpm typecheck` and `pnpm lint` pass.
 
-### Day 12: Job queue view
+### Day 12: Job queue view (done, 2026-11-15)
 - Dense table with columns: status, match score, title, company, location, fetched date, revision count.
 - Filter by status and date, sortable columns, row count in the header.
 - Keyboard:
@@ -140,6 +140,21 @@ There are 15 working days, 5 per week. Each day lists what to build and what "do
   - `n` opens a dialog for pasting a new job.
 - Rows in `analyzing` poll until they change, and failed rows show the error on hover.
 - **Done when:** you can triage a day's jobs without touching the mouse.
+- Done:
+  - **The queue** (`components/queue/`) has the columns above. Match, Company and Fetched sort by clicking the header (click again to flip). Filters are status chips, a fetched date and a title/company search (`/`).
+  - **Filters and sort live in the URL**, so a filtered view survives a reload and Back from a job.
+  - **Keys:** `j`/`k` (or arrows), `Enter`, `t`, `x`, `n`, `/` and `r`. `x` on a rejected job restores it to the queue, so a mistaken reject is one key to undo. `t` on a job already in review points you to the review screen instead of silently re-tailoring.
+  - **`n`** opens a form for title, company, location, URL and description, submitted with `⌘/Ctrl+Enter`. "Tailor right away" is on by default. A known posting URL shows "Already in the queue".
+  - Failed rows show their error on hover. The list polls while any row is `analyzing`.
+  - **Fixed:** a dialog now focuses the field marked `data-autofocus` (React's `autoFocus` loses to `showModal()`). Plain Enter/Space on a focused button is left to the button. Header and filter buttons don't take focus on click, so shortcuts keep working after mouse use.
+- Verified keyboard-only in headless Chromium on throwaway jobs, deleted afterwards:
+  - added 3 jobs with `n`; a duplicate URL was recognised;
+  - searched with `/`; moved with `j`/`k` (clamped at the ends);
+  - rejected and restored with `x`; filtered by status through the URL;
+  - tailored with `t` and watched the row go `analyzing` → `in review` (match 85) through polling;
+  - sorted by clicking a header, then opened a job with `Enter`; Back kept the filters;
+  - saw a failed row's error on hover; the cheat sheet lists every queue key; no console errors.
+  - Lesson: an early run, before the focus fix, typed into the queue instead of the dialog and re-tailored the real job twice (r3, r4). Browser tests must now start on a view filtered to their own throwaway rows.
 
 ### Day 13: Split-screen review
 - Left pane: the job description, with matched keywords highlighted and missing ones marked.

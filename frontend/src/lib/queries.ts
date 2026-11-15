@@ -20,7 +20,12 @@ export const keys = {
   draft: (id: string) => ["drafts", id] as const,
 };
 
-const isBusy = (status: JobStatus | undefined) => status === "queued" || status === "analyzing";
+const isBusy = (status: JobStatus | undefined) => status === "analyzing";
+
+/** Statuses POST /jobs/{id}/tailor accepts (backend: pipeline.TAILORABLE). */
+export const TAILORABLE: readonly JobStatus[] = ["queued", "in_review", "failed"];
+/** Statuses that may be rejected by hand (backend: MANUAL_TRANSITIONS). */
+export const REJECTABLE: readonly JobStatus[] = ["queued", "in_review", "failed"];
 
 // --- reads ---------------------------------------------------------------------------
 
@@ -45,26 +50,30 @@ export function useJob(id: string) {
 export function useJobDrafts(id: string) {
   return useQuery({
     queryKey: keys.jobDrafts(id),
-    queryFn: ({ signal }) =>
-      unwrap(client.GET("/jobs/{job_id}/drafts", { params: { path: { job_id: id } }, signal })),
+    queryFn: ({ signal }) => unwrap(client.GET("/jobs/{job_id}/drafts", { params: { path: { job_id: id } }, signal })),
   });
 }
 
 export function useDraft(id: string | undefined) {
   return useQuery({
     queryKey: keys.draft(id ?? ""),
-    queryFn: ({ signal }) =>
-      unwrap(client.GET("/drafts/{draft_id}", { params: { path: { draft_id: id! } }, signal })),
+    queryFn: ({ signal }) => unwrap(client.GET("/drafts/{draft_id}", { params: { path: { draft_id: id! } }, signal })),
     enabled: !!id,
   });
 }
 
 // --- writes --------------------------------------------------------------------------
 
+/** Resolves to the job and whether it is new (false: its source URL was already known). */
 export function useCreateJob() {
   const qc = useQueryClient();
   return useMutation({
-    mutationFn: (body: JobCreate) => unwrap(client.POST("/jobs", { body })),
+    mutationFn: async (body: JobCreate) => {
+      const call = client.POST("/jobs", { body });
+      const job = await unwrap(call);
+      return { job, created: (await call).response.status === 201 };
+    },
+    meta: { inlineError: true },
     onSuccess: () => qc.invalidateQueries({ queryKey: keys.jobs }),
   });
 }

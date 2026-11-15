@@ -1,4 +1,4 @@
-import type { HTMLAttributes, TdHTMLAttributes, ThHTMLAttributes } from "react";
+import { forwardRef, type HTMLAttributes, type TdHTMLAttributes, type ThHTMLAttributes } from "react";
 
 import { cn } from "./cn";
 
@@ -17,15 +17,22 @@ export function TBody(props: HTMLAttributes<HTMLTableSectionElement>) {
   return <tbody {...props} />;
 }
 
-export function Tr({ selected, className, ...props }: HTMLAttributes<HTMLTableRowElement> & { selected?: boolean }) {
-  return (
-    <tr
-      aria-selected={selected}
-      className={cn("h-7 border-b border-border", selected ? "bg-accent/10" : "hover:bg-bg-subtle", className)}
-      {...props}
-    />
-  );
-}
+export const Tr = forwardRef<HTMLTableRowElement, HTMLAttributes<HTMLTableRowElement> & { selected?: boolean }>(
+  function Tr({ selected, className, ...props }, ref) {
+    return (
+      <tr
+        ref={ref}
+        aria-selected={selected}
+        className={cn(
+          "h-7 border-b border-border",
+          selected ? "bg-accent/10 shadow-[inset_2px_0_0_var(--accent)]" : "hover:bg-bg-subtle",
+          className,
+        )}
+        {...props}
+      />
+    );
+  },
+);
 
 export function Th({ className, ...props }: ThHTMLAttributes<HTMLTableCellElement>) {
   return (

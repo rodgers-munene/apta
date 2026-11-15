@@ -47,17 +47,11 @@ export function errorMessage(detail: unknown, fallback: string): string {
 }
 
 /** Return `data`, or throw an ApiError for an error response. */
-export async function unwrap<T>(
-  call: Promise<{ data?: T; error?: unknown; response: Response }>,
-): Promise<T> {
+export async function unwrap<T>(call: Promise<{ data?: T; error?: unknown; response: Response }>): Promise<T> {
   const { data, error, response } = await call;
   if (!response.ok) {
     const detail = (error as { detail?: unknown } | undefined)?.detail ?? error;
-    throw new ApiError(
-      response.status,
-      errorMessage(detail, `${response.status} ${response.statusText}`),
-      detail,
-    );
+    throw new ApiError(response.status, errorMessage(detail, `${response.status} ${response.statusText}`), detail);
   }
   return data as T;
 }

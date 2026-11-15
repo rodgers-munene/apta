@@ -29,7 +29,10 @@ function QueryProvider({ children }: { children: ReactNode }) {
           // Background refetch failures only: the first load shows its error in place.
           onError: (err, query) => query.state.data !== undefined && toast(`Refresh failed: ${err.message}`, "error"),
         }),
-        mutationCache: new MutationCache({ onError: (err) => toast(err.message, "error") }),
+        // Mutations that show their own error (meta: { inlineError: true }) don't toast.
+        mutationCache: new MutationCache({
+          onError: (err, _vars, _ctx, mutation) => !mutation.meta?.inlineError && toast(err.message, "error"),
+        }),
       }),
   );
   return <QueryClientProvider client={client}>{children}</QueryClientProvider>;

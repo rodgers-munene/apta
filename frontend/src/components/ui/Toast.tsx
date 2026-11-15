@@ -47,7 +47,12 @@ export function ToastProvider({ children }: { children: ReactNode }) {
             )}
           >
             <span className="flex-1">{t.message}</span>
-            <button type="button" onClick={() => dismiss(t.id)} aria-label="Dismiss" className="text-fg-muted hover:text-fg">
+            <button
+              type="button"
+              onClick={() => dismiss(t.id)}
+              aria-label="Dismiss"
+              className="text-fg-muted hover:text-fg"
+            >
               ✕
             </button>
           </div>
