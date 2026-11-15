@@ -9,6 +9,10 @@ root:      docker compose exec -T api python -m scripts.render_pdf ...
 With --out DIR, writes DIR/Name_Company_Role[_rN].pdf instead and leaves storage
 alone, e.g. to open it on the host:
            docker compose exec -T -u "$(id -u):$(id -g)" api python -m scripts.render_pdf --all --out data/preview
+
+Each PDF goes through the ATS text-extraction check (services/ats.py). Exits 1
+if any draft can't be rendered or its text doesn't extract completely and in
+order; matched keywords missing from the text are only warnings.
 """
 
 import argparse
@@ -57,6 +61,7 @@ async def main() -> None:
                             args.out / f"{name.removesuffix('.pdf')}_r{d.revision}.pdf",
                             filename=name,
                             page_size=args.page_size or get_settings().resume_page_size,
+                            keywords=d.content.get("matched_keywords") or [],
                         )
                     else:
                         result = await drafts.render_draft_pdf(session, d, args.page_size)
@@ -71,6 +76,10 @@ async def main() -> None:
                 )
                 for w in result.warnings:
                     print(f"    WARNING: {w}")
+                if result.ats.ok:
+                    print("    ATS check: all text extracted in order")
+                else:
+                    failed += 1
     finally:
         await engine.dispose()
     sys.exit(1 if failed else 0)

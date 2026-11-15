@@ -192,6 +192,7 @@ async def render_draft_pdf(
         pdf.storage_path(job.id, draft.revision),
         filename=pdf.download_filename(view["name"], job.company, job.title),
         page_size=page_size or get_settings().resume_page_size,
+        keywords=draft.content.get("matched_keywords") or [],  # the reviewer may have edited them
     )
 
 

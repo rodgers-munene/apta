@@ -22,11 +22,13 @@ import tempfile
 import unicodedata
 import uuid
 from dataclasses import dataclass, field
+from collections.abc import Iterable
 from functools import lru_cache
 from pathlib import Path
 from typing import TYPE_CHECKING
 
 from app.core.config import get_settings
+from app.services.ats import AtsReport, check_pdf
 from app.services.render import DENSITIES, Density, PageSize, render_resume_html
 
 if TYPE_CHECKING:
@@ -152,7 +154,8 @@ class PdfResult:
     pages: int
     density: Density
     page_size: PageSize
-    warnings: list[str] = field(default_factory=list)
+    warnings: list[str] = field(default_factory=list)  # page count and ATS check
+    ats: AtsReport = field(default_factory=AtsReport)
     html: str = field(default="", repr=False)  # the exact HTML the PDF was made from
 
 
@@ -169,12 +172,19 @@ def write_resume_pdf(
     filename: str,
     page_size: PageSize = "A4",
     max_pages: int | None = None,
+    keywords: Iterable[str] = (),
 ) -> PdfResult:
-    """Fit the view to the page, write the PDF to `path` (atomically) and check
-    the page count against `max_pages` (default: RESUME_MAX_PAGES)."""
+    """Fit the view to the page and write the PDF to `path` (atomically).
+
+    Checks the page count against `max_pages` (default: RESUME_MAX_PAGES) and
+    runs the ATS text-extraction check (services/ats.py), including that each of
+    `keywords` is in the text. Problems become `warnings`; the PDF is written anyway.
+    """
     fitted = fit_layout(view, page_size)
+    data = fitted.document.write_pdf()
     limit = get_settings().resume_max_pages if max_pages is None else max_pages
-    warnings = page_warnings(fitted.pages, limit)
+    report = check_pdf(data, view, keywords)
+    warnings = page_warnings(fitted.pages, limit) + report.warnings()
     for w in warnings:
         log.warning("%s: %s", path, w)
 
@@ -183,7 +193,7 @@ def write_resume_pdf(
     fd, tmp = tempfile.mkstemp(dir=path.parent, prefix=f".{path.stem}-", suffix=".pdf.tmp")
     try:
         with os.fdopen(fd, "wb") as f:
-            fitted.document.write_pdf(f)
+            f.write(data)
         os.chmod(tmp, 0o644)
         os.replace(tmp, path)
     except BaseException:
@@ -197,5 +207,6 @@ def write_resume_pdf(
         density=fitted.density,
         page_size=page_size,
         warnings=warnings,
+        ats=report,
         html=fitted.html,
     )

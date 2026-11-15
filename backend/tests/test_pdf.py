@@ -197,7 +197,7 @@ async def test_render_draft_pdf(client, session, cv, use_llm, storage):
 
     assert result.path == storage / str(d.job_id) / "r1.pdf" and result.path.exists()
     assert result.filename == "Alex-Rivera_Acme_Backend-Engineer.pdf"
-    assert (result.pages, result.warnings) == (1, [])
+    assert result.pages == 1 and result.ats.ok
     assert d.pdf_path is None  # recording it is approval's job (Day 9)
 
     # The PDF is made from exactly the HTML the preview serves.

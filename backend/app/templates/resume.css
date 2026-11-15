@@ -98,10 +98,12 @@ p { margin: 0; }
   /* Flex keeps title and dates in document order, so parsers read them
      together (absolute or floated dates are drawn out of order). The
      heading gets a fixed share because WeasyPrint won't shrink a flex item
-     to make room for the dates. */
+     to make room for the dates. The dates sit on the heading's last line:
+     when a long heading wraps, a parser that reads line by line then gets
+     the whole heading before the dates instead of the dates mid-heading. */
   display: flex;
   justify-content: space-between;
-  align-items: baseline;
+  align-items: flex-end;
   break-after: avoid;
 }
 

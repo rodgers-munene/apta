@@ -48,6 +48,25 @@ docker compose exec api pytest          # or: cd backend && .venv/bin/pytest
 
 Tests run against a separate `apta_test` database that is created and migrated automatically. Each test is rolled back, so your real data is never touched.
 
+- **PDF tests need WeasyPrint's system libraries**, so they are skipped on a host without Pango. Run the full suite in the container.
+- **`tests/test_openapi.py` checks that `frontend/openapi.json` is up to date.** The container only mounts `backend/`, so that test runs on the host.
+- **Snapshot tests** (`tests/test_snapshots.py`) compare the rendered resume HTML (template and CSS) and the view model with the files in `tests/snapshots/`. After an intended change, rewrite them and review the diff:
+
+```bash
+docker compose exec -u "$(id -u):$(id -g)" -e UPDATE_SNAPSHOTS=1 api pytest tests/test_snapshots.py
+```
+
+### Frontend API types
+
+The frontend's API types are generated from the backend's OpenAPI spec, not written by hand. After changing an endpoint or schema:
+
+```bash
+cd backend && .venv/bin/python -m scripts.export_openapi   # writes frontend/openapi.json
+cd frontend && pnpm gen:api                                 # writes src/lib/api-schema.d.ts
+```
+
+`src/lib/types.ts` gives the generated schemas short names, such as `TailoredDraft` and `JobStatus`. Commit all three files.
+
 ### Using Neon instead of local Postgres
 
 Set `DATABASE_URL` in `.env` to your Neon URL. Use the asyncpg driver and SSL:
@@ -71,7 +90,7 @@ python -m venv .venv && .venv/bin/pip install -r requirements.txt
 - one column with standard headings;
 - real text only: no tables, icons or images;
 - Liberation Sans (Arial's metrics), bundled in `backend/app/static/fonts` (SIL OFL) so the browser preview and the PDF use the same font files;
-- title and dates kept in document order, so extracted text reads correctly.
+- title and dates kept in document order, with the dates on the heading's last line, so extracted text reads correctly even when a long heading wraps.
 
 The template takes a flat view model (documented at the top of the template), `page_size` (`A4`/`Letter`) and `density` (`normal`/`compact`, for CVs that overflow one page). Preview it: `docker compose exec -u "$(id -u):$(id -g)" api python -m scripts.preview_resume [view.json] [--density compact] [--page-size Letter]` writes `backend/data/preview/resume.html` and `.pdf` (gitignored) and prints the page count. `backend/data/sample_resume.json` is a fictional sample.
 
@@ -91,6 +110,12 @@ The template takes a flat view model (documented at the top of the template), `p
 - **Files go to `storage/pdfs/{job_id}/r{revision}.pdf`** (`PDF_STORAGE_DIR`; in compose that is the `pdfs` volume). Re-rendering a revision overwrites its file, and the write is atomic.
 - **The suggested download name is `Name_Company_Role.pdf`**, e.g. `Jane-Doe_Acme-Inc_Senior-Backend-Engineer.pdf`. It is ASCII only, and long titles are cut on a word.
 - **Page count:** the layout is fitted as for the preview. A result longer than `RESUME_MAX_PAGES` (default 2) is still written, with a warning.
+- **ATS check** (`app/services/ats.py`):
+  - Every PDF's text is read back with pypdf, the way an applicant tracking system parses it.
+  - It checks that the name, contact line, every heading, role, date, bullet and skill is there and in reading order.
+  - It also checks that each of the draft's matched keywords appears in the text.
+  - Problems are listed in the warnings: on approval they go in `generation_meta.pdf.warnings`. They never block the PDF.
+  - A keyword the draft claims but no bullet uses is a cue to fix the wording.
 
 Render drafts from the database:
 
@@ -100,6 +125,8 @@ docker compose exec -T api python -m scripts.render_pdf DRAFT_ID [--page-size Le
 # or every draft into backend/data/preview/pdf (gitignored), to open on the host
 docker compose exec -T -u "$(id -u):$(id -g)" api python -m scripts.render_pdf --all --out data/preview/pdf
 ```
+
+The script prints each draft's ATS result and exits 1 if any text is missing or out of order.
 
 ### Reviewing and approving a draft
 

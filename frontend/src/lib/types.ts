@@ -1,56 +1,51 @@
-// Mirrors backend/app/models and backend/app/schemas/tailoring.py.
-// Keep in sync by hand for now; consider generating from FastAPI's OpenAPI later.
+// Friendly names for the API types generated from the backend's OpenAPI spec.
+// Don't write API types by hand; when the backend changes:
+//   cd backend && .venv/bin/python -m scripts.export_openapi   (writes frontend/openapi.json)
+//   cd frontend && pnpm gen:api                                 (writes src/lib/api-schema.d.ts)
+// backend/tests/test_openapi.py fails while openapi.json is stale.
+//
+// FastAPI splits a schema into "-Input" (request) and "-Output" (response)
+// variants when a field has a default; responses use -Output.
 
-export type JobStatus = "queued" | "analyzing" | "in_review" | "approved" | "rejected" | "failed";
-export type DraftStatus = "draft" | "approved" | "superseded";
+import type { components, operations, paths } from "./api-schema";
 
-export interface Job {
-  id: string;
-  title: string;
-  company: string;
-  location: string | null;
-  source: string;
-  source_url: string | null;
-  description: string;
-  status: JobStatus;
-  error: string | null;
-  fetched_on: string;
-  created_at: string;
-  updated_at: string;
-}
+type Schemas = components["schemas"];
 
-export interface TailoredBullet {
-  text: string;
-  source_ids: string[];
-  keywords_used: string[];
-}
+export type { components, operations, paths };
 
-export interface TailoredSection {
-  ref_id: string;
-  bullets: TailoredBullet[];
-}
+// Jobs
+export type JobStatus = Schemas["JobStatus"];
+export type JobSort = Schemas["JobSort"];
+export type SortOrder = Schemas["SortOrder"];
+export type Job = Schemas["JobRead"];
+export type JobListItem = Schemas["JobListItem"];
+export type JobPage = Schemas["JobPage"];
+export type JobCreate = Schemas["JobCreate"];
+export type JobUpdate = Schemas["JobUpdate"];
+export type JobBulkCreate = Schemas["JobBulkCreate"];
+export type JobBulkResult = Schemas["JobBulkResult"];
+export type TailorRequest = Schemas["TailorRequest"];
 
-export interface TailoredContent {
-  summary: string;
-  experience: TailoredSection[];
-  projects: TailoredSection[];
-  skills_to_emphasize: string[];
-  matched_keywords: string[];
-  missing_keywords: string[];
-  match_score: number;
-  cover_letter: string;
-}
+// Drafts
+export type DraftStatus = Schemas["DraftStatus"];
+export type DraftSummary = Schemas["DraftSummary"];
+export type TailoredDraft = Schemas["DraftRead"];
+export type DraftChecks = Schemas["DraftChecks"];
+export type PdfInfo = Schemas["PdfInfo"];
+export type TailoredContent = Schemas["TailoredContent-Output"];
+/** The body of PATCH /drafts/{id}/content. */
+export type TailoredContentInput = Schemas["TailoredContent-Input"];
+export type TailoredSection = Schemas["TailoredSection"];
+export type TailoredBullet = Schemas["TailoredBullet"];
 
-export interface TailoredDraft {
-  id: string;
-  job_id: string;
-  master_cv_id: string;
-  revision: number;
-  status: DraftStatus;
-  model: string;
-  prompt_version: string;
-  ai_output: TailoredContent;
-  content: TailoredContent;
-  pdf_path: string | null;
-  approved_at: string | null;
-}
+// Master CV
+export type MasterCV = Schemas["MasterCVRead"];
+export type MasterCVSummary = Schemas["MasterCVSummary"];
+export type MasterCVData = Schemas["MasterCVData-Output"];
+export type MasterCVCreate = Schemas["MasterCVCreate"];
+export type Experience = Schemas["Experience-Output"];
+export type Project = Schemas["Project-Output"];
+export type Highlight = Schemas["Highlight"];
+
+// Errors
+export type HTTPValidationError = Schemas["HTTPValidationError"];

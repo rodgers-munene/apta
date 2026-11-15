@@ -1,0 +1,105 @@
+{
+  "name": "Alex Rivera",
+  "headline": "Backend Engineer, distributed systems and data pipelines",
+  "contact": [
+    "alex.rivera@example.com",
+    "+1 555 010 0199",
+    "Remote"
+  ],
+  "links": [
+    {
+      "label": "GitHub",
+      "url": "https://github.com/example",
+      "text": "github.com/example"
+    },
+    {
+      "label": "LinkedIn",
+      "url": "https://www.linkedin.com/in/example",
+      "text": "linkedin.com/in/example"
+    }
+  ],
+  "summary": "Backend engineer focused on PostgreSQL and event pipelines.",
+  "experience": [
+    {
+      "title": "Senior Backend Engineer",
+      "company": "Northwind Logistics",
+      "location": "Remote",
+      "dates": "Mar 2022 - Present",
+      "bullets": [
+        "Rebuilt shipment-tracking ingestion on Kafka.",
+        "Mentored four engineers."
+      ]
+    },
+    {
+      "title": "Backend Engineer",
+      "company": "BrightPay",
+      "location": "Austin, TX",
+      "dates": "Jun 2019 - Feb 2022",
+      "bullets": [
+        "Designed idempotent payment endpoints.",
+        "Optimised the settlement service."
+      ]
+    }
+  ],
+  "projects": [],
+  "skills": [
+    {
+      "category": "Key Skills",
+      "items": [
+        "PostgreSQL",
+        "Kafka"
+      ]
+    },
+    {
+      "category": "Languages",
+      "items": [
+        "Python",
+        "Go",
+        "TypeScript",
+        "SQL"
+      ]
+    },
+    {
+      "category": "Backend",
+      "items": [
+        "FastAPI",
+        "gRPC",
+        "REST",
+        "Celery"
+      ]
+    },
+    {
+      "category": "Data",
+      "items": [
+        "Redis",
+        "dbt"
+      ]
+    },
+    {
+      "category": "Infrastructure",
+      "items": [
+        "AWS",
+        "Docker",
+        "Kubernetes",
+        "Terraform",
+        "GitHub Actions"
+      ]
+    }
+  ],
+  "education": [
+    {
+      "degree": "B.S. in Computer Science",
+      "institution": "University of Texas at Austin",
+      "location": null,
+      "dates": "Aug 2015 - May 2019",
+      "details": []
+    }
+  ],
+  "certifications": [
+    {
+      "name": "AWS Certified Solutions Architect – Associate",
+      "issuer": "Amazon Web Services",
+      "date": "Apr 2023"
+    }
+  ]
+}

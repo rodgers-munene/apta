@@ -138,7 +138,9 @@ async def test_edit_approve_download(client, session, cv, use_llm, storage):
     assert body["status"] == "approved" and body["approved_at"]
     pdf = body["pdf"]
     assert pdf["url"] == f"/drafts/{d.id}/pdf"
-    assert (pdf["filename"], pdf["pages"], pdf["warnings"]) == ("Alex-Rivera_Acme_Backend-Engineer.pdf", 1, [])
+    assert (pdf["filename"], pdf["pages"]) == ("Alex-Rivera_Acme_Backend-Engineer.pdf", 1)
+    # good_output() claims "event streaming" matched, but no bullet says it.
+    assert pdf["warnings"] == ["ATS check: matched keywords not in the PDF text: event streaming"]
 
     await session.refresh(d)
     assert d.pdf_path == f"{job_id}/r1.pdf" and (storage / d.pdf_path).is_file()

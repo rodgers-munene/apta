@@ -1,5 +1,6 @@
 import uuid
 from datetime import datetime
+from typing import Any
 
 from pydantic import BaseModel, ConfigDict, Field
 
@@ -50,6 +51,6 @@ class DraftRead(DraftSummary):
     missing_keywords: list[str]
     content: TailoredContent = Field(description="What the resume is rendered from; holds your edits.")
     ai_output: TailoredContent = Field(description="The model's original output, never changed.")
-    generation_meta: dict
+    generation_meta: dict[str, Any] = Field(description="Model, prompt, attempts, token usage, and `pdf` once approved.")
     checks: DraftChecks
     pdf: PdfInfo | None = None

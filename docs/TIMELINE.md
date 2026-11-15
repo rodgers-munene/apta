@@ -95,12 +95,20 @@ There are 15 working days, 5 per week. Each day lists what to build and what "do
   - editing, approving again and re-tailoring each returned 409.
 - The cover letter is plain text for now. The cover-letter PDF stays optional (see the scope note below).
 
-### Day 10: ATS verification, typed client, buffer
+### Day 10: ATS verification, typed client, buffer (done, 2026-11-15)
 - Extract text from the generated PDFs with `pypdf` and assert that every section and keyword is present and in reading order. This is the ATS check.
 - Snapshot test of the rendered HTML.
 - Generate frontend types from FastAPI's OpenAPI spec (`openapi-typescript`) to replace the hand-written `frontend/src/lib/types.ts`.
 - The rest of the day is buffer for Week 1–2 slippage.
 - **Week 2 exit:** every backend capability the dashboard needs exists and is tested, and PDFs pass the text-extraction check.
+- Done:
+  - **`services/ats.py`** extracts the PDF text with pypdf and checks that everything on the resume is there and in reading order, and that the matched keywords appear. It runs on every PDF; problems become warnings.
+  - **Fixed a wrapped-heading bug.** A long heading that wrapped (an education entry in the real CV) put the dates mid-heading for line-by-line parsers. The dates now sit on the heading's last line.
+  - **Snapshot tests** cover the resume HTML and the view model.
+  - **`frontend/openapi.json`** is exported by `scripts/export_openapi.py`; a test fails while it is stale. `pnpm gen:api` writes `src/lib/api-schema.d.ts`, and `types.ts` gives the generated schemas short names.
+- Verified on both real drafts: one page each, all text extracted in order.
+  - r2 has one advisory warning: it claims "REST APIs" as a matched keyword, but its bullets say "RESTful APIs".
+  - 160 tests pass in the container.
 
 ---
 
