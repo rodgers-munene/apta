@@ -67,6 +67,18 @@ cd frontend && pnpm gen:api                                 # writes src/lib/api
 
 `src/lib/types.ts` gives the generated schemas short names, such as `TailoredDraft` and `JobStatus`. Commit all three files.
 
+### Frontend
+
+```bash
+cd frontend && pnpm install && pnpm dev    # http://localhost:3000, talks to the API on :8000
+pnpm typecheck && pnpm lint
+```
+
+- Data fetching goes through the hooks in `src/lib/queries.ts` (TanStack Query over the typed client in `src/lib/api.ts`). Components don't call `fetch` directly.
+- Shared UI lives in `src/components/ui`.
+- Keyboard shortcuts are registered with `useHotkeys` from `src/lib/hotkeys.tsx`. Give a binding a `description` and it appears in the `?` cheat sheet.
+- In Docker, the `web` service keeps `node_modules` in an anonymous volume. After adding a dependency, recreate it with `docker compose up --build -V web`.
+
 ### Using Neon instead of local Postgres
 
 Set `DATABASE_URL` in `.env` to your Neon URL. Use the asyncpg driver and SSL:

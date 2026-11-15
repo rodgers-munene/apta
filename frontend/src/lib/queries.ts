@@ -1,0 +1,117 @@
+"use client";
+
+// TanStack Query hooks for every endpoint the UI uses. Components call these,
+// never `client` directly, so caching, polling and invalidation live in one place.
+import { keepPreviousData, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+
+import { client, unwrap } from "./api";
+import type { JobCreate, JobListItem, JobPage, JobStatus, operations, TailoredContentInput } from "./types";
+
+export type JobsParams = NonNullable<operations["list_jobs_jobs_get"]["parameters"]["query"]>;
+
+/** How often to re-fetch while a job is being tailored. */
+export const POLL_MS = 2000;
+
+export const keys = {
+  jobs: ["jobs"] as const,
+  jobList: (params: JobsParams) => ["jobs", "list", params] as const,
+  job: (id: string) => ["jobs", "detail", id] as const,
+  jobDrafts: (id: string) => ["jobs", "detail", id, "drafts"] as const,
+  draft: (id: string) => ["drafts", id] as const,
+};
+
+const isBusy = (status: JobStatus | undefined) => status === "queued" || status === "analyzing";
+
+// --- reads ---------------------------------------------------------------------------
+
+export function useJobs(params: JobsParams = {}) {
+  return useQuery({
+    queryKey: keys.jobList(params),
+    queryFn: ({ signal }) => unwrap<JobPage>(client.GET("/jobs", { params: { query: params }, signal })),
+    placeholderData: keepPreviousData,
+    // Poll only while something is being tailored; idle queues cost nothing.
+    refetchInterval: (q) => (q.state.data?.items.some((j: JobListItem) => j.status === "analyzing") ? POLL_MS : false),
+  });
+}
+
+export function useJob(id: string) {
+  return useQuery({
+    queryKey: keys.job(id),
+    queryFn: ({ signal }) => unwrap(client.GET("/jobs/{job_id}", { params: { path: { job_id: id } }, signal })),
+    refetchInterval: (q) => (isBusy(q.state.data?.status) ? POLL_MS : false),
+  });
+}
+
+export function useJobDrafts(id: string) {
+  return useQuery({
+    queryKey: keys.jobDrafts(id),
+    queryFn: ({ signal }) =>
+      unwrap(client.GET("/jobs/{job_id}/drafts", { params: { path: { job_id: id } }, signal })),
+  });
+}
+
+export function useDraft(id: string | undefined) {
+  return useQuery({
+    queryKey: keys.draft(id ?? ""),
+    queryFn: ({ signal }) =>
+      unwrap(client.GET("/drafts/{draft_id}", { params: { path: { draft_id: id! } }, signal })),
+    enabled: !!id,
+  });
+}
+
+// --- writes --------------------------------------------------------------------------
+
+export function useCreateJob() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: (body: JobCreate) => unwrap(client.POST("/jobs", { body })),
+    onSuccess: () => qc.invalidateQueries({ queryKey: keys.jobs }),
+  });
+}
+
+export function useSetJobStatus() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: ({ id, status }: { id: string; status: JobStatus }) =>
+      unwrap(client.PATCH("/jobs/{job_id}", { params: { path: { job_id: id } }, body: { status } })),
+    onSuccess: (job) => {
+      qc.setQueryData(keys.job(job.id), job);
+      return qc.invalidateQueries({ queryKey: keys.jobs });
+    },
+  });
+}
+
+export function useTailor() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: ({ id, instructions }: { id: string; instructions?: string }) =>
+      unwrap(
+        client.POST("/jobs/{job_id}/tailor", {
+          params: { path: { job_id: id } },
+          body: instructions ? { instructions } : undefined,
+        }),
+      ),
+    onSuccess: () => qc.invalidateQueries({ queryKey: keys.jobs }),
+  });
+}
+
+export function useSaveDraftContent() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: ({ id, content }: { id: string; content: TailoredContentInput }) =>
+      unwrap(client.PATCH("/drafts/{draft_id}/content", { params: { path: { draft_id: id } }, body: content })),
+    onSuccess: (draft) => qc.setQueryData(keys.draft(draft.id), draft),
+  });
+}
+
+export function useApproveDraft() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: (id: string) =>
+      unwrap(client.POST("/drafts/{draft_id}/approve", { params: { path: { draft_id: id } } })),
+    onSuccess: (draft) => {
+      qc.setQueryData(keys.draft(draft.id), draft);
+      return qc.invalidateQueries({ queryKey: keys.jobs });
+    },
+  });
+}

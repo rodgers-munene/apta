@@ -11,7 +11,9 @@
     "typecheck": "tsc --noEmit"
   },
   "dependencies": {
+    "@tanstack/react-query": "5.62.7",
     "next": "15.5.29",
+    "openapi-fetch": "0.13.3",
     "react": "19.1.0",
     "react-dom": "19.1.0"
   },

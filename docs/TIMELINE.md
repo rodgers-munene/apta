@@ -114,11 +114,23 @@ There are 15 working days, 5 per week. Each day lists what to build and what "do
 
 ## Week 3: Review Dashboard (Phase 3)
 
-### Day 11: Frontend foundations
+### Day 11: Frontend foundations (done, 2026-11-15)
 - Typed API client from the generated OpenAPI types, plus TanStack Query for fetching, mutations and polling.
 - UI building blocks in `components/ui`: `Button`, `StatusBadge`, `Kbd`, `Table`, `Dialog`, `Toast`.
 - `useHotkeys` hook for app-wide keyboard shortcuts, plus a `?` cheat-sheet overlay.
 - **Done when:** the app shows live data from `/jobs`, and the shortcut system works.
+- Done:
+  - **`lib/api.ts`** is an `openapi-fetch` client typed by the generated `paths`. `unwrap()` turns FastAPI's `detail` into an `ApiError` with a readable message.
+  - **`lib/queries.ts`** has a TanStack Query hook for every endpoint the UI uses. Job lists and jobs poll every 2 s while something is being tailored, and stop otherwise.
+  - **`components/ui`** has `Button`, `StatusBadge`, `Kbd`, `Table`, `Dialog` (native `<dialog>`) and `Toast`. Failed mutations and failed background refreshes show a toast.
+  - **`lib/hotkeys.tsx`** provides `useHotkeys`: one window listener, the latest-mounted binding wins, typing in inputs is ignored, and only dialog-safe keys fire while a dialog is open. `?` (or the header button) opens a cheat sheet built from the registered bindings.
+  - **The queue page** shows live `/jobs` data; `r` refreshes it.
+- Verified in headless Chromium against the running API:
+  - the real job shows with its status, match score and revision count;
+  - `?` opens the cheat sheet, and `?`, Esc or a backdrop click closes it;
+  - `r` refetches, but not while the dialog is open or while typing in an input;
+  - with `/jobs` intercepted to return `analyzing`, the page polled 3 times in 5 s, then stopped once the status changed;
+  - no console errors or hydration warnings. `pnpm typecheck` and `pnpm lint` pass.
 
 ### Day 12: Job queue view
 - Dense table with columns: status, match score, title, company, location, fetched date, revision count.

@@ -1,7 +1,10 @@
 import type { Metadata } from "next";
 import { Geist, Geist_Mono } from "next/font/google";
 import Link from "next/link";
+
+import { ShortcutsButton } from "@/components/ShortcutsButton";
 import "./globals.css";
+import { Providers } from "./providers";
 
 const geistSans = Geist({ variable: "--font-geist-sans", subsets: ["latin"] });
 const geistMono = Geist_Mono({ variable: "--font-geist-mono", subsets: ["latin"] });
@@ -15,17 +18,20 @@ export default function RootLayout({ children }: Readonly<{ children: React.Reac
   return (
     <html lang="en">
       <body className={`${geistSans.variable} ${geistMono.variable} font-sans antialiased`}>
-        <header className="flex h-10 items-center gap-4 border-b border-border px-4">
-          <Link href="/" className="font-semibold">
-            Apta
-          </Link>
-          <nav className="flex gap-3 text-fg-muted">
-            <Link href="/" className="hover:text-fg">
-              Queue
+        <Providers>
+          <header className="flex h-10 items-center gap-4 border-b border-border px-4">
+            <Link href="/" className="font-semibold">
+              Apta
             </Link>
-          </nav>
-        </header>
-        <main className="h-[calc(100vh-2.5rem)]">{children}</main>
+            <nav className="flex gap-3 text-fg-muted">
+              <Link href="/" className="hover:text-fg">
+                Queue
+              </Link>
+            </nav>
+            <ShortcutsButton />
+          </header>
+          <main className="h-[calc(100vh-2.5rem)]">{children}</main>
+        </Providers>
       </body>
     </html>
   );
