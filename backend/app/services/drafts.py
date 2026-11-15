@@ -1,16 +1,164 @@
-"""Turn a draft row into a resume: its view model, and its PDF on disk."""
+"""Draft lifecycle: read, edit, approve, and the resume/PDF made from a draft.
+
+    draft (editable) --approve--> approved (locked, PDF on disk, job approved)
+    draft --regenerate--> superseded  (pipeline.py)
+
+Reviewer edits replace `content` wholesale. Only problems that would break the
+resume or its evidence trail are rejected (an unknown role/project or an unknown
+cited highlight); the tailoring fact and style checks are re-run on every read
+and shown as advisory `checks`, because the reviewer has the final say.
+"""
 
 import asyncio
+import uuid
+from dataclasses import dataclass
+from datetime import UTC, datetime
+from pathlib import Path
 
 from pydantic import ValidationError
+from sqlalchemy import select
+from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.config import get_settings
-from app.models import Job, MasterCV, TailoredDraft
+from app.models import DraftStatus, Job, JobStatus, MasterCV, TailoredDraft
+from app.prompts.tailor import JobPosting, allowed_skills
+from app.schemas.draft import DraftChecks, DraftRead, DraftSummary, PdfInfo
 from app.schemas.master_cv import MasterCVData
 from app.schemas.tailoring import TailoredContent
 from app.services import pdf, render
+from app.services.tailoring import check_against_cv, style_warnings
 
+
+class DraftConflict(Exception):
+    """The draft or its job is in a state that doesn't allow this."""
+
+
+class DraftEditError(Exception):
+    def __init__(self, errors: list[str]) -> None:
+        super().__init__("; ".join(errors))
+        self.errors = errors
+
+
+@dataclass
+class DraftContext:
+    draft: TailoredDraft
+    job: Job
+    cv: MasterCVData
+
+
+async def context(session: AsyncSession, draft: TailoredDraft) -> DraftContext:
+    job = await session.get(Job, draft.job_id)
+    cv_row = await session.get(MasterCV, draft.master_cv_id)
+    return DraftContext(draft, job, MasterCVData.model_validate(cv_row.data))
+
+
+# --- reading -------------------------------------------------------------------
+
+async def list_for_job(session: AsyncSession, job_id: uuid.UUID) -> list[TailoredDraft]:
+    """Newest revision first."""
+    rows = await session.scalars(
+        select(TailoredDraft).where(TailoredDraft.job_id == job_id).order_by(TailoredDraft.revision.desc())
+    )
+    return list(rows)
+
+
+def summary(draft: TailoredDraft) -> DraftSummary:
+    return DraftSummary.model_validate(draft, from_attributes=True).model_copy(
+        update={"edited": draft.content != draft.ai_output}
+    )
+
+
+def _posting(job: Job) -> JobPosting:
+    return JobPosting(title=job.title, company=job.company, location=job.location, description=job.description)
+
+
+def checks(content: TailoredContent, cv: MasterCVData, job: Job) -> DraftChecks:
+    posting = _posting(job)
+    facts = check_against_cv(content, cv, posting)
+    known = {s.lower() for s in allowed_skills(cv)}
+    if extra := [s for s in content.skills_to_emphasize if s.strip().lower() not in known]:
+        facts.append(f"skills_to_emphasize: {extra} are not skills in the CV")
+    return DraftChecks(facts=facts, style=style_warnings(content, posting, cv))
+
+
+def pdf_info(draft: TailoredDraft) -> PdfInfo | None:
+    meta = draft.generation_meta.get("pdf")
+    if draft.status is not DraftStatus.approved or not meta:
+        return None
+    return PdfInfo(url=f"/drafts/{draft.id}/pdf", **meta)
+
+
+async def read(session: AsyncSession, draft: TailoredDraft) -> DraftRead:
+    ctx = await context(session, draft)
+    content = TailoredContent.model_validate(draft.content)
+    base = summary(draft).model_dump()
+    return DraftRead(
+        **base,
+        master_cv_id=draft.master_cv_id,
+        matched_keywords=draft.matched_keywords,
+        missing_keywords=draft.missing_keywords,
+        content=content,
+        ai_output=TailoredContent.model_validate(draft.ai_output),
+        generation_meta=draft.generation_meta,
+        checks=checks(content, ctx.cv, ctx.job),
+        pdf=pdf_info(draft),
+    )
+
+
+# --- editing -------------------------------------------------------------------
+
+def edit_errors(content: TailoredContent, cv: MasterCVData) -> list[str]:
+    """Problems that would break the resume or the link from a bullet to its evidence."""
+    errors: list[str] = []
+    sections = {
+        "experience": {e.id: {h.id for h in e.highlights} for e in cv.experience},
+        "projects": {p.id: {h.id for h in p.highlights} for p in cv.projects},
+    }
+    for kind, known in sections.items():
+        seen: set[str] = set()
+        for section in getattr(content, kind):
+            if section.ref_id not in known:
+                errors.append(f"{kind}: ref_id '{section.ref_id}' is not a {kind} id in the CV")
+                continue
+            if section.ref_id in seen:
+                errors.append(f"{kind}: '{section.ref_id}' appears more than once")
+            seen.add(section.ref_id)
+            for i, bullet in enumerate(section.bullets):
+                if bad := [s for s in bullet.source_ids if s not in known[section.ref_id]]:
+                    errors.append(
+                        f"{kind} '{section.ref_id}' bullet {i + 1}: source_ids {bad} are not highlights "
+                        f"of '{section.ref_id}' (allowed: {', '.join(sorted(known[section.ref_id]))})"
+                    )
+    return errors
+
+
+def _require_editable(draft: TailoredDraft) -> None:
+    if draft.status is not DraftStatus.draft:
+        raise DraftConflict(f"Draft is {draft.status.value}; only a draft in status 'draft' can be changed.")
+
+
+async def update_content(session: AsyncSession, draft: TailoredDraft, content: TailoredContent) -> TailoredDraft:
+    _require_editable(draft)
+    ctx = await context(session, draft)
+    if errors := edit_errors(content, ctx.cv):
+        raise DraftEditError(errors)
+
+    # Lock the row and re-check: an approval or regeneration may have landed meanwhile.
+    await session.refresh(draft, with_for_update=True)
+    try:
+        _require_editable(draft)
+    except DraftConflict:
+        await session.rollback()
+        raise
+    draft.content = content.model_dump(mode="json")
+    draft.cover_letter = content.cover_letter
+    await session.commit()
+    await session.refresh(draft)
+    return draft
+
+
+# --- resume and PDF ------------------------------------------------------------
 
 async def draft_view(session: AsyncSession, draft: TailoredDraft) -> dict:
     """View model from the draft's content and the CV version it was made from.
@@ -34,7 +182,7 @@ async def render_draft_pdf(
     """Write storage/pdfs/{job_id}/r{revision}.pdf for this draft.
 
     Overwrites an earlier render of the same revision. Doesn't change the draft
-    row; approving (which records pdf_path) is the caller's job.
+    row; approve() records the result.
     """
     job = await session.get(Job, draft.job_id)
     view = await draft_view(session, draft)
@@ -45,3 +193,66 @@ async def render_draft_pdf(
         filename=pdf.download_filename(view["name"], job.company, job.title),
         page_size=page_size or get_settings().resume_page_size,
     )
+
+
+async def approve(session: AsyncSession, draft: TailoredDraft) -> TailoredDraft:
+    """Render the PDF, then lock the draft and move the job to `approved`.
+
+    Raises DraftConflict (wrong state) or render.RenderError (draft can't be rendered).
+    """
+    _require_editable(draft)
+    job = await session.get(Job, draft.job_id)
+    if job.status is not JobStatus.in_review:
+        raise DraftConflict(f"Job is {job.status.value}; a draft can be approved only while the job is in_review.")
+
+    result = await render_draft_pdf(session, draft)
+
+    # Re-check under a lock on the job: a regeneration or another approval may have started.
+    await session.refresh(job, with_for_update=True)
+    await session.refresh(draft)
+    if draft.status is not DraftStatus.draft or job.status is not JobStatus.in_review:
+        await session.rollback()
+        raise DraftConflict(
+            f"Draft is {draft.status.value} and job is {job.status.value}; it changed while the PDF was rendering."
+        )
+    now = datetime.now(UTC)
+    draft.status = DraftStatus.approved
+    draft.approved_at = now
+    draft.pdf_path = str(result.path.relative_to(pdf.storage_dir()))
+    draft.generation_meta = {
+        **draft.generation_meta,
+        "pdf": {
+            "filename": result.filename,
+            "pages": result.pages,
+            "density": result.density,
+            "page_size": result.page_size,
+            "warnings": result.warnings,
+            "rendered_at": now.isoformat(),
+        },
+    }
+    job.status = JobStatus.approved
+    job.error = None
+    try:
+        await session.commit()
+    except IntegrityError as e:  # uq_tailored_drafts_one_approved
+        await session.rollback()
+        raise DraftConflict("Another draft of this job is already approved.") from e
+    await session.refresh(draft)
+    return draft
+
+
+async def pdf_file(session: AsyncSession, draft: TailoredDraft) -> tuple[Path, str]:
+    """(path, download filename) of an approved draft's PDF.
+
+    If the file is gone (e.g. the storage volume was reset) it is rendered again:
+    approved content and its CV version are locked, so the result is the same.
+    """
+    if draft.status is not DraftStatus.approved or not draft.pdf_path:
+        raise DraftConflict(f"Draft is {draft.status.value}; approve it to get a PDF.")
+    meta = draft.generation_meta.get("pdf") or {}
+    path = pdf.storage_dir() / draft.pdf_path
+    if not path.is_file():
+        result = await render_draft_pdf(session, draft, meta.get("page_size"))
+        path = result.path
+        meta = {**meta, "filename": meta.get("filename") or result.filename}
+    return path, meta.get("filename") or path.name

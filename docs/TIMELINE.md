@@ -80,7 +80,7 @@ There are 15 working days, 5 per week. Each day lists what to build and what "do
 - **Done when:** the generated PDF matches the HTML preview.
 - Verified on both real drafts: one A4 page each. The PDF is built from the preview's exact HTML, embeds only the bundled Liberation Sans, and a Chrome screenshot of the preview matches the rasterised PDF line for line.
 
-### Day 9: Draft lifecycle endpoints
+### Day 9: Draft lifecycle endpoints (done, 2026-11-15)
 - `GET /jobs/{id}/drafts` and `GET /drafts/{id}`.
 - `PATCH /drafts/{id}/content` validates against `TailoredContent` and is allowed only while the draft's status is `draft`.
 - `POST /drafts/{id}/approve`:
@@ -88,6 +88,12 @@ There are 15 working days, 5 per week. Each day lists what to build and what "do
   - locks the draft and sets the job to `approved`.
 - `GET /drafts/{id}/pdf` streams the file with `FileResponse`. Cover letter available as plain text, or as a PDF if wanted.
 - **Done when:** the full edit → approve → download flow works through `/docs` (Swagger).
+- Verified against the running API and the real database on a throwaway copy of the real r2 draft, deleted afterwards:
+  - the edit was saved (`edited: true`) and showed in the PDF text;
+  - approve rendered one A4 page and set the job to `approved`;
+  - the download was `application/pdf`;
+  - editing, approving again and re-tailoring each returned 409.
+- The cover letter is plain text for now. The cover-letter PDF stays optional (see the scope note below).
 
 ### Day 10: ATS verification, typed client, buffer
 - Extract text from the generated PDFs with `pypdf` and assert that every section and keyword is present and in reading order. This is the ATS check.

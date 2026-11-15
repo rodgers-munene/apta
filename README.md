@@ -101,7 +101,32 @@ docker compose exec -T api python -m scripts.render_pdf DRAFT_ID [--page-size Le
 docker compose exec -T -u "$(id -u):$(id -g)" api python -m scripts.render_pdf --all --out data/preview/pdf
 ```
 
-Approving a draft and downloading its PDF through the API come on Day 9.
+### Reviewing and approving a draft
+
+```
+draft ──PATCH /drafts/{id}/content──▶ draft (edited)
+draft ──POST /drafts/{id}/approve───▶ approved: PDF rendered, draft locked, job → approved
+draft ──POST /jobs/{id}/tailor──────▶ superseded (a new revision becomes the draft)
+```
+
+- `GET /jobs/{id}/drafts` lists a job's revisions, newest first. `GET /drafts/{id}` returns one draft with:
+  - `content`, which you edit and which the resume is rendered from;
+  - `ai_output`, the model's original, which never changes, and `edited`, which says whether the two differ;
+  - `generation_meta`;
+  - `checks`;
+  - `pdf`, once the draft is approved.
+- **`checks` re-runs the tailoring checks on the current content, so it covers your edits too.**
+  - `facts`: numbers that aren't in the cited highlight, tools the CV doesn't show for that role, skills that aren't in the CV.
+  - `style`: filler words, long bullets, cover-letter length.
+  - They are advice only, and never block an edit or an approval.
+- **`PATCH /drafts/{id}/content` replaces the whole content.** Send the `content` from GET with your changes. It works only while the draft is `draft` (409 otherwise). An edit is rejected with 422 only if it would break the resume or its evidence trail: a `ref_id` that isn't a role or project in the CV, a role listed twice, or a `source_ids` entry that isn't a highlight of that role.
+- **`POST /drafts/{id}/approve` needs the job to be `in_review`.**
+  - It renders the PDF and records `pdf_path` (relative to `PDF_STORAGE_DIR`) and `approved_at`.
+  - The page count, density and warnings go in `generation_meta.pdf`.
+  - It then locks the draft and sets the job to `approved`.
+  - A draft that can't be rendered returns 422, and nothing changes.
+- **`GET /drafts/{id}/pdf` downloads `Name_Company_Role.pdf`.** Add `?inline=true` to show it in the browser instead. If the file is missing (for example after the volume was reset), it is rendered again from the locked content.
+- **`GET /drafts/{id}/cover-letter` returns the cover letter, with your edits, as plain text.** Add `?download=true` to get a `.txt` file. There is no cover-letter PDF yet.
 
 ## Data model
 

@@ -7,6 +7,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.api.deps import get_llm_factory, get_session_factory
 from app.db.session import get_session
 from app.models import JobStatus
+from app.schemas.draft import DraftSummary
 from app.schemas.job import (
     JobBulkCreate,
     JobBulkResult,
@@ -19,6 +20,7 @@ from app.schemas.job import (
     SortOrder,
     TailorRequest,
 )
+from app.services import drafts as draft_service
 from app.services import jobs as job_service
 from app.services import pipeline
 from app.services.jobs import JobConflict, JobRow
@@ -95,6 +97,13 @@ async def create_jobs_bulk(
 async def get_job(job_id: uuid.UUID, session: AsyncSession = Depends(get_session)) -> JobRead:
     """One job, including the full description, its match score and how many drafts it has."""
     return _read(await _row_or_404(session, job_id))
+
+
+@router.get("/{job_id}/drafts", response_model=list[DraftSummary], tags=["drafts"])
+async def list_job_drafts(job_id: uuid.UUID, session: AsyncSession = Depends(get_session)) -> list[DraftSummary]:
+    """Every draft (revision) of a job, newest first. Fetch one with GET /drafts/{draft_id}."""
+    await _row_or_404(session, job_id)
+    return [draft_service.summary(d) for d in await draft_service.list_for_job(session, job_id)]
 
 
 @router.patch("/{job_id}", response_model=JobRead)

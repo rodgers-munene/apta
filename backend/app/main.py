@@ -36,7 +36,7 @@ async def lifespan(_: FastAPI):
 
 DESCRIPTION = """
 Human-in-the-loop job applications: paste jobs, tailor your master CV to each one
-with an LLM, review the draft, then render it as a resume.
+with an LLM, review and edit the draft, then approve it to get the resume PDF.
 
 **Typical flow**
 1. `POST /cv` once: your master CV (or run `scripts/seed_cv.py`).
@@ -44,13 +44,16 @@ with an LLM, review the draft, then render it as a resume.
 3. `POST /jobs/{job_id}/tailor`, then poll `GET /jobs/{job_id}` until it is `in_review` (or `failed`, with `error` set).
 4. `GET /drafts/{draft_id}/preview`: open the URL in a browser tab to see the resume
    (Swagger shows it as raw HTML).
+5. `PATCH /drafts/{draft_id}/content` with your edits (send the `content` from `GET /drafts/{draft_id}`).
+6. `POST /drafts/{draft_id}/approve`: renders the PDF, locks the draft and marks the job `approved`.
+7. `GET /drafts/{draft_id}/pdf` and `GET /drafts/{draft_id}/cover-letter`.
 """
 
 TAGS = [
     {"name": "health", "description": "Is the API up and can it reach the database?"},
     {"name": "master-cv", "description": "Your master CV, stored as append-only versions. One version is active."},
     {"name": "jobs", "description": "The job queue: add postings, triage them and start tailoring."},
-    {"name": "drafts", "description": "Tailored drafts generated for a job, and their rendered resume."},
+    {"name": "drafts", "description": "Tailored drafts: review, edit, approve, and download the resume PDF and cover letter."},
 ]
 
 app = FastAPI(
