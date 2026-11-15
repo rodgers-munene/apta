@@ -1,17 +1,14 @@
-// Phase 3: split review screen.
-// Left: source job description. Right: editable TailoredContent bullets.
-// Actions: edit, regenerate, approve, download PDF.
+import { Suspense } from "react";
+
+import { ReviewView } from "@/components/review/ReviewView";
+
+// Split-screen review: the posting on the left, the tailored draft and its
+// evidence on the right. Editing and approving come on Day 14.
 export default async function ReviewPage({ params }: { params: Promise<{ id: string }> }) {
   const { id } = await params;
   return (
-    <div className="grid h-full grid-cols-2 divide-x divide-border">
-      <section className="overflow-auto p-4">
-        <h2 className="text-xs font-medium uppercase text-fg-muted">Job description</h2>
-        <p className="mt-2 font-mono text-fg-muted">{id}</p>
-      </section>
-      <section className="overflow-auto p-4">
-        <h2 className="text-xs font-medium uppercase text-fg-muted">Tailored draft</h2>
-      </section>
-    </div>
+    <Suspense>
+      <ReviewView key={id} jobId={id} />
+    </Suspense>
   );
 }

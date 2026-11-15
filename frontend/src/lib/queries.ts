@@ -18,6 +18,7 @@ export const keys = {
   job: (id: string) => ["jobs", "detail", id] as const,
   jobDrafts: (id: string) => ["jobs", "detail", id, "drafts"] as const,
   draft: (id: string) => ["drafts", id] as const,
+  cv: (id: string) => ["cv", id] as const,
 };
 
 const isBusy = (status: JobStatus | undefined) => status === "analyzing";
@@ -29,8 +30,9 @@ export const REJECTABLE: readonly JobStatus[] = ["queued", "in_review", "failed"
 
 // --- reads ---------------------------------------------------------------------------
 
-export function useJobs(params: JobsParams = {}) {
+export function useJobs(params: JobsParams = {}, { enabled = true }: { enabled?: boolean } = {}) {
   return useQuery({
+    enabled,
     queryKey: keys.jobList(params),
     queryFn: ({ signal }) => unwrap<JobPage>(client.GET("/jobs", { params: { query: params }, signal })),
     placeholderData: keepPreviousData,
@@ -59,6 +61,16 @@ export function useDraft(id: string | undefined) {
     queryKey: keys.draft(id ?? ""),
     queryFn: ({ signal }) => unwrap(client.GET("/drafts/{draft_id}", { params: { path: { draft_id: id! } }, signal })),
     enabled: !!id,
+  });
+}
+
+/** A master-CV version. Versions are immutable, so it is fetched once. */
+export function useCv(id: string | undefined) {
+  return useQuery({
+    queryKey: keys.cv(id ?? ""),
+    queryFn: ({ signal }) => unwrap(client.GET("/cv/{cv_id}", { params: { path: { cv_id: id! } }, signal })),
+    enabled: !!id,
+    staleTime: Infinity,
   });
 }
 

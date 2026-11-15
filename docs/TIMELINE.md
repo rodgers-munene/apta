@@ -156,12 +156,25 @@ There are 15 working days, 5 per week. Each day lists what to build and what "do
   - saw a failed row's error on hover; the cheat sheet lists every queue key; no console errors.
   - Lesson: an early run, before the focus fix, typed into the queue instead of the dialog and re-tailored the real job twice (r3, r4). Kept: r4 (match 85) is now its current draft. Browser tests must now start on a view filtered to their own throwaway rows.
 
-### Day 13: Split-screen review
+### Day 13: Split-screen review (done, 2026-11-15)
 - Left pane: the job description, with matched keywords highlighted and missing ones marked.
 - Right pane: draft sections. Each bullet can be expanded to show the master-CV highlights it cites (`source_ids`), so claims can be checked side by side.
 - Header: match score, missing-keywords list, revision number and model.
 - Both panes scroll independently, and `[`/`]` move to the previous or next job in the queue.
 - **Done when:** the full draft and its evidence can be reviewed on one screen.
+- Done:
+  - **`/jobs/{id}`** (`components/review/`) shows the posting on the left and the draft on the right. Each pane scrolls on its own.
+  - **Keywords:** matched ones are underlined green in the posting and in the draft, and missing ones are dashed red (`lib/highlight.ts`: whole-word, case-insensitive, longest first). The legend counts both, and matched keywords that the posting words differently are listed under it.
+  - **Evidence:** each bullet opens (click, or `e` for all) to show the master-CV highlights it cites, with their text, metrics and the keywords used. A citation that isn't in the CV version the draft came from is flagged red. The CV is fetched by the draft's `master_cv_id`, so old drafts show the facts they were made from.
+  - **Header:** position in the queue, job status, match score, a revision picker (`?rev=N`; the newest by default), draft status, model (the prompt version on hover), the failure reason if any, missing-keyword chips, and the fact/style checks in a collapsible list.
+  - **Keys:** `[`/`]` previous/next job in the queue you came from (same filters and sort, remembered per tab), `e` evidence, `Esc`/`u` back to that queue, `t` tailor a queued or failed job.
+  - **Fixed:** the review screen briefly used the default queue until the remembered one loaded, so a fast `]` could go nowhere. It now waits for the right queue.
+- Verified in headless Chromium:
+  - read-only on the real job (GET requests only): r4–r1 in the picker, match 85, 4 missing keywords;
+  - 13 matched and 3 missing marks in the posting; 3 sections and 13 bullets in the draft;
+  - `e` opened all 13 evidence panels, 0 broken citations; picking r2 showed match 78 and "superseded";
+  - the draft pane scrolled while the posting and the window stayed put;
+  - on 3 throwaway jobs (deleted afterwards), opened from a filtered queue: `]` `]` reached 3 / 3, a third `]` said "Last job in the queue.", `[` `[` returned to 1 / 3, and `Esc` returned to the same filtered queue; no console errors.
 
 ### Day 14: Review actions
 - Inline bullet editing with debounced autosave through `PATCH /drafts/{id}/content`. Bullets can be added, removed and reordered.
