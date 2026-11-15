@@ -154,7 +154,7 @@ There are 15 working days, 5 per week. Each day lists what to build and what "do
   - tailored with `t` and watched the row go `analyzing` → `in review` (match 85) through polling;
   - sorted by clicking a header, then opened a job with `Enter`; Back kept the filters;
   - saw a failed row's error on hover; the cheat sheet lists every queue key; no console errors.
-  - Lesson: an early run, before the focus fix, typed into the queue instead of the dialog and re-tailored the real job twice (r3, r4). Browser tests must now start on a view filtered to their own throwaway rows.
+  - Lesson: an early run, before the focus fix, typed into the queue instead of the dialog and re-tailored the real job twice (r3, r4). Kept: r4 (match 85) is now its current draft. Browser tests must now start on a view filtered to their own throwaway rows.
 
 ### Day 13: Split-screen review
 - Left pane: the job description, with matched keywords highlighted and missing ones marked.
