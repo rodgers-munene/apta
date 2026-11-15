@@ -65,10 +65,12 @@ def test_page_size_and_density(view):
 
 def _pages(html: str) -> int:
     try:
-        import weasyprint
+        import weasyprint  # noqa: F401
     except OSError:  # Pango/Cairo missing (e.g. outside the api container)
         pytest.skip("WeasyPrint system libraries not installed; run in the api container")
-    return len(weasyprint.HTML(string=html).render().pages)
+    from app.services.pdf import count_pages
+
+    return count_pages(html)
 
 
 def test_sample_fits_one_page(view):

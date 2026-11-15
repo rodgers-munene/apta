@@ -5,6 +5,20 @@
   margin: 14mm 15mm;
 }
 
+/* Bundled fonts (app/static/fonts), so the PDF and the browser preview use the
+   same font files whatever is installed. The browser loads them from the API's
+   /assets route; WeasyPrint reads the same URLs from disk (services/pdf.py). */
+@font-face {
+  font-family: "Liberation Sans";
+  font-weight: normal;
+  src: url("/assets/fonts/LiberationSans-Regular.ttf") format("truetype");
+}
+@font-face {
+  font-family: "Liberation Sans";
+  font-weight: bold;
+  src: url("/assets/fonts/LiberationSans-Bold.ttf") format("truetype");
+}
+
 :root {
   --ink: #111;
   --muted: #444;
@@ -123,6 +137,9 @@ li {
   padding-left: 1pt;
   break-inside: avoid;
 }
+
+/* The same bullet glyph and gap in browsers and WeasyPrint (their default discs differ). */
+li::marker { content: "\2022\00a0\00a0"; }
 
 .skills p { margin-bottom: 1.5pt; }
 .label { font-weight: bold; }

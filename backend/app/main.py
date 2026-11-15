@@ -5,11 +5,13 @@ from fastapi import FastAPI, Request, status
 from fastapi.exceptions import RequestValidationError
 from fastapi.responses import JSONResponse, RedirectResponse
 from fastapi.middleware.cors import CORSMiddleware
+from fastapi.staticfiles import StaticFiles
 
 from app.api.routes import cv, drafts, health, jobs
 from app.core.config import get_settings
 from app.db.session import SessionLocal
 from app.services import pipeline
+from app.services.pdf import STATIC_DIR
 
 log = logging.getLogger("apta")
 
@@ -88,3 +90,5 @@ app.include_router(health.router)
 app.include_router(cv.router)
 app.include_router(jobs.router)
 app.include_router(drafts.router)
+# Fonts the resume HTML loads, so the browser preview matches the PDF.
+app.mount("/assets", StaticFiles(directory=STATIC_DIR), name="assets")

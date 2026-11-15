@@ -26,6 +26,8 @@ class Settings(BaseSettings):
     cors_origins: str = "http://localhost:3000"
     pdf_storage_dir: str = "storage/pdfs"
     resume_page_size: Literal["A4", "Letter"] = "A4"
+    # Rendering a PDF longer than this adds a warning (it is still written).
+    resume_max_pages: int = 2
     # Comma-separated CV skill groups to leave off resumes, e.g. "Soft Skills".
     resume_omit_skill_groups: str = ""
 

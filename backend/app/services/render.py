@@ -2,7 +2,8 @@
 
     build_view(cv, content)  -> flat view model (see templates/resume.html.j2)
     render_resume_html(view) -> HTML
-    fit_to_page(view)        -> HTML at the densest-needed density, page count
+
+Laying the HTML out into pages and PDFs is in services/pdf.py.
 
 The draft's `content` decides *what* is said (summary, bullets, emphasis); the
 CV supplies the facts around it (titles, companies, dates, contact details), so
@@ -177,24 +178,3 @@ def get_env() -> Environment:
 
 def render_resume_html(view: dict, page_size: PageSize = "A4", density: Density = "normal") -> str:
     return get_env().get_template("resume.html.j2").render(resume=view, page_size=page_size, density=density)
-
-
-def count_pages(html: str) -> int:
-    from weasyprint import HTML  # needs Pango; present in the api image
-
-    return len(HTML(string=html, base_url=str(TEMPLATES_DIR)).render().pages)
-
-
-def fit_to_page(view: dict, page_size: PageSize = "A4") -> tuple[str, Density, int]:
-    """Use the normal density unless it overflows one page, then try compact.
-
-    Returns (html, density used, page count). If even compact overflows, the
-    compact version is returned and the caller can warn about the page count.
-    """
-    html, pages = "", 0
-    for density in DENSITIES:
-        html = render_resume_html(view, page_size, density)
-        pages = count_pages(html)
-        if pages <= 1:
-            return html, density, pages
-    return html, DENSITIES[-1], pages

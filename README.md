@@ -70,7 +70,7 @@ python -m venv .venv && .venv/bin/pip install -r requirements.txt
 `backend/app/templates/resume.html.j2` + `resume.css` (inlined into the HTML, so browser preview and WeasyPrint see the same thing). It's ATS-friendly:
 - one column with standard headings;
 - real text only: no tables, icons or images;
-- embedded Liberation Sans, which has Arial's metrics;
+- Liberation Sans (Arial's metrics), bundled in `backend/app/static/fonts` (SIL OFL) so the browser preview and the PDF use the same font files;
 - title and dates kept in document order, so extracted text reads correctly.
 
 The template takes a flat view model (documented at the top of the template), `page_size` (`A4`/`Letter`) and `density` (`normal`/`compact`, for CVs that overflow one page). Preview it: `docker compose exec -u "$(id -u):$(id -g)" api python -m scripts.preview_resume [view.json] [--density compact] [--page-size Letter]` writes `backend/data/preview/resume.html` and `.pdf` (gitignored) and prints the page count. `backend/data/sample_resume.json` is a fictional sample.
@@ -82,7 +82,26 @@ The template takes a flat view model (documented at the top of the template), `p
 - **The CV the draft was made from supplies the facts.** Titles, companies, dates and contact details come from that CV version (`master_cv_id`), so an edit can't change an employer or a date. A later CV version doesn't change older drafts.
 - **Roles and projects keep the CV's order.** One you remove from the draft is left out. A `ref_id` that isn't in the CV returns 422.
 - **`skills_to_emphasize` comes first, as a "Key Skills" line.** It is removed from the CV's own groups, so no skill is listed twice. To hide whole groups, set `RESUME_OMIT_SKILL_GROUPS` to a comma-separated list such as `Soft Skills`.
-- **`?density=auto`, the default, uses the normal layout if it fits on one page, and compact otherwise.** The response headers `X-Resume-Density` and `X-Resume-Pages` report which layout was used and the page count. `?density=normal|compact` forces one layout. `?page_size=A4|Letter` overrides `RESUME_PAGE_SIZE`.
+- **`?density=auto`, the default, uses the normal layout if it fits on one page.** Otherwise it uses compact, but only if compact is shorter: a resume that is two pages either way keeps the more readable normal layout. The response headers `X-Resume-Density` and `X-Resume-Pages` report which layout was used and the page count. `?density=normal|compact` forces one layout. `?page_size=A4|Letter` overrides `RESUME_PAGE_SIZE`.
+
+### PDF output
+
+`app/services/pdf.py` turns the preview HTML into a PDF with WeasyPrint:
+- **The PDF is made from exactly the HTML `GET /drafts/{id}/preview` returns.** That HTML loads the bundled fonts from `/assets/fonts/...`. The browser gets them from the API, and WeasyPrint reads the same files from disk. WeasyPrint is refused every other fetch, so a PDF never depends on the network or on the fonts installed on the machine.
+- **Files go to `storage/pdfs/{job_id}/r{revision}.pdf`** (`PDF_STORAGE_DIR`; in compose that is the `pdfs` volume). Re-rendering a revision overwrites its file, and the write is atomic.
+- **The suggested download name is `Name_Company_Role.pdf`**, e.g. `Jane-Doe_Acme-Inc_Senior-Backend-Engineer.pdf`. It is ASCII only, and long titles are cut on a word.
+- **Page count:** the layout is fitted as for the preview. A result longer than `RESUME_MAX_PAGES` (default 2) is still written, with a warning.
+
+Render drafts from the database:
+
+```bash
+# into storage, as the API will serve them (the volume is root's, so no -u)
+docker compose exec -T api python -m scripts.render_pdf DRAFT_ID [--page-size Letter]
+# or every draft into backend/data/preview/pdf (gitignored), to open on the host
+docker compose exec -T -u "$(id -u):$(id -g)" api python -m scripts.render_pdf --all --out data/preview/pdf
+```
+
+Approving a draft and downloading its PDF through the API come on Day 9.
 
 ## Data model
 

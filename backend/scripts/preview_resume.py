@@ -2,15 +2,18 @@
 
     python -m scripts.preview_resume [view.json] [--page-size A4|Letter] [--density normal|compact] [--out data/preview]
 
-Writes resume.html (open it in a browser) and resume.pdf, and reports the PDF's
-page count.
+Writes resume.html and resume.pdf, and reports the PDF's page count. The PDF
+uses the bundled fonts; resume.html opened as a file can't reach /assets, so it
+falls back to installed fonts. For a font-exact browser view use the API's
+GET /drafts/{id}/preview.
 """
 
 import argparse
 import json
 from pathlib import Path
 
-from app.services.render import TEMPLATES_DIR, render_resume_html
+from app.services.pdf import layout
+from app.services.render import render_resume_html
 
 
 def main() -> None:
@@ -27,9 +30,7 @@ def main() -> None:
     html = render_resume_html(view, args.page_size, args.density)
     (out / "resume.html").write_text(html)
 
-    from weasyprint import HTML  # imported late: needs Pango, present in the api image
-
-    doc = HTML(string=html, base_url=str(TEMPLATES_DIR)).render()
+    doc = layout(html)  # needs Pango: run in the api container
     doc.write_pdf(out / "resume.pdf")
     pages = len(doc.pages)
     print(f"wrote {out / 'resume.html'} and {out / 'resume.pdf'}: {pages} page(s) ({args.page_size}, {args.density})")

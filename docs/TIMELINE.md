@@ -73,11 +73,12 @@ There are 15 working days, 5 per week. Each day lists what to build and what "do
 - `GET /drafts/{id}/preview` returns the rendered HTML.
 - **Done when:** any draft in the database renders to HTML with the correct data.
 
-### Day 8: WeasyPrint PDF output
+### Day 8: WeasyPrint PDF output (done, 2026-11-15)
 - `services/pdf.py` renders HTML to PDF, bundling the fonts so local and Docker output match.
 - Writes to `storage/pdfs/{job_id}/r{revision}.pdf`. Download filename: `Name_Company_Role.pdf`.
 - Page-count check: warn when the resume runs over the target length (1–2 pages).
 - **Done when:** the generated PDF matches the HTML preview.
+- Verified on both real drafts: one A4 page each. The PDF is built from the preview's exact HTML, embeds only the bundled Liberation Sans, and a Chrome screenshot of the preview matches the rasterised PDF line for line.
 
 ### Day 9: Draft lifecycle endpoints
 - `GET /jobs/{id}/drafts` and `GET /drafts/{id}`.
