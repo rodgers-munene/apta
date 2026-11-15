@@ -5,13 +5,42 @@ import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import { useEffect, useMemo, useRef, useState } from "react";
 
 import { lastQueue, parseQueueParams, toApiParams } from "@/components/queue/useQueueParams";
-import { Kbd, StatusBadge, useToast } from "@/components/ui";
+import { Button, cn, Dialog, Kbd, StatusBadge, useToast } from "@/components/ui";
+import { urls } from "@/lib/api";
 import { useHotkeys } from "@/lib/hotkeys";
-import { keys, TAILORABLE, useCv, useDraft, useJob, useJobDrafts, useJobs, useTailor } from "@/lib/queries";
+import {
+  keys,
+  TAILORABLE,
+  useApproveDraft,
+  useCv,
+  useDraft,
+  useJob,
+  useJobDrafts,
+  useJobs,
+  useTailor,
+} from "@/lib/queries";
 import type { DraftSummary, Job, TailoredDraft } from "@/lib/types";
 
+import { CoverLetterTab } from "./CoverLetterTab";
+import { DiffView } from "./DiffView";
+import { DraftEditor } from "./DraftEditor";
 import { DraftPane } from "./DraftPane";
 import { JobDescription } from "./JobDescription";
+import { PdfTab } from "./PdfTab";
+import { RegenerateDialog } from "./RegenerateDialog";
+import { fromEditable, useDraftEditor, type SaveState } from "./useDraftEditor";
+
+type Tab = "bullets" | "cover" | "pdf";
+const TABS: { id: Tab; label: string; key: string }[] = [
+  { id: "bullets", label: "Bullets", key: "1" },
+  { id: "cover", label: "Cover letter", key: "2" },
+  { id: "pdf", label: "PDF", key: "3" },
+];
+
+const isTextField = (el: Element | null) =>
+  el instanceof HTMLTextAreaElement ||
+  (el instanceof HTMLInputElement && el.type === "text") ||
+  el instanceof HTMLSelectElement;
 
 /** All bullet keys of a draft, for expanding every evidence panel at once. */
 function bulletKeys(draft: TailoredDraft): string[] {
@@ -32,12 +61,27 @@ export function ReviewView({ jobId }: { jobId: string }) {
   const job = useJob(jobId);
   const drafts = useJobDrafts(jobId);
   const tailor = useTailor();
+  const approve = useApproveDraft();
 
   // ?rev=N picks a revision; default is the newest.
   const rev = Number(search.get("rev")) || undefined;
   const summary: DraftSummary | undefined = drafts.data?.find((d) => d.revision === rev) ?? drafts.data?.[0];
   const draft = useDraft(summary?.id);
   const cv = useCv(draft.data?.master_cv_id);
+  const editor = useDraftEditor(draft.data);
+  const working = useMemo(() => (editor.content ? fromEditable(editor.content) : undefined), [editor.content]);
+
+  // The revision before the shown one, for the diff.
+  const shownIdx = drafts.data?.findIndex((x) => x.id === summary?.id) ?? -1;
+  const prevSummary = shownIdx >= 0 ? drafts.data?.[shownIdx + 1] : undefined;
+  const [compare, setCompare] = useState(false);
+  const prevDraft = useDraft(compare ? prevSummary?.id : undefined);
+
+  const [tab, setTab] = useState<Tab>("bullets");
+  const [editing, setEditing] = useState(false);
+  const [regenOpen, setRegenOpen] = useState(false);
+  const [confirmApprove, setConfirmApprove] = useState(false);
+  const coverRef = useRef<HTMLTextAreaElement>(null);
 
   // When tailoring finishes, fetch the new revision.
   const status = job.data?.status;
@@ -48,6 +92,21 @@ export function ReviewView({ jobId }: { jobId: string }) {
     }
     prevStatus.current = status;
   }, [status, jobId, qc]);
+
+  // After a regenerate, open the new revision with its diff.
+  const regenFrom = useRef<number | null>(null);
+  const newest = drafts.data?.[0]?.revision;
+  useEffect(() => {
+    if (regenFrom.current != null && newest != null && newest > regenFrom.current) {
+      regenFrom.current = null;
+      setTab("bullets");
+      setCompare(true);
+    }
+  }, [newest]);
+
+  // A different revision starts in read mode.
+  const shownId = draft.data?.id;
+  useEffect(() => setEditing(false), [shownId]);
 
   // [ and ] follow the queue you came from (its filters and sort).
   // sessionStorage is read after mount (it doesn't exist on the server); until then
@@ -66,9 +125,9 @@ export function ReviewView({ jobId }: { jobId: string }) {
     if (pos < 0) return toast("This job isn't in the current queue view.");
     const next = items[pos + delta];
     if (!next) return toast(delta > 0 ? "Last job in the queue." : "First job in the queue.");
-    router.push(`/jobs/${next.id}`);
+    void editor.flush().then((ok) => ok && router.push(`/jobs/${next.id}`));
   };
-  const backToQueue = () => router.push(queueQs ? `/?${queueQs}` : "/");
+  const backToQueue = () => void editor.flush().then((ok) => ok && router.push(queueQs ? `/?${queueQs}` : "/"));
 
   // Evidence panels: open/closed per bullet; reset when the draft changes.
   const [expanded, setExpanded] = useState<Set<string>>(new Set());
@@ -85,7 +144,8 @@ export function ReviewView({ jobId }: { jobId: string }) {
     setExpanded((s) => (s.size >= all.length ? new Set() : new Set(all)));
   };
 
-  const setRev = (r: number) => {
+  const setRev = async (r: number) => {
+    if (!(await editor.flush())) return;
     const sp = new URLSearchParams(search);
     if (r === drafts.data?.[0]?.revision) sp.delete("rev");
     else sp.set("rev", String(r));
@@ -93,26 +153,144 @@ export function ReviewView({ jobId }: { jobId: string }) {
     router.replace(qs ? `${pathname}?${qs}` : pathname, { scroll: false });
   };
 
+  const d = draft.data;
+  const j = job.data;
+  const editable = !!d && d.status === "draft" && j?.status === "in_review";
+  const notEditable = () => {
+    if (!d) return "There's no draft yet.";
+    if (j?.status === "analyzing") return "A new revision is being generated.";
+    if (d.status === "approved") return "This revision is approved; it can't be changed.";
+    if (d.status === "superseded")
+      return `r${d.revision} was replaced by a newer revision; switch to the newest to edit.`;
+    return `The job is ${j?.status}.`;
+  };
+
   const startTailor = () => {
-    const j = job.data;
     if (!j) return;
-    if (!TAILORABLE.includes(j.status) || j.status === "in_review") {
-      return toast(
-        j.status === "in_review"
-          ? "Already tailored. Regenerating isn't available here yet."
-          : `Can't tailor a job that is ${j.status}.`,
-      );
-    }
+    if (j.status === "in_review")
+      return toast("Already tailored. Press r to regenerate, optionally with an instruction.");
+    if (!TAILORABLE.includes(j.status)) return toast(`Can't tailor a job that is ${j.status}.`);
     tailor.mutate({ id: j.id }, { onSuccess: () => toast("Tailoring…", "ok") });
+  };
+
+  const openRegenerate = () => {
+    if (!j) return;
+    if (j.status === "analyzing") return toast("Already generating a revision.");
+    if (j.status !== "in_review") {
+      return toast(j.status === "approved" ? "This job is approved." : "Press t to tailor this job first.");
+    }
+    setRegenOpen(true);
+  };
+  const regenerate = async (instructions: string) => {
+    if (!j || !(await editor.flush())) return;
+    regenFrom.current = drafts.data?.[0]?.revision ?? 0;
+    tailor.mutate(
+      { id: j.id, instructions: instructions || undefined },
+      {
+        onSuccess: () => {
+          setRegenOpen(false);
+          setEditing(false);
+          setCompare(false);
+          if (rev) void setRev(drafts.data?.[0]?.revision ?? 0);
+          toast(`Generating r${(regenFrom.current ?? 0) + 1}…`, "ok");
+        },
+        onError: () => (regenFrom.current = null),
+      },
+    );
+  };
+
+  const toggleEdit = () => {
+    if (!editing && !editable) return toast(notEditable());
+    setTab("bullets");
+    setCompare(false);
+    if (editing) void editor.flush();
+    setEditing(!editing);
+  };
+  // Entering edit mode puts the cursor in the summary.
+  useEffect(() => {
+    if (editing) document.querySelector<HTMLTextAreaElement>("[data-editor] textarea")?.focus();
+  }, [editing]);
+
+  const toggleCompare = () => {
+    if (!compare && !prevSummary) return toast(d ? `r${d.revision} is the first revision.` : "No draft yet.");
+    setTab("bullets");
+    setEditing(false);
+    setCompare(!compare);
+  };
+
+  const showTab = (t: Tab) => {
+    if (t === "pdf") void editor.flush(); // the preview reads the saved content
+    if (t !== "bullets") setEditing(false);
+    setTab(t);
+    if (t === "cover" && editable) setTimeout(() => coverRef.current?.focus(), 0);
+  };
+
+  const doApprove = async (confirmed = false) => {
+    if (!d || approve.isPending) return;
+    if (!editable) return toast(d.status === "approved" ? "Already approved. Press d to download." : notEditable());
+    if (!(await editor.flush())) return toast("Fix the save error before approving.", "error");
+    const facts = qc.getQueryData<TailoredDraft>(keys.draft(d.id))?.checks.facts ?? d.checks.facts;
+    if (facts.length > 0 && !confirmed) return setConfirmApprove(true);
+    setConfirmApprove(false);
+    setEditing(false);
+    approve.mutate(d.id, {
+      onSuccess: (a) => {
+        setTab("pdf");
+        toast(`Approved. ${a.pdf?.pages ?? "?"}-page PDF ready; press d to download.`, "ok");
+      },
+    });
+  };
+
+  const download = () => {
+    if (!d) return;
+    if (d.pdf) return window.location.assign(urls.draftPdf(d.id));
+    const approved = drafts.data?.find((x) => x.status === "approved");
+    if (approved) return toast(`r${approved.revision} is the approved revision; pick it in the revision list.`);
+    toast("Approve the draft first (⌘/Ctrl+Enter) to get the PDF.");
+  };
+  const downloadCoverLetter = () => {
+    if (d) void editor.flush().then((ok) => ok && window.location.assign(urls.coverLetter(d.id, true)));
+  };
+
+  const onEscape = () => {
+    const active = document.activeElement;
+    if (isTextField(active)) return (active as HTMLElement).blur();
+    if (editing) return toggleEdit();
+    if (compare) return setCompare(false);
+    backToQueue();
   };
 
   useHotkeys(
     [
       { keys: "[", description: "Previous job in the queue", group: "Review", handler: () => go(-1) },
       { keys: "]", description: "Next job in the queue", group: "Review", handler: () => go(1) },
+      ...TABS.map((t) => ({
+        keys: t.key,
+        description: `${t.label} tab`,
+        group: "Review",
+        handler: () => showTab(t.id),
+      })),
+      { keys: "i", description: "Edit the draft (Esc when done)", group: "Review", handler: toggleEdit },
       { keys: "e", description: "Show or hide all evidence", group: "Review", handler: toggleAll },
-      { keys: ["escape", "u"], description: "Back to the queue", group: "Review", handler: backToQueue },
+      { keys: "c", description: "Compare with the previous revision", group: "Review", handler: toggleCompare },
+      { keys: "r", description: "Regenerate, with an optional instruction", group: "Review", handler: openRegenerate },
+      {
+        keys: "mod+enter",
+        description: "Approve: render the PDF",
+        group: "Review",
+        handler: () => void doApprove(),
+        allowInInputs: true,
+      },
+      { keys: "d", description: "Download the PDF", group: "Review", handler: download },
       { keys: "t", description: "Tailor (queued or failed job)", group: "Review", handler: startTailor },
+      {
+        keys: "escape",
+        description: "Leave a field, edit mode or the diff; then back to the queue",
+        group: "Review",
+        handler: onEscape,
+        allowInInputs: true,
+      },
+      { keys: "u", description: "Back to the queue", group: "Review", handler: backToQueue },
     ],
     [],
   );
@@ -124,30 +302,80 @@ export function ReviewView({ jobId }: { jobId: string }) {
       </p>
     );
   }
-  if (!job.data) return <p className="p-4 text-fg-muted">Loading…</p>;
+  if (!j) return <p className="p-4 text-fg-muted">Loading…</p>;
 
-  const d = draft.data;
+  const busy = j.status === "analyzing";
   return (
     <div className="flex h-full flex-col">
       <Header
-        job={job.data}
+        job={j}
         draft={d}
         revisions={drafts.data ?? []}
-        onRev={setRev}
+        onRev={(r) => void setRev(r)}
         position={pos >= 0 ? `${pos + 1} / ${items.length}` : undefined}
         onBack={backToQueue}
       />
       {d && (d.checks.facts.length > 0 || d.checks.style.length > 0) && <Checks draft={d} />}
       <div className="grid min-h-0 flex-1 grid-cols-2 divide-x divide-border">
         <section aria-label="Job description" className="min-h-0 overflow-auto" data-pane="job">
-          <JobDescription job={job.data} matched={d?.matched_keywords ?? []} missing={d?.missing_keywords ?? []} />
+          <JobDescription job={j} matched={d?.matched_keywords ?? []} missing={d?.missing_keywords ?? []} />
         </section>
-        <section aria-label="Tailored draft" className="min-h-0 overflow-auto" data-pane="draft">
-          {d ? (
-            <DraftPane draft={d} cv={cv.data?.data} expanded={expanded} onToggle={toggle} />
-          ) : (
-            <EmptyDraft job={job.data} loading={drafts.isPending || (!!summary && draft.isPending)} />
+        <section aria-label="Tailored draft" className="flex min-h-0 flex-col" data-pane="draft">
+          {d && (
+            <Toolbar
+              tab={tab}
+              onTab={showTab}
+              save={editor.state}
+              editable={editable}
+              editing={editing}
+              compare={compare}
+              hasPrev={!!prevSummary}
+              approved={!!d.pdf}
+              approving={approve.isPending}
+              onEdit={toggleEdit}
+              onCompare={toggleCompare}
+              onRegenerate={openRegenerate}
+              onApprove={() => void doApprove()}
+              onDownload={download}
+            />
           )}
+          {d && busy && (
+            <p className="border-b border-border bg-bg-subtle px-4 py-1.5 text-xs text-fg-muted" role="status">
+              Generating a new revision… it opens here, with a diff, when it&apos;s ready.
+            </p>
+          )}
+          <div className="min-h-0 flex-1 overflow-auto" data-scroll="draft">
+            {!d ? (
+              <EmptyDraft job={j} loading={drafts.isPending || (!!summary && draft.isPending)} />
+            ) : tab === "cover" ? (
+              <CoverLetterTab
+                ref={coverRef}
+                text={working?.cover_letter ?? d.content.cover_letter}
+                editable={editable}
+                onChange={(cover_letter) => editor.update((c) => ({ ...c, cover_letter }))}
+                onDownload={downloadCoverLetter}
+              />
+            ) : tab === "pdf" ? (
+              <PdfTab draft={d} />
+            ) : compare ? (
+              prevDraft.data ? (
+                <DiffView
+                  before={prevDraft.data.content}
+                  after={working ?? d.content}
+                  beforeRev={prevDraft.data.revision}
+                  afterRev={d.revision}
+                  instructions={d.generation_meta.instructions as string | null | undefined}
+                  cv={cv.data?.data}
+                />
+              ) : (
+                <p className="p-4 text-fg-muted">Loading r{prevSummary?.revision}…</p>
+              )
+            ) : editing && editor.content ? (
+              <DraftEditor content={editor.content} cv={cv.data?.data} onChange={editor.update} />
+            ) : (
+              <DraftPane draft={d} content={working} cv={cv.data?.data} expanded={expanded} onToggle={toggle} />
+            )}
+          </div>
         </section>
       </div>
       <footer className="flex h-7 items-center gap-4 border-t border-border px-4 text-xs text-fg-muted">
@@ -156,15 +384,128 @@ export function ReviewView({ jobId }: { jobId: string }) {
           <Kbd keys="]" /> prev/next job
         </span>
         <span className="flex items-center gap-1">
-          <Kbd keys="e" /> evidence
+          <Kbd keys="i" /> edit
         </span>
         <span className="flex items-center gap-1">
-          <Kbd keys="escape" /> queue
+          <Kbd keys="c" /> compare
+        </span>
+        <span className="flex items-center gap-1">
+          <Kbd keys="r" /> regenerate
+        </span>
+        <span className="flex items-center gap-1">
+          <Kbd keys="mod+enter" /> approve
+        </span>
+        <span className="flex items-center gap-1">
+          <Kbd keys="d" /> download
+        </span>
+        <span className="flex items-center gap-1">
+          <Kbd keys="escape" /> back
         </span>
         <span className="ml-auto flex items-center gap-1">
           <Kbd keys="?" /> all shortcuts
         </span>
       </footer>
+      <RegenerateDialog
+        key={regenOpen ? "open" : "closed"}
+        open={regenOpen}
+        nextRevision={(drafts.data?.[0]?.revision ?? 0) + 1}
+        pending={tailor.isPending}
+        onClose={() => setRegenOpen(false)}
+        onSubmit={(text) => void regenerate(text)}
+      />
+      <Dialog open={confirmApprove} onClose={() => setConfirmApprove(false)} title="Approve with fact warnings?">
+        <ul className="mb-3 grid gap-1 text-xs text-danger">
+          {d?.checks.facts.map((f, i) => (
+            <li key={i}>{f}</li>
+          ))}
+        </ul>
+        <p className="mb-3 text-xs text-fg-muted">Approving locks this revision and renders the PDF.</p>
+        <div className="flex justify-end gap-2">
+          <Button onClick={() => setConfirmApprove(false)}>Keep editing</Button>
+          <Button variant="primary" data-autofocus onClick={() => void doApprove(true)}>
+            Approve anyway
+          </Button>
+        </div>
+      </Dialog>
+    </div>
+  );
+}
+
+const SAVE_LABEL: Record<SaveState["kind"], string> = {
+  saved: "Saved",
+  dirty: "Unsaved…",
+  saving: "Saving…",
+  error: "Not saved",
+};
+
+function Toolbar(p: {
+  tab: Tab;
+  onTab: (t: Tab) => void;
+  save: SaveState;
+  editable: boolean;
+  editing: boolean;
+  compare: boolean;
+  hasPrev: boolean;
+  approved: boolean;
+  approving: boolean;
+  onEdit: () => void;
+  onCompare: () => void;
+  onRegenerate: () => void;
+  onApprove: () => void;
+  onDownload: () => void;
+}) {
+  const noFocus = (e: React.MouseEvent) => e.preventDefault(); // keep shortcuts working after a click
+  return (
+    <div className="flex items-center gap-1 border-b border-border px-2 py-1" role="toolbar">
+      <div role="tablist" className="flex gap-0.5">
+        {TABS.map((t) => (
+          <button
+            key={t.id}
+            type="button"
+            role="tab"
+            aria-selected={p.tab === t.id}
+            onMouseDown={noFocus}
+            onClick={() => p.onTab(t.id)}
+            className={cn(
+              "rounded px-2 py-0.5 text-xs",
+              p.tab === t.id ? "bg-bg-subtle font-medium text-fg" : "text-fg-muted hover:text-fg",
+            )}
+          >
+            {t.label} <span className="text-fg-muted">{t.key}</span>
+          </button>
+        ))}
+      </div>
+      <span
+        className={cn("ml-auto text-xs", p.save.kind === "error" ? "text-danger" : "text-fg-muted")}
+        title={p.save.kind === "error" ? p.save.message : undefined}
+        data-testid="save-state"
+      >
+        {p.editable || p.save.kind !== "saved" ? SAVE_LABEL[p.save.kind] : ""}
+        {p.save.kind === "error" && `: ${p.save.message}`}
+      </span>
+      {p.hasPrev && (
+        <Button size="sm" variant={p.compare ? "default" : "ghost"} onMouseDown={noFocus} onClick={p.onCompare}>
+          Compare <Kbd keys="c" />
+        </Button>
+      )}
+      {p.editable && (
+        <>
+          <Button size="sm" variant={p.editing ? "default" : "ghost"} onMouseDown={noFocus} onClick={p.onEdit}>
+            {p.editing ? "Done" : "Edit"} <Kbd keys={p.editing ? "escape" : "i"} />
+          </Button>
+          <Button size="sm" variant="ghost" onMouseDown={noFocus} onClick={p.onRegenerate}>
+            Regenerate <Kbd keys="r" />
+          </Button>
+          <Button size="sm" variant="primary" disabled={p.approving} onMouseDown={noFocus} onClick={p.onApprove}>
+            {p.approving ? "Rendering PDF…" : "Approve"} <Kbd keys="mod+enter" inverse />
+          </Button>
+        </>
+      )}
+      {p.approved && (
+        <Button size="sm" variant="primary" onMouseDown={noFocus} onClick={p.onDownload}>
+          Download PDF <Kbd keys="d" inverse />
+        </Button>
+      )}
     </div>
   );
 }

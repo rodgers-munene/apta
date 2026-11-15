@@ -176,12 +176,27 @@ There are 15 working days, 5 per week. Each day lists what to build and what "do
   - the draft pane scrolled while the posting and the window stayed put;
   - on 3 throwaway jobs (deleted afterwards), opened from a filtered queue: `]` `]` reached 3 / 3, a third `]` said "Last job in the queue.", `[` `[` returned to 1 / 3, and `Esc` returned to the same filtered queue; no console errors.
 
-### Day 14: Review actions
+### Day 14: Review actions (done, 2026-11-15)
 - Inline bullet editing with debounced autosave through `PATCH /drafts/{id}/content`. Bullets can be added, removed and reordered.
 - **Regenerate** (`r`) takes an optional instruction ("lean harder on Kafka") and shows a revision switcher with a diff against the previous revision.
 - **Approve** (`⌘/Ctrl+Enter`) renders the PDF, then **Download** (`d`).
 - Tabs: Bullets / Cover letter (editable) / PDF preview (iframe).
 - **Done when:** the whole flow, from new job to approved PDF, is possible from the dashboard.
+- Done:
+  - **Editing** (`i`, `Esc` when done): the summary, every bullet, its citations (remove one, or "+ cite…" another highlight of the same role), and the emphasised skills. In a bullet, `Enter` splits it, `Backspace` in an empty one removes it, and `Alt+↑/↓` moves it.
+  - **Autosave:** edits show at once and save 0.8 s after you stop typing (`useDraftEditor`). Saves run one at a time, and the toolbar shows Saved / Unsaved / Saving / the error. Anything that reads the saved copy (approve, preview, downloads, leaving the page) saves first. Closing the tab with unsaved edits asks first.
+  - **Only the current draft of a job in review is editable.** Superseded and approved revisions, and a job that is generating, say why instead.
+  - **Regenerate** (`r`) asks for an optional instruction. When the new revision arrives it opens with the diff, which shows the instruction and the match score change.
+  - **Compare** (`c`) diffs a revision with the one before it (`lib/diff.ts`): the summary, bullets per role, skills and cover letter. A lightly reworded bullet is marked word by word; one that was mostly rewritten shows as the old line struck out over the new one.
+  - **Approve** (`⌘/Ctrl+Enter`, also from inside a field) asks for confirmation when there are fact warnings, then renders the PDF and opens the PDF tab. **Download** (`d`) saves it; before approval it says how to get one.
+  - **Tabs** `1` Bullets, `2` Cover letter (editable, word count, `.txt` download), `3` PDF: the approved PDF, or before that the HTML preview scaled to the pane, reloaded after each save.
+  - **Fixed:** key hints on primary buttons were white on white (`Kbd inverse`).
+- Verified in headless Chromium on throwaway jobs (deleted afterwards, with their PDFs):
+  - keyboard-only from the dashboard: added a job with `n`, it tailored, opened it, edited and split bullets, approved through the fact-warning prompt, downloaded the PDF (`%PDF`), and the queue showed it approved;
+  - autosave reached the server (the revision list then said "edited"); split, Backspace-remove, Alt+↑ and "+ cite…" all saved;
+  - the cover letter edit saved and its `.txt` downloaded; the preview showed the edit;
+  - `r` with an instruction made r2 and opened its diff by itself in about 6 s; r1 was then read-only; `d` before approval and `i` after it explained themselves;
+  - the only writes were to the throwaway jobs; no console errors. The real job was not touched (r4 is still its draft).
 
 ### Day 15: End-to-end pass and polish
 - Run one real day of jobs through the full flow and fix the slowest points.

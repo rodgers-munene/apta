@@ -121,7 +121,13 @@ export function useSaveDraftContent() {
   return useMutation({
     mutationFn: ({ id, content }: { id: string; content: TailoredContentInput }) =>
       unwrap(client.PATCH("/drafts/{draft_id}/content", { params: { path: { draft_id: id } }, body: content })),
-    onSuccess: (draft) => qc.setQueryData(keys.draft(draft.id), draft),
+    // The review screen shows save errors next to the editor.
+    meta: { inlineError: true },
+    onSuccess: (draft) => {
+      qc.setQueryData(keys.draft(draft.id), draft);
+      // The revision list shows whether a draft was edited.
+      return qc.invalidateQueries({ queryKey: keys.jobDrafts(draft.job_id) });
+    },
   });
 }
 

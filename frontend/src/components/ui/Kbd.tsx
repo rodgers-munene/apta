@@ -28,8 +28,8 @@ export function keyLabel(key: string, mac = false): string {
   return (mac && macLabels[k]) || labels[k] || (key.length === 1 ? key : key[0].toUpperCase() + key.slice(1));
 }
 
-/** A keyboard key, or a combo: <Kbd keys="mod+enter" />. */
-export function Kbd({ keys, className }: { keys: string; className?: string }) {
+/** A keyboard key, or a combo: <Kbd keys="mod+enter" />. Use `inverse` on a primary (accent) button. */
+export function Kbd({ keys, className, inverse }: { keys: string; className?: string; inverse?: boolean }) {
   const mac = useIsMac();
   const parts = keys === "+" ? ["+"] : keys.split("+");
   return (
@@ -37,7 +37,10 @@ export function Kbd({ keys, className }: { keys: string; className?: string }) {
       {parts.map((p, i) => (
         <kbd
           key={i}
-          className="min-w-[1.25rem] rounded border border-border bg-bg-subtle px-1 text-center font-mono text-[11px] leading-[1.125rem] text-fg-muted"
+          className={cn(
+            "min-w-[1.25rem] rounded border px-1 text-center font-mono text-[11px] leading-[1.125rem]",
+            inverse ? "border-white/40 bg-white/15 text-white" : "border-border bg-bg-subtle text-fg-muted",
+          )}
         >
           {keyLabel(p, mac)}
         </kbd>

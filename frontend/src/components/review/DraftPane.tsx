@@ -3,13 +3,20 @@
 import { useMemo } from "react";
 
 import { cn } from "@/components/ui";
-import type { Highlight, MasterCVData, TailoredBullet, TailoredDraft, TailoredSection } from "@/lib/types";
+import type {
+  Highlight,
+  MasterCVData,
+  TailoredBullet,
+  TailoredContent,
+  TailoredDraft,
+  TailoredSection,
+} from "@/lib/types";
 
 import { Highlighted } from "./Highlighted";
 
-type CvSection = { heading: string; sub?: string; highlights: Map<string, Highlight> };
+export type CvSection = { heading: string; sub?: string; highlights: Map<string, Highlight> };
 
-function cvIndex(cv: MasterCVData | undefined) {
+export function cvIndex(cv: MasterCVData | undefined) {
   const index = { experience: new Map<string, CvSection>(), projects: new Map<string, CvSection>() };
   for (const e of cv?.experience ?? []) {
     index.experience.set(e.id, {
@@ -31,18 +38,20 @@ function cvIndex(cv: MasterCVData | undefined) {
 /** Right pane: the draft, section by section. Each bullet can show the CV highlights it cites. */
 export function DraftPane({
   draft,
+  content = draft.content,
   cv,
   expanded,
   onToggle,
 }: {
   draft: TailoredDraft;
+  /** The working copy, when it's ahead of the saved draft. */
+  content?: TailoredContent;
   cv: MasterCVData | undefined;
   /** Bullet keys ("experience/<ref_id>/<i>") whose evidence is open. */
   expanded: Set<string>;
   onToggle: (key: string) => void;
 }) {
   const index = useMemo(() => cvIndex(cv), [cv]);
-  const { content } = draft;
   const kw = { matched: draft.matched_keywords };
 
   const sections = (kind: "experience" | "projects", list: TailoredSection[] | undefined) =>

@@ -118,7 +118,7 @@ function NewJobForm({ onClose, onCreated }: { onClose: () => void; onCreated: (i
           Cancel
         </Button>
         <Button type="submit" variant="primary" disabled={create.isPending}>
-          {create.isPending ? "Adding…" : "Add job"} <Kbd keys="mod+enter" className="[&_kbd]:text-white/80" />
+          {create.isPending ? "Adding…" : "Add job"} <Kbd keys="mod+enter" inverse />
         </Button>
       </div>
     </form>

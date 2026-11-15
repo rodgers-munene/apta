@@ -78,6 +78,7 @@ pnpm typecheck && pnpm lint
 - Shared UI lives in `src/components/ui`.
 - The queue (`/`) is keyboard-first: `j`/`k` move, `Enter` opens, `t` tailors, `x` rejects or restores, `n` adds a job, `/` searches. Press `?` for the full list. Filters and sort are kept in the URL.
 - The review screen (`/jobs/{id}`) shows the posting beside the draft. `[`/`]` move through the queue you came from, `e` shows the CV evidence behind every bullet, `Esc` goes back, and `?rev=N` opens an older revision.
+- On the review screen, `i` edits the draft (it saves as you type), `c` compares a revision with the previous one, `r` regenerates with an optional instruction, `⌘/Ctrl+Enter` approves and renders the PDF, and `d` downloads it. `1` `2` `3` switch between Bullets, Cover letter and PDF.
 - Keyboard shortcuts are registered with `useHotkeys` from `src/lib/hotkeys.tsx`. Give a binding a `description` and it appears in the `?` cheat sheet.
 - In Docker, the `web` service keeps `node_modules` in an anonymous volume. After adding a dependency, recreate it with `docker compose up --build -V web`.
 
