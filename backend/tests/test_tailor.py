@@ -165,6 +165,10 @@ async def test_repair_call_fixes_bad_source_ids(client, session, cv, use_llm):
     assert any("made-up-id" in p for p in d.generation_meta["problems_fixed"])
     repair_msg = fake.calls[1][-1]["content"]
     assert "made-up-id" in repair_msg
+    # The repair resends the answer but not the posting, to stay under the tokens/min limit.
+    first_prompt, repair_prompt = fake.calls[0][1]["content"], fake.calls[1][1]["content"]
+    assert "Left out of this repair" in repair_prompt and "Left out" not in first_prompt
+    assert "PostgreSQL, Kafka" in first_prompt and "PostgreSQL, Kafka" not in repair_prompt
 
 
 async def test_output_still_invalid_after_repair_fails_job(client, session, cv, use_llm):

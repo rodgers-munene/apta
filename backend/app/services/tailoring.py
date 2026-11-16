@@ -34,6 +34,7 @@ from app.services.groq_client import LLMError, LLMOutputRejected, LLMResponse, s
 log = logging.getLogger(__name__)
 
 MAX_ATTEMPTS = 2  # first try + one repair
+_POSTING_OMITTED = "(Left out of this repair to save tokens. Keep the targeting your answer already has.)"
 _SCHEMA = strict_json_schema(TailoredContent)
 _NUMBER = re.compile(r"\d+(?:[.,]\d+)?")
 BULLET_LIMITS = {"experience": (2, 5), "projects": (2, 4)}
@@ -315,6 +316,7 @@ async def generate(
     instructions: str | None = None,
 ) -> TailorResult:
     messages = build_messages(job, cv, instructions)
+    repair_base = build_messages(job.model_copy(update={"description": _POSTING_OMITTED}), cv, instructions)
     totals = {"prompt_tokens": 0, "completion_tokens": 0, "latency_ms": 0}
     history: list[str] = []
     raw = ""
@@ -366,8 +368,11 @@ async def generate(
         for p in problems:
             log.info("tailor attempt=%d problem: %s", attempt, p)
         history += problems
+        # The repair call resends the model's whole answer, so leave the posting out:
+        # with it, a normal-sized posting plus the answer goes over Groq's free-tier
+        # tokens/min limit. The CV and the allowed lists stay, so the checks still hold.
         messages = [
-            *messages,
+            *repair_base,
             {"role": "assistant", "content": raw},
             {"role": "user", "content": (
                 "Your JSON has these problems:\n- " + "\n- ".join(problems)
