@@ -198,7 +198,7 @@ Weeks 1–3 are the core app (15 working days, 5 per week); Week 4 adds automati
   - `r` with an instruction made r2 and opened its diff by itself in about 6 s; r1 was then read-only; `d` before approval and `i` after it explained themselves;
   - the only writes were to the throwaway jobs; no console errors. The real job was not touched (r4 is still its draft).
 
-### Day 15: End-to-end pass and polish (in progress, 2026-11-16: run-through pending)
+### Day 15: End-to-end pass and polish (done 2026-11-16)
 - Run one real day of jobs through the full flow and fix the slowest points.
 - Empty, loading and error states for every view.
 - Playwright smoke test of the main flow: add job → tailor → edit → approve → download.
@@ -209,13 +209,17 @@ Weeks 1–3 are the core app (15 working days, 5 per week); Week 4 adds automati
   - **States, review:** loading; job not found (also for a malformed id) with a way back; the API unreachable; a draft that fails to load; a missing CV version (the draft still shows, without evidence); a preview or PDF that fails to render (the reason, not raw JSON); a failed approve, explained next to the draft, with nothing locked.
   - **Also:** a shared `StatePanel` component; `app/not-found.tsx` and `app/error.tsx`; no retries on 4xx; approve errors are shown inline instead of as a toast.
   - **Playwright** (`frontend/e2e`, `pnpm e2e`):
-    - `states.spec.ts`: 14 state tests against a mocked API (no data, no LLM, no writes).
+    - `states.spec.ts`: 15 state tests against a mocked API (no data, no LLM, no writes).
     - `smoke.spec.ts`: the real flow, add → tailor → edit → approve → download, from the keyboard. It uses one real Groq call on purpose, works on a throwaway job and deletes it afterwards.
   - **Production:** `docker-compose.prod.yml` (uvicorn without `--reload`; `next build` + `next start`). `frontend/Dockerfile` now has `dev` and `prod` targets. The prod images get their own tags, and the CV file is kept out of images. `next.config.ts` became `.mjs`, so `next start` doesn't need TypeScript: before, it installed TypeScript over the network at startup and took 44 s to be ready.
 - Verified:
   - `states` 14/14 and `smoke` 1/1 in Chromium. The smoke run took 43 s, and tailoring took 4.6 s (1 attempt, about 5.1k tokens). Afterwards the ZZ job and its PDF were gone, and the real job and its 4 drafts were byte-for-byte unchanged (r4 is still the draft).
   - The prod images build, including `next build` with lint and types. `next start` was ready in 1.5 s. The prod API, run on :8001, was healthy against the real DB, ran without a reloader process, and had no CV file in its image.
-- Pending: the real run-through with real postings and approvals, and fixing its slowest points.
+  - **Real run-through (2026-11-16):** real remote postings, from paste to approved PDF. Two problems came up and were fixed:
+    - **Duplicate posting links.** Adding a second job with the same posting URL looked like a title clash and lost what had been pasted. Jobs are matched by URL, so a shared link (e.g. a Glassdoor recruiter "matches" page) made a new role look like an existing one. New job now stays open, keeps the pasted text, says the URL is the reason, and links to the existing job (state test 15).
+    - **Repair call over the tokens/min limit.** Any draft that needed its one repair call failed on the free tier ("Prompt is too large for the 8000 tokens/min limit"), even for a normal-sized posting. The repair resent the CV, the posting and the whole first answer (about 6.2k tokens). It now leaves the posting out and keeps the CV and the allowed lists, so the checks still hold (about 4.4k tokens). Pressing `t` on the failed job then worked.
+- Verified: after both fixes, `states` 15/15 and backend tests 160 passed (1 skipped). The run-through jobs were tailored, edited and approved, and their PDFs downloaded.
+- Follow-up (backlog): there is no form to edit a job's title, company or description after adding it (the API supports it until approval). For now, steer the output with `r` plus an instruction, or edit the draft with `i`.
 
 ---
 
