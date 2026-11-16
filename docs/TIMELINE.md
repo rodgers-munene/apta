@@ -247,6 +247,12 @@ Rules for every source:
   - Remotive, RemoteOK and Arbeitnow (public JSON APIs);
   - We Work Remotely and Working Nomads (RSS);
   - Hacker News "Who is hiring" through the Algolia API, for the monthly thread.
+- **JobIndex** (`https://jobindex.space/api/v1/mcp`), checked 2026-11-16:
+  - an MCP server (JSON-RPC over HTTP) that combines company career pages and job boards (about 5.5M open jobs, 78 ATS platforms) and removes duplicates; search needs no account;
+  - useful filters: `remote`, `applicant_country=KE` (remote roles that say Kenya-based applicants can apply), `location` (e.g. Nairobi), `employment_type`, `seen_within` (days);
+  - one adapter covers many company boards, so `companies.json` only needs companies JobIndex misses;
+  - its `remote` label includes US-only roles, so Apta's own eligibility check still runs. Search sometimes timed out, so the adapter retries and a failed run doesn't stop the other sources;
+  - terms: searching through the MCP is free, but the API terms say automated use needs a plan ($19/month). Keep it to a few searches a day, and if it becomes the main source, take the plan or ask them.
 - **Company boards:**
   - Greenhouse, Lever, Ashby and Workable job boards, read from their public JSON feeds.
   - The companies to watch live in `backend/data/companies.json` (gitignored; an example is committed). Grow the list whenever a good company turns up.
@@ -260,7 +266,7 @@ Rules for every source:
 ### Day 18: Kenya on-site sources and job alert emails
 - **Job search APIs that cover Kenya:** Jooble first. Check Kenya coverage again for each API, and add others (Adzuna, Careerjet) only for countries they actually cover.
 - **Job alert emails:**
-  - Set up alerts on LinkedIn, BrighterMonday, Fuzu and MyJobMag. Apta reads them from a dedicated Gmail label, through IMAP with an app password or through the Gmail API.
+  - Set up alerts on LinkedIn, BrighterMonday, Fuzu and MyJobMag. LinkedIn alerts arrive by email, so this is also how LinkedIn jobs get in, without scraping LinkedIn. Apta reads them from a dedicated Gmail label, through IMAP with an app password or through the Gmail API.
   - It extracts each job's title, company, location and link.
   - Where the board allows it, the posting page is fetched for the description. Otherwise the job is queued with the alert's short text and flagged "needs description", and pasting the description fills it in.
 - **Kenya location matching:** Nairobi, Mombasa, Kisumu, "Kenya" and hybrid. On-site roles outside Kenya are dropped.
