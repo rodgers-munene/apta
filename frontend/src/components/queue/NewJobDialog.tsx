@@ -31,9 +31,12 @@ function NewJobForm({ onClose, onCreated }: { onClose: () => void; onCreated: (i
   const create = useCreateJob();
   const tailor = useTailor();
   const [tailorNow, setTailorNow] = useState(true);
+  // Set when the posting URL already belongs to a saved job; the form stays open so nothing pasted is lost.
+  const [duplicate, setDuplicate] = useState<{ id: string; title: string; company: string } | null>(null);
 
   const submit = async (e: FormEvent<HTMLFormElement>) => {
     e.preventDefault();
+    setDuplicate(null);
     const f = new FormData(e.currentTarget);
     const text = (k: string) => String(f.get(k) ?? "").trim();
     const body: JobCreate = {
@@ -45,12 +48,12 @@ function NewJobForm({ onClose, onCreated }: { onClose: () => void; onCreated: (i
       description: text("description"),
     };
     const { job, created } = await create.mutateAsync(body);
-    onCreated(job.id);
-    onClose();
     if (!created) {
-      toast(`Already in the queue: ${job.title} at ${job.company}`);
+      setDuplicate({ id: job.id, title: job.title, company: job.company });
       return;
     }
+    onCreated(job.id);
+    onClose();
     if (tailorNow) {
       tailor.mutate({ id: job.id });
       toast(`Added and tailoring: ${job.title}`, "ok");
@@ -104,6 +107,25 @@ function NewJobForm({ onClose, onCreated }: { onClose: () => void; onCreated: (i
         aria-label="Description"
         className="w-full resize-y rounded border border-border bg-bg p-2 placeholder:text-fg-muted"
       />
+      {duplicate && (
+        <div role="alert" data-testid="duplicate-url" className="flex items-start gap-3 text-danger">
+          <p>
+            This posting URL is already saved for <strong>{duplicate.title}</strong> at {duplicate.company}. Jobs are
+            matched by URL, not title. Clear the URL field (or use the job&apos;s own link) and add again.
+          </p>
+          <Button
+            size="sm"
+            variant="ghost"
+            className="shrink-0"
+            onClick={() => {
+              onCreated(duplicate.id);
+              onClose();
+            }}
+          >
+            Open that job
+          </Button>
+        </div>
+      )}
       {create.error && (
         <p role="alert" className="text-danger">
           {create.error.message}

@@ -105,6 +105,30 @@ test.describe("queue", () => {
     await page.goto("/?q=ZZ+Fixture");
     await expect(page.getByTestId("no-cv")).toContainText("No active master CV");
   });
+
+  test("adding a job whose URL is already saved keeps the form open", async ({ page }) => {
+    const existing = job({ title: "ZZ Fixture Existing", status: "approved" });
+    await mockApi(page, {
+      "GET /jobs": page1([listItem(existing)]),
+      "GET /cv/active": activeCv,
+      "POST /jobs": { status: 200, json: existing }, // 200, not 201: the URL is already known
+    });
+    await page.goto("/?q=ZZ+Fixture");
+    await hydrated(page, "text=ZZ Fixture Existing");
+    await page
+      .getByRole("button", { name: /new job/i })
+      .first()
+      .click();
+    const dialog = page.getByRole("dialog");
+    await dialog.getByLabel("Title", { exact: true }).fill("ZZ Fixture Other Role");
+    await dialog.getByLabel("Company").fill("ZZ Co");
+    await dialog.getByLabel("Posting URL").fill("https://example.com/same-link");
+    await dialog.getByLabel("Description").fill("Pasted description that must survive.");
+    await dialog.getByRole("button", { name: /add job/i }).click();
+
+    await expect(page.getByTestId("duplicate-url")).toContainText("ZZ Fixture Existing");
+    await expect(dialog.getByLabel("Description")).toHaveValue("Pasted description that must survive.");
+  });
 });
 
 // --- review -------------------------------------------------------------------------
