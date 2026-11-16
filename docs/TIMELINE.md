@@ -1,6 +1,6 @@
-# Apta: 3-Week Build Timeline
+# Apta: Build Timeline
 
-There are 15 working days, 5 per week. Each day lists what to build and what "done" means for that day. The week-level exit criteria are the gate for starting the next phase.
+Weeks 1–3 are the core app (15 working days, 5 per week); Week 4 adds automatic job ingestion. Each day lists what to build and what "done" means for that day. The week-level exit criteria are the gate for starting the next phase.
 
 **Day 0 (done, 2026-11-11):** monorepo scaffold, `docker-compose.yml`, FastAPI app with `/health`, SQLAlchemy models (`master_cvs`, `jobs`, `tailored_drafts`), initial Alembic migration, Pydantic shapes for the CV (`schemas/master_cv.py`) and the LLM output (`schemas/tailoring.py`), and the Next.js skeleton.
 
@@ -219,6 +219,72 @@ There are 15 working days, 5 per week. Each day lists what to build and what "do
 
 ---
 
+## Week 4: Automatic Job Ingestion (Phase 4)
+
+Goal: the queue fills itself every morning with fresh, deduplicated, relevant jobs, so no board has to be visited by hand. Two searches:
+- **Remote roles from any country or company**, as long as someone living in Kenya can take them (worldwide, Africa, EMEA, or a timezone that overlaps UTC+3). Remote roles open only to US or EU residents are filtered out.
+- **On-site or hybrid roles in Kenya.**
+
+Rules for every source:
+- Official APIs, public feeds and your own alert emails only. No scraping LinkedIn or Indeed: their terms forbid it, and accounts get blocked.
+- Each source's terms, rate limits and country coverage change, so check them again on the day the source is built.
+- Search preferences are personal, like the CV: `backend/data/search.json` is gitignored, and a `search.example.json` is committed.
+
+### Day 16: Ingestion foundation
+- **Source adapters:** one interface, `fetch() -> list[RawPosting]`. Each posting is normalised to a `JobCreate`, and its HTML description goes through the existing `jd_clean`.
+- **New job fields:** `external_id`, `posted_at`, `employment_type`, `remote_scope` (`worldwide | region | country | onsite`), and `ingest_meta` (source, search, raw location text).
+- **Duplicates across sources:** the same role on two boards is caught by company plus normalised title within 30 days, in addition to the existing `source_url` check.
+- **`ingest_runs` table:** one row per source per run, counting fetched, new, duplicate, filtered and errors.
+- **Scheduling:** a `worker` compose service runs every source on a schedule (default 06:00 EAT plus every 6 h). `POST /ingest/run` triggers a run now, and `python -m scripts.ingest [--source X] [--dry-run]` runs it by hand.
+- **Done when:** a fake source in tests ingests, drops duplicates and logs its run, and a dry run prints what would be added without writing.
+
+### Day 17: Remote sources
+- **Remote job boards:**
+  - Remotive, RemoteOK and Arbeitnow (public JSON APIs);
+  - We Work Remotely and Working Nomads (RSS);
+  - Hacker News "Who is hiring" through the Algolia API, for the monthly thread.
+- **Company boards:**
+  - Greenhouse, Lever, Ashby and Workable job boards, read from their public JSON feeds.
+  - The companies to watch live in `backend/data/companies.json` (gitignored; an example is committed). Grow the list whenever a good company turns up.
+- **Remote eligibility from the posting text:**
+  - "anywhere", "worldwide", "Africa", "EMEA" or a UTC±3 range mean eligible;
+  - "US only", "must reside in", "EU work permit" or a US-states list mean not eligible;
+  - unclear wording is marked `unknown`, not dropped.
+- Every adapter is tested against a recorded response in `tests/fixtures/ingest/`, so tests never use the network.
+- **Done when:** one real run brings in remote jobs from every source, and each is tagged with its remote scope.
+
+### Day 18: Kenya on-site sources and job alert emails
+- **Job search APIs that cover Kenya:** Jooble first. Check Kenya coverage again for each API, and add others (Adzuna, Careerjet) only for countries they actually cover.
+- **Job alert emails:**
+  - Set up alerts on LinkedIn, BrighterMonday, Fuzu and MyJobMag. Apta reads them from a dedicated Gmail label, through IMAP with an app password or through the Gmail API.
+  - It extracts each job's title, company, location and link.
+  - Where the board allows it, the posting page is fetched for the description. Otherwise the job is queued with the alert's short text and flagged "needs description", and pasting the description fills it in.
+- **Kenya location matching:** Nairobi, Mombasa, Kisumu, "Kenya" and hybrid. On-site roles outside Kenya are dropped.
+- **Done when:** a day's alert emails and the Kenya API search land in the queue with no manual copying, and none are duplicated.
+
+### Day 19: Matching and filtering (no LLM)
+- **Pre-filter score (0–100), from:**
+  - how much of the posting's text overlaps your CV skills and keywords (weighted: required skills count more than nice-to-haves);
+  - title match against target titles;
+  - seniority fit;
+  - freshness (posted within 14 days);
+  - remote eligibility.
+- **Hard filters in `search.json`:** blocked titles and keywords (e.g. "senior staff", a stack you don't use), companies to skip, oldest posting allowed, and employment type. Full-time, contract and part-time can each be on or off, since this may be a second role.
+- **Outcome:**
+  - Jobs at or above the threshold go to `queued`.
+  - The rest are stored as `rejected` with the reasons in `ingest_meta`, so `x` brings one back if the filter was wrong, and the threshold can be tuned from real data.
+- **Optional auto-tailor:** the top N new jobs (default 0, i.e. off) are tailored automatically each morning. The run stops before Groq's daily token limit.
+- **Done when:** on a week of recorded postings, the filter keeps the jobs you would have picked. You check this against your own labels (aim: few good jobs dropped, under half of what is queued poor). No Groq call is spent on a filtered-out job.
+
+### Day 20: Dashboard and polish
+- **Queue:** a Source column and filter; the pre-filter score next to the match score; a "why" tooltip with the reasons; and a "New since yesterday" view.
+- **Review header:** where the job came from, its remote scope, and a link to the original posting.
+- **Ingestion panel:** the last run per source (counts and errors), "Ingest now", and the filtered-out jobs from today, to check the filter.
+- README section on sources, the preference files and how to add a company or a source.
+- **Week 4 exit:** each morning the queue holds the day's relevant remote and Kenya roles with reasons, deduplicated across boards, and you never open a job board to find them. Postings you'd never apply for cost no Groq calls.
+
+---
+
 ## Backlog (after the 3 weeks)
 
 - **Application tracking (backend):** follow what happens after a job is approved and sent. Not scheduled yet; scope to be decided when it is picked up. A likely starting point:
@@ -229,7 +295,10 @@ There are 15 working days, 5 per week. Each day lists what to build and what "do
 
 ## Risks and open questions
 
-- **Job ingestion source:** this plan covers manual paste and bulk JSON import. If jobs should be fetched automatically (job boards, RSS, an email inbox), add an ingestion worker after Week 3 or in place of Day 10's buffer.
+- **Job ingestion source:** Weeks 1–3 cover manual paste and bulk JSON import; Week 4 adds automatic ingestion. The risks there:
+  - free job APIs change their terms or shut down (keep each adapter small and replaceable);
+  - "remote" postings that are really US-only (the eligibility check marks unclear ones `unknown` rather than guessing);
+  - alert emails that carry only a snippet, not the full description.
 - **LLM reliability:** JSON mode plus the repair call and `source_ids` checks should cover most failures. If drafts still invent facts, add a second verification call.
 - **PDF fonts and layout:** fixing fonts in the Docker image early (Day 8) avoids PDFs that look different between local runs and Docker.
 - **Scope pressure:** if Week 3 runs over, cut the revision diff and the cover letter PDF first. Do not cut the `source_ids` evidence view; it is how the human review catches bad output.
