@@ -81,6 +81,24 @@ pnpm typecheck && pnpm lint
 - On the review screen, `i` edits the draft (it saves as you type), `c` compares a revision with the previous one, `r` regenerates with an optional instruction, `⌘/Ctrl+Enter` approves and renders the PDF, and `d` downloads it. `1` `2` `3` switch between Bullets, Cover letter and PDF.
 - Keyboard shortcuts are registered with `useHotkeys` from `src/lib/hotkeys.tsx`. Give a binding a `description` and it appears in the `?` cheat sheet.
 - In Docker, the `web` service keeps `node_modules` in an anonymous volume. After adding a dependency, recreate it with `docker compose up --build -V web`.
+- Every view has empty, loading and error states. An API that can't be reached says so (and how to start it), with a Retry. A missing job shows "Job not found". The queue warns when there is no active CV, before a tailor fails. The preview and PDF tabs fetch what they show, so a failed render shows its reason instead of raw JSON. A failed approve is explained next to the draft, and nothing is locked.
+
+### End-to-end tests (Playwright)
+
+They run against a stack that is already running; they don't start one.
+
+```bash
+cd frontend
+pnpm exec playwright install chromium     # once; or set PLAYWRIGHT_CHROMIUM_PATH to an existing Chromium
+pnpm e2e states                           # needs only the web app
+pnpm e2e smoke                            # needs the full stack; makes one real Groq call
+```
+
+- **`e2e/states.spec.ts`** checks the empty, loading and error states. Every API request is answered by the test (`page.route`), with made-up data from `e2e/fixtures.ts`, so it needs no data and makes no LLM calls. It writes nothing.
+- **`e2e/smoke.spec.ts`** runs the main flow from the keyboard: `n` adds a job → it tailors → `i` edits the summary (the edit is checked on the server) → `⌘/Ctrl+Enter` approves → `d` downloads the PDF (checked to start with `%PDF`). It uses the real LLM on purpose: it is run by hand, and it proves the pipeline works, Groq included. That costs one call (about 5k tokens) per run.
+  - It works on a throwaway job ("ZZ Smoke <timestamp>", with a unique company and URL), and only ever looks at a queue filtered to that job.
+  - Afterwards it deletes the job, its drafts and its PDF through `docker compose exec`. Set `E2E_KEEP=1` to keep them.
+- `E2E_BASE_URL` (default `http://localhost:3000`) and `E2E_API_URL` (default `http://localhost:8000`) point the tests elsewhere. They check that the page is Apta before pressing any keys. The API's `CORS_ORIGINS` must include the web origin.
 
 ### Using Neon instead of local Postgres
 
@@ -169,6 +187,18 @@ draft ──POST /jobs/{id}/tailor──────▶ superseded (a new revisi
   - A draft that can't be rendered returns 422, and nothing changes.
 - **`GET /drafts/{id}/pdf` downloads `Name_Company_Role.pdf`.** Add `?inline=true` to show it in the browser instead. If the file is missing (for example after the volume was reset), it is rendered again from the locked content.
 - **`GET /drafts/{id}/cover-letter` returns the cover letter, with your edits, as plain text.** Add `?download=true` to get a `.txt` file. There is no cover-letter PDF yet.
+
+## Production
+
+```bash
+docker compose -f docker-compose.yml -f docker-compose.prod.yml up --build -d
+```
+
+`docker-compose.prod.yml` overrides the dev stack. It keeps the same services, Postgres volume and PDF volume, so it sees the same data.
+- **api:** the code is baked into the image (`apta-api:prod`), and uvicorn runs without `--reload`. Only `backend/data` is mounted, read-only, so `scripts.seed_cv` can read your CV. The CV file is in `.dockerignore`, so it never goes into an image.
+- **web:** the `prod` target of `frontend/Dockerfile` runs `next build` when the image is built, then serves it with `next start` (`apta-web:prod`). There's no source mount and no file watching.
+- **`NEXT_PUBLIC_API_URL` is compiled into the browser bundle.** If the browser reaches the API anywhere other than `http://localhost:8000`, set `PUBLIC_API_URL` before building, and add the web origin to `CORS_ORIGINS`.
+- **Back to dev:** `docker compose up --build -d`. The dev `web` service builds the Dockerfile's `dev` target.
 
 ## Data model
 

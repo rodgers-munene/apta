@@ -4,7 +4,7 @@
 // never `client` directly, so caching, polling and invalidation live in one place.
 import { keepPreviousData, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 
-import { client, unwrap } from "./api";
+import { client, isNotFound, unwrap } from "./api";
 import type { JobCreate, JobListItem, JobPage, JobStatus, operations, TailoredContentInput } from "./types";
 
 export type JobsParams = NonNullable<operations["list_jobs_jobs_get"]["parameters"]["query"]>;
@@ -19,6 +19,7 @@ export const keys = {
   jobDrafts: (id: string) => ["jobs", "detail", id, "drafts"] as const,
   draft: (id: string) => ["drafts", id] as const,
   cv: (id: string) => ["cv", id] as const,
+  activeCv: ["cv", "active"] as const,
 };
 
 const isBusy = (status: JobStatus | undefined) => status === "analyzing";
@@ -61,6 +62,25 @@ export function useDraft(id: string | undefined) {
     queryKey: keys.draft(id ?? ""),
     queryFn: ({ signal }) => unwrap(client.GET("/drafts/{draft_id}", { params: { path: { draft_id: id! } }, signal })),
     enabled: !!id,
+  });
+}
+
+/**
+ * The CV new drafts are tailored from. `data: null` means there is none (404),
+ * so tailoring will fail; other errors (API down) stay errors.
+ */
+export function useActiveCv() {
+  return useQuery({
+    queryKey: keys.activeCv,
+    queryFn: async ({ signal }) => {
+      try {
+        return await unwrap(client.GET("/cv/active", { signal }));
+      } catch (e) {
+        if (isNotFound(e)) return null;
+        throw e;
+      }
+    },
+    staleTime: 60_000,
   });
 }
 
@@ -136,6 +156,8 @@ export function useApproveDraft() {
   return useMutation({
     mutationFn: (id: string) =>
       unwrap(client.POST("/drafts/{draft_id}/approve", { params: { path: { draft_id: id } } })),
+    // The review screen shows a failed render next to the draft.
+    meta: { inlineError: true },
     onSuccess: (draft) => {
       qc.setQueryData(keys.draft(draft.id), draft);
       return qc.invalidateQueries({ queryKey: keys.jobs });

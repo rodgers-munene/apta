@@ -1,0 +1,33 @@
+# Production overrides. Use on top of docker-compose.yml:
+#
+#   docker compose -f docker-compose.yml -f docker-compose.prod.yml up --build -d
+#
+# Same services, database and PDF volume as dev (so the same data), but:
+# - api: code baked into the image, uvicorn without --reload, no source bind mount;
+#   only backend/data is mounted (read-only) so `scripts.seed_cv` can read your CV.
+# - web: `next build` at image build time, served by `next start`.
+#
+# NEXT_PUBLIC_API_URL is compiled into the browser bundle, so set PUBLIC_API_URL
+# before building if the browser reaches the API anywhere but localhost:8000.
+# Go back to dev with plain `docker compose up --build -d`.
+
+services:
+  api:
+    image: apta-api:prod # own tag, so a prod build never replaces the dev image
+    command: >
+      sh -c "alembic upgrade head &&
+             uvicorn app.main:app --host 0.0.0.0 --port 8000 --proxy-headers"
+    volumes: !override
+      - pdfs:/app/storage/pdfs
+      - ./backend/data:/app/data:ro
+
+  web:
+    image: apta-web:prod
+    build:
+      context: ./frontend
+      target: prod
+      args:
+        NEXT_PUBLIC_API_URL: ${PUBLIC_API_URL:-http://localhost:8000}
+    environment: !override
+      API_INTERNAL_URL: http://api:8000
+    volumes: !reset []

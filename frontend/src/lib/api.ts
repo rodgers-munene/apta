@@ -48,12 +48,30 @@ export function errorMessage(detail: unknown, fallback: string): string {
 
 /** Return `data`, or throw an ApiError for an error response. */
 export async function unwrap<T>(call: Promise<{ data?: T; error?: unknown; response: Response }>): Promise<T> {
-  const { data, error, response } = await call;
+  let result: Awaited<typeof call>;
+  try {
+    result = await call;
+  } catch (e) {
+    throw toApiError(e);
+  }
+  const { data, error, response } = result;
   if (!response.ok) {
     const detail = (error as { detail?: unknown } | undefined)?.detail ?? error;
     throw new ApiError(response.status, errorMessage(detail, `${response.status} ${response.statusText}`), detail);
   }
   return data as T;
+}
+
+/** Status of an ApiError for a request that never got a response (API down, CORS, offline). */
+export const UNREACHABLE = 0;
+
+export const isUnreachable = (e: unknown) => e instanceof ApiError && e.status === UNREACHABLE;
+export const isNotFound = (e: unknown) => e instanceof ApiError && e.status === 404;
+
+/** A failed fetch becomes an ApiError that says what to check; aborts pass through. */
+export function toApiError(e: unknown): unknown {
+  if (e instanceof ApiError || (e instanceof DOMException && e.name === "AbortError")) return e;
+  return new ApiError(UNREACHABLE, `Can't reach the API at ${BASE_URL}. Is it running? (docker compose up)`);
 }
 
 /** URLs the browser opens directly (downloads, the PDF preview iframe). */

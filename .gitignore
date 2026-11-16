@@ -17,3 +17,7 @@ backend/data/master_cv.json
 docs/*.pdf
 backend/data/eval/
 backend/data/preview/
+
+# Playwright output
+frontend/test-results/
+frontend/playwright-report/

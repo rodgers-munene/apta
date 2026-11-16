@@ -5,8 +5,8 @@ import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import { useEffect, useMemo, useRef, useState } from "react";
 
 import { lastQueue, parseQueueParams, toApiParams } from "@/components/queue/useQueueParams";
-import { Button, cn, Dialog, Kbd, StatusBadge, useToast } from "@/components/ui";
-import { urls } from "@/lib/api";
+import { Button, cn, Dialog, Kbd, StatePanel, StatusBadge, useToast } from "@/components/ui";
+import { ApiError, isUnreachable, urls } from "@/lib/api";
 import { useHotkeys } from "@/lib/hotkeys";
 import {
   keys,
@@ -233,6 +233,7 @@ export function ReviewView({ jobId }: { jobId: string }) {
     if (facts.length > 0 && !confirmed) return setConfirmApprove(true);
     setConfirmApprove(false);
     setEditing(false);
+    approve.reset();
     approve.mutate(d.id, {
       onSuccess: (a) => {
         setTab("pdf");
@@ -296,13 +297,32 @@ export function ReviewView({ jobId }: { jobId: string }) {
   );
 
   if (job.isError) {
+    // 422: the id in the URL isn't a UUID, so no such job either.
+    const missing = job.error instanceof ApiError && (job.error.status === 404 || job.error.status === 422);
     return (
-      <p role="alert" className="p-4 text-danger">
-        Couldn&apos;t load the job: {job.error.message}
-      </p>
+      <StatePanel
+        tone="danger"
+        title={
+          missing ? "Job not found." : isUnreachable(job.error) ? "The API isn't responding." : "Couldn't load the job."
+        }
+        actions={
+          <>
+            <Button size="sm" onClick={backToQueue}>
+              Back to the queue <Kbd keys="escape" />
+            </Button>
+            {!missing && (
+              <Button size="sm" onClick={() => job.refetch()} disabled={job.isFetching}>
+                {job.isFetching ? "Retrying…" : "Retry"}
+              </Button>
+            )}
+          </>
+        }
+      >
+        {missing ? "It may have been deleted, or the link is wrong." : job.error.message}
+      </StatePanel>
     );
   }
-  if (!j) return <p className="p-4 text-fg-muted">Loading…</p>;
+  if (!j) return <StatePanel loading title="Loading job…" />;
 
   const busy = j.status === "analyzing";
   return (
@@ -339,13 +359,52 @@ export function ReviewView({ jobId }: { jobId: string }) {
               onDownload={download}
             />
           )}
+          {approve.isError && (
+            <div
+              role="alert"
+              className="flex items-start gap-2 border-b border-border bg-bg-subtle px-4 py-1.5 text-xs text-danger"
+              data-testid="approve-error"
+            >
+              <span className="min-w-0 flex-1">
+                <span className="block font-medium">Approve failed: {approve.error.message}</span>
+                <span className="block text-fg-muted">
+                  Nothing was locked and your edits are saved. Fix the draft, then approve again.
+                </span>
+              </span>
+              <button type="button" className="text-fg-muted hover:text-fg" onClick={() => approve.reset()}>
+                Dismiss
+              </button>
+            </div>
+          )}
+          {d && cv.isError && (
+            <p role="alert" className="border-b border-border bg-bg-subtle px-4 py-1.5 text-xs text-warn">
+              Couldn&apos;t load the CV version this draft was made from ({cv.error.message}), so evidence isn&apos;t
+              shown and citations can&apos;t be edited.
+            </p>
+          )}
           {d && busy && (
             <p className="border-b border-border bg-bg-subtle px-4 py-1.5 text-xs text-fg-muted" role="status">
               Generating a new revision… it opens here, with a diff, when it&apos;s ready.
             </p>
           )}
           <div className="min-h-0 flex-1 overflow-auto" data-scroll="draft">
-            {!d ? (
+            {drafts.isError || draft.isError ? (
+              <StatePanel
+                tone="danger"
+                title="Couldn't load the draft."
+                actions={
+                  <Button
+                    size="sm"
+                    onClick={() => void (drafts.isError ? drafts.refetch() : draft.refetch())}
+                    disabled={drafts.isFetching || draft.isFetching}
+                  >
+                    Retry
+                  </Button>
+                }
+              >
+                {(drafts.error ?? draft.error)?.message}
+              </StatePanel>
+            ) : !d ? (
               <EmptyDraft job={j} loading={drafts.isPending || (!!summary && draft.isPending)} />
             ) : tab === "cover" ? (
               <CoverLetterTab
@@ -611,11 +670,15 @@ function Checks({ draft }: { draft: TailoredDraft }) {
 }
 
 function EmptyDraft({ job, loading }: { job: Job; loading: boolean }) {
-  if (loading) return <p className="p-4 text-fg-muted">Loading draft…</p>;
+  if (loading) return <StatePanel loading title="Loading draft…" />;
   const text: Record<string, string> = {
     analyzing: "Tailoring… this updates by itself.",
     queued: "Not tailored yet. Press t to tailor it.",
     failed: "Tailoring failed (see above). Press t to try again.",
   };
-  return <p className="p-4 text-fg-muted">{text[job.status] ?? "No draft."}</p>;
+  return (
+    <StatePanel loading={job.status === "analyzing"} title={text[job.status] ?? "This job has no draft."}>
+      {job.status === "queued" && "Tailoring takes several seconds and uses one Groq call."}
+    </StatePanel>
+  );
 }

@@ -2,6 +2,8 @@ name: apta
 
 # Local development stack.
 #   docker compose up --build
+# Production-style run (no hot reload, `next build` + `next start`):
+#   docker compose -f docker-compose.yml -f docker-compose.prod.yml up --build -d
 #
 # - db:  local Postgres 16 for offline dev. In production/staging, point
 #        DATABASE_URL at Neon instead and drop this service (see README).
@@ -50,6 +52,7 @@ services:
   web:
     build:
       context: ./frontend
+      target: dev
     restart: unless-stopped
     environment:
       # Browser-side calls go to the host-mapped port.

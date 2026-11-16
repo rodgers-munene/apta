@@ -2,3 +2,8 @@
 __pycache__
 *.pyc
 storage/pdfs/*
+# Personal CV data and local outputs stay out of images (prod mounts ./backend/data).
+data/master_cv.json
+data/eval
+data/preview
+.pytest_cache

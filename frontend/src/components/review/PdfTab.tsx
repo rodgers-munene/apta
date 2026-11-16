@@ -1,13 +1,18 @@
 "use client";
 
+import { useQuery } from "@tanstack/react-query";
 import { useEffect, useRef, useState } from "react";
 
-import { urls } from "@/lib/api";
+import { Button, StatePanel } from "@/components/ui";
+import { ApiError, BASE_URL, errorMessage, toApiError, urls } from "@/lib/api";
 import type { TailoredDraft } from "@/lib/types";
 
 /**
  * An approved draft shows its PDF. Before that, the HTML preview from the same
  * template (it reloads after each save, so it follows your edits).
+ *
+ * Both are fetched here rather than pointed at by an iframe `src`, so a failed
+ * render shows its reason instead of the API's JSON inside the frame.
  */
 export function PdfTab({ draft }: { draft: TailoredDraft }) {
   const pdf = draft.pdf;
@@ -32,25 +37,82 @@ export function PdfTab({ draft }: { draft: TailoredDraft }) {
         )}
       </p>
       {pdf ? (
-        <iframe
-          key={pdf.rendered_at}
-          title="Resume PDF"
-          src={urls.draftPdf(draft.id, true)}
-          className="min-h-0 w-full flex-1 bg-white"
-        />
+        <PdfFrame key={pdf.rendered_at} draftId={draft.id} />
       ) : (
         // Reload when the content changes (a save bumps updated_at).
-        <ScaledPreview key={draft.updated_at} src={urls.draftPreview(draft.id)} />
+        <ScaledPreview draftId={draft.id} version={draft.updated_at} />
       )}
     </div>
   );
+}
+
+async function fetchOk(url: string, signal: AbortSignal): Promise<Response> {
+  let r: Response;
+  try {
+    r = await fetch(url, { signal, cache: "no-store" });
+  } catch (e) {
+    throw toApiError(e);
+  }
+  if (!r.ok) {
+    const body = await r.json().catch(() => undefined);
+    throw new ApiError(r.status, errorMessage(body?.detail, `${r.status} ${r.statusText}`), body?.detail);
+  }
+  return r;
+}
+
+function RenderError({ what, error, onRetry }: { what: string; error: Error; onRetry: () => void }) {
+  return (
+    <StatePanel
+      tone="danger"
+      title={`Couldn't render the ${what}.`}
+      actions={
+        <Button size="sm" onClick={onRetry}>
+          Retry
+        </Button>
+      }
+    >
+      {error.message}
+    </StatePanel>
+  );
+}
+
+/** The approved PDF, loaded as a blob so a missing or failed file can be explained. */
+function PdfFrame({ draftId }: { draftId: string }) {
+  const q = useQuery({
+    queryKey: ["drafts", draftId, "pdf-blob"],
+    queryFn: async ({ signal }) => (await fetchOk(urls.draftPdf(draftId, true), signal)).blob(),
+    staleTime: Infinity,
+    gcTime: 0,
+  });
+  const [src, setSrc] = useState<string>();
+  useEffect(() => {
+    if (!q.data) return;
+    const u = URL.createObjectURL(q.data);
+    setSrc(u);
+    return () => URL.revokeObjectURL(u);
+  }, [q.data]);
+
+  if (q.isError) return <RenderError what="PDF" error={q.error} onRetry={() => void q.refetch()} />;
+  if (!src) return <StatePanel loading title="Loading PDF…" />;
+  return <iframe title="Resume PDF" src={src} className="min-h-0 w-full flex-1 bg-white" />;
 }
 
 /** Page width the preview HTML is laid out for (A4 at 96 dpi, plus its margin). */
 const PAGE_PX = 840;
 
 /** The HTML preview at page width, scaled down to fit the pane like a PDF viewer would. */
-function ScaledPreview({ src }: { src: string }) {
+function ScaledPreview({ draftId, version }: { draftId: string; version: string }) {
+  const q = useQuery({
+    queryKey: ["drafts", draftId, "preview", version],
+    queryFn: async ({ signal }) => {
+      const html = await (await fetchOk(urls.draftPreview(draftId), signal)).text();
+      // The preview links its fonts from the API (/assets/…); resolve them there.
+      return html.replace(/<head([^>]*)>/i, `<head$1><base href="${BASE_URL}/">`);
+    },
+    placeholderData: (prev) => prev, // keep the last render on screen while a save re-renders
+    staleTime: Infinity,
+  });
+
   const box = useRef<HTMLDivElement>(null);
   const [size, setSize] = useState({ w: PAGE_PX, h: 600 });
   useEffect(() => {
@@ -61,14 +123,26 @@ function ScaledPreview({ src }: { src: string }) {
     return () => ro.disconnect();
   }, []);
   const scale = Math.min(1, size.w / PAGE_PX);
+
   return (
-    <div ref={box} className="min-h-0 flex-1 overflow-hidden bg-white">
-      <iframe
-        title="Resume preview"
-        src={src}
-        style={{ width: PAGE_PX, height: size.h / scale, transform: `scale(${scale})`, transformOrigin: "0 0" }}
-        className="block border-0"
-      />
+    <div ref={box} className="relative min-h-0 flex-1 overflow-hidden bg-white">
+      {q.isError ? (
+        <div className="absolute inset-0 bg-bg">
+          <RenderError what="preview" error={q.error} onRetry={() => void q.refetch()} />
+        </div>
+      ) : q.data === undefined ? (
+        <div className="absolute inset-0 bg-bg">
+          <StatePanel loading title="Rendering preview…" />
+        </div>
+      ) : (
+        <iframe
+          title="Resume preview"
+          srcDoc={q.data}
+          sandbox="allow-same-origin"
+          style={{ width: PAGE_PX, height: size.h / scale, transform: `scale(${scale})`, transformOrigin: "0 0" }}
+          className="block border-0"
+        />
+      )}
     </div>
   );
 }

@@ -3,9 +3,10 @@
 import { useRouter } from "next/navigation";
 import { useRef, useState } from "react";
 
-import { Button, Kbd, useToast } from "@/components/ui";
+import { Button, Kbd, StatePanel, useToast } from "@/components/ui";
+import { isUnreachable } from "@/lib/api";
 import { useHotkeys } from "@/lib/hotkeys";
-import { REJECTABLE, TAILORABLE, useJobs, useSetJobStatus, useTailor } from "@/lib/queries";
+import { REJECTABLE, TAILORABLE, useActiveCv, useJobs, useSetJobStatus, useTailor } from "@/lib/queries";
 import type { JobListItem, JobSort } from "@/lib/types";
 
 import { JobTable } from "./JobTable";
@@ -96,6 +97,7 @@ export function QueueView() {
   );
 
   const data = jobs.data;
+  const filtered = params.status.length > 0 || !!params.fetched_on || !!params.q;
 
   return (
     <div className="flex h-full flex-col">
@@ -118,19 +120,44 @@ export function QueueView() {
         </div>
       </div>
       <QueueFilters ref={search} params={params} update={update} />
+      <NoCvBanner />
       <div className="min-h-0 flex-1 overflow-auto">
         {jobs.isPending ? (
-          <p className="p-4 text-fg-muted">Loading…</p>
+          <StatePanel loading title="Loading jobs…" />
         ) : jobs.isError ? (
-          <p role="alert" className="p-4 text-danger">
-            Couldn&apos;t load jobs: {jobs.error.message}
-          </p>
+          <StatePanel
+            tone="danger"
+            title={isUnreachable(jobs.error) ? "The API isn't responding." : "Couldn't load jobs."}
+            actions={
+              <Button size="sm" onClick={() => jobs.refetch()} disabled={jobs.isFetching}>
+                {jobs.isFetching ? "Retrying…" : "Retry"} <Kbd keys="r" />
+              </Button>
+            }
+          >
+            {jobs.error.message}
+          </StatePanel>
         ) : items.length === 0 ? (
-          <p className="p-4 text-fg-muted">
-            {params.status.length || params.fetched_on || params.q
-              ? "No jobs match these filters."
-              : "No jobs yet. Press n to add one."}
-          </p>
+          filtered ? (
+            <StatePanel
+              title="No jobs match these filters."
+              actions={
+                <Button size="sm" onClick={() => update({ status: [], fetched_on: undefined, q: undefined })}>
+                  Clear filters
+                </Button>
+              }
+            />
+          ) : (
+            <StatePanel
+              title="No jobs yet."
+              actions={
+                <Button size="sm" variant="primary" onClick={() => setAdding(true)}>
+                  New job <Kbd keys="n" inverse />
+                </Button>
+              }
+            >
+              Paste a posting with <Kbd keys="n" />, or import many at once with <code>POST /jobs/bulk</code>.
+            </StatePanel>
+          )
         ) : (
           <JobTable
             jobs={items}
@@ -166,5 +193,17 @@ export function QueueView() {
       </footer>
       <NewJobDialog open={adding} onClose={() => setAdding(false)} onCreated={selectId} />
     </div>
+  );
+}
+
+/** Tailoring needs an active master CV; say so before a tailor fails. */
+function NoCvBanner() {
+  const cv = useActiveCv();
+  if (cv.data !== null) return null;
+  return (
+    <p role="alert" className="border-b border-border bg-bg-subtle px-4 py-1.5 text-xs text-warn" data-testid="no-cv">
+      No active master CV, so tailoring will fail. Load one with{" "}
+      <code>docker compose exec api python -m scripts.seed_cv</code> (or <code>POST /cv</code>).
+    </p>
   );
 }

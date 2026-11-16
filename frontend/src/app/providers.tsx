@@ -4,6 +4,7 @@ import { MutationCache, QueryCache, QueryClient, QueryClientProvider } from "@ta
 import { useState, type ReactNode } from "react";
 
 import { ToastProvider, useToast } from "@/components/ui";
+import { ApiError } from "@/lib/api";
 import { HotkeysProvider } from "@/lib/hotkeys";
 
 export function Providers({ children }: { children: ReactNode }) {
@@ -23,7 +24,12 @@ function QueryProvider({ children }: { children: ReactNode }) {
     () =>
       new QueryClient({
         defaultOptions: {
-          queries: { staleTime: 5_000, retry: 1, refetchOnWindowFocus: true },
+          queries: {
+            staleTime: 5_000,
+            // A 4xx (not found, bad id) won't change on retry; a 5xx or an unreachable API might.
+            retry: (count, err) => count < 1 && !(err instanceof ApiError && err.status >= 400 && err.status < 500),
+            refetchOnWindowFocus: true,
+          },
         },
         queryCache: new QueryCache({
           // Background refetch failures only: the first load shows its error in place.

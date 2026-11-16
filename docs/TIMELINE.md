@@ -198,12 +198,24 @@ There are 15 working days, 5 per week. Each day lists what to build and what "do
   - `r` with an instruction made r2 and opened its diff by itself in about 6 s; r1 was then read-only; `d` before approval and `i` after it explained themselves;
   - the only writes were to the throwaway jobs; no console errors. The real job was not touched (r4 is still its draft).
 
-### Day 15: End-to-end pass and polish
+### Day 15: End-to-end pass and polish (in progress, 2026-11-16: run-through pending)
 - Run one real day of jobs through the full flow and fix the slowest points.
 - Empty, loading and error states for every view.
 - Playwright smoke test of the main flow: add job → tailor → edit → approve → download.
 - Production compose profile (`next build` + `next start`, uvicorn without `--reload`) and a README update.
 - **Week 3 exit:** you can go from a pasted job to a reviewed, downloaded, ATS-safe PDF in a few minutes, mostly from the keyboard.
+- Done:
+  - **States, queue:** loading; an empty queue (with New job); no matches (with Clear filters); the API unreachable ("Can't reach the API at …", with Retry); and a warning when there's no active CV, so you see it before a tailor fails.
+  - **States, review:** loading; job not found (also for a malformed id) with a way back; the API unreachable; a draft that fails to load; a missing CV version (the draft still shows, without evidence); a preview or PDF that fails to render (the reason, not raw JSON); a failed approve, explained next to the draft, with nothing locked.
+  - **Also:** a shared `StatePanel` component; `app/not-found.tsx` and `app/error.tsx`; no retries on 4xx; approve errors are shown inline instead of as a toast.
+  - **Playwright** (`frontend/e2e`, `pnpm e2e`):
+    - `states.spec.ts`: 14 state tests against a mocked API (no data, no LLM, no writes).
+    - `smoke.spec.ts`: the real flow, add → tailor → edit → approve → download, from the keyboard. It uses one real Groq call on purpose, works on a throwaway job and deletes it afterwards.
+  - **Production:** `docker-compose.prod.yml` (uvicorn without `--reload`; `next build` + `next start`). `frontend/Dockerfile` now has `dev` and `prod` targets. The prod images get their own tags, and the CV file is kept out of images. `next.config.ts` became `.mjs`, so `next start` doesn't need TypeScript: before, it installed TypeScript over the network at startup and took 44 s to be ready.
+- Verified:
+  - `states` 14/14 and `smoke` 1/1 in Chromium. The smoke run took 43 s, and tailoring took 4.6 s (1 attempt, about 5.1k tokens). Afterwards the ZZ job and its PDF were gone, and the real job and its 4 drafts were byte-for-byte unchanged (r4 is still the draft).
+  - The prod images build, including `next build` with lint and types. `next start` was ready in 1.5 s. The prod API, run on :8001, was healthy against the real DB, ran without a reloader process, and had no CV file in its image.
+- Pending: the real run-through with real postings and approvals, and fixing its slowest points.
 
 ---
 
