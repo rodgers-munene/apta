@@ -1,10 +1,11 @@
 import uuid
 from datetime import date, datetime
 from enum import Enum
+from typing import Any
 
 from pydantic import BaseModel, ConfigDict, Field, HttpUrl
 
-from app.models.job import JobStatus
+from app.models.job import JobStatus, RemoteScope
 
 _strip = ConfigDict(str_strip_whitespace=True)
 
@@ -53,6 +54,10 @@ class JobListItem(BaseModel):
     fetched_on: date
     created_at: datetime
     updated_at: datetime
+    # Set by ingestion; null for jobs added by hand.
+    posted_at: datetime | None = None
+    employment_type: str | None = None
+    remote_scope: RemoteScope | None = None
     # From the latest non-superseded draft; null until the job is tailored.
     match_score: int | None = None
     revision_count: int = 0
@@ -60,6 +65,10 @@ class JobListItem(BaseModel):
 
 class JobRead(JobListItem):
     description: str
+    external_id: str | None = None
+    ingest_meta: dict[str, Any] = Field(
+        default_factory=dict, description="Where an ingested job came from (source, search, raw location)."
+    )
 
 
 class JobPage(BaseModel):

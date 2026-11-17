@@ -954,6 +954,143 @@
           }
         }
       }
+    },
+    "/ingest/sources": {
+      "get": {
+        "tags": [
+          "ingest"
+        ],
+        "summary": "List Sources",
+        "description": "Every source Apta can fetch from, and whether the schedule runs it.",
+        "operationId": "list_sources_ingest_sources_get",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/IngestSourceInfo"
+                  },
+                  "type": "array",
+                  "title": "Response List Sources Ingest Sources Get"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/ingest/runs": {
+      "get": {
+        "tags": [
+          "ingest"
+        ],
+        "summary": "List Runs",
+        "description": "Recent runs, newest first: what each source fetched and what happened to it.",
+        "operationId": "list_runs_ingest_runs_get",
+        "parameters": [
+          {
+            "name": "source",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Source"
+            }
+          },
+          {
+            "name": "limit",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "maximum": 200,
+              "minimum": 1,
+              "default": 20,
+              "title": "Limit"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/IngestRunRead"
+                  },
+                  "title": "Response List Runs Ingest Runs Get"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/ingest/run": {
+      "post": {
+        "tags": [
+          "ingest"
+        ],
+        "summary": "Run Now",
+        "description": "Fetch now instead of waiting for the schedule. Returns at once; poll GET /ingest/runs.",
+        "operationId": "run_now_ingest_run_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "anyOf": [
+                  {
+                    "$ref": "#/components/schemas/IngestRunRequest"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "title": "Payload"
+              }
+            }
+          }
+        },
+        "responses": {
+          "202": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/IngestStarted"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Another ingest run is still in progress."
+          },
+          "422": {
+            "description": "An unknown source, or no sources given and none scheduled."
+          }
+        }
+      }
     }
   },
   "components": {
@@ -1647,6 +1784,161 @@
         ],
         "title": "Highlight"
       },
+      "IngestRunRead": {
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Id"
+          },
+          "source": {
+            "type": "string",
+            "title": "Source"
+          },
+          "trigger": {
+            "type": "string",
+            "title": "Trigger"
+          },
+          "started_at": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Started At"
+          },
+          "finished_at": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Finished At"
+          },
+          "fetched": {
+            "type": "integer",
+            "title": "Fetched"
+          },
+          "new": {
+            "type": "integer",
+            "title": "New"
+          },
+          "duplicate": {
+            "type": "integer",
+            "title": "Duplicate"
+          },
+          "filtered": {
+            "type": "integer",
+            "title": "Filtered"
+          },
+          "errors": {
+            "type": "integer",
+            "title": "Errors"
+          },
+          "error": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Error"
+          },
+          "ok": {
+            "type": "boolean",
+            "title": "Ok"
+          }
+        },
+        "type": "object",
+        "required": [
+          "id",
+          "source",
+          "trigger",
+          "started_at",
+          "finished_at",
+          "fetched",
+          "new",
+          "duplicate",
+          "filtered",
+          "errors",
+          "error",
+          "ok"
+        ],
+        "title": "IngestRunRead"
+      },
+      "IngestRunRequest": {
+        "properties": {
+          "sources": {
+            "anyOf": [
+              {
+                "items": {
+                  "type": "string"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Sources",
+            "description": "Source names to run now. Omit to run the scheduled ones (INGEST_SOURCES)."
+          }
+        },
+        "type": "object",
+        "title": "IngestRunRequest"
+      },
+      "IngestSourceInfo": {
+        "properties": {
+          "name": {
+            "type": "string",
+            "title": "Name"
+          },
+          "description": {
+            "type": "string",
+            "title": "Description"
+          },
+          "scheduled": {
+            "type": "boolean",
+            "title": "Scheduled",
+            "description": "Run by the worker on the schedule (INGEST_SOURCES)."
+          }
+        },
+        "type": "object",
+        "required": [
+          "name",
+          "description",
+          "scheduled"
+        ],
+        "title": "IngestSourceInfo"
+      },
+      "IngestStarted": {
+        "properties": {
+          "sources": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Sources"
+          },
+          "run_ids": {
+            "items": {
+              "type": "string",
+              "format": "uuid"
+            },
+            "type": "array",
+            "title": "Run Ids"
+          }
+        },
+        "type": "object",
+        "required": [
+          "sources",
+          "run_ids"
+        ],
+        "title": "IngestStarted"
+      },
       "JobBulkCreate": {
         "properties": {
           "jobs": {
@@ -1834,6 +2126,39 @@
             "format": "date-time",
             "title": "Updated At"
           },
+          "posted_at": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Posted At"
+          },
+          "employment_type": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Employment Type"
+          },
+          "remote_scope": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/RemoteScope"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
           "match_score": {
             "anyOf": [
               {
@@ -1969,6 +2294,39 @@
             "format": "date-time",
             "title": "Updated At"
           },
+          "posted_at": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Posted At"
+          },
+          "employment_type": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Employment Type"
+          },
+          "remote_scope": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/RemoteScope"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
           "match_score": {
             "anyOf": [
               {
@@ -1988,6 +2346,22 @@
           "description": {
             "type": "string",
             "title": "Description"
+          },
+          "external_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "External Id"
+          },
+          "ingest_meta": {
+            "type": "object",
+            "title": "Ingest Meta",
+            "description": "Where an ingested job came from (source, search, raw location)."
           }
         },
         "type": "object",
@@ -2611,6 +2985,18 @@
         ],
         "title": "Project"
       },
+      "RemoteScope": {
+        "type": "string",
+        "enum": [
+          "worldwide",
+          "region",
+          "country",
+          "onsite",
+          "unknown"
+        ],
+        "title": "RemoteScope",
+        "description": "Who can take the job, from where. Set by ingestion; null for jobs added by hand."
+      },
       "SkillGroup": {
         "properties": {
           "category": {
@@ -2892,6 +3278,10 @@
     {
       "name": "drafts",
       "description": "Tailored drafts: review, edit, approve, and download the resume PDF and cover letter."
+    },
+    {
+      "name": "ingest",
+      "description": "Automatic job ingestion: sources, runs, and fetching now."
     }
   ]
 }

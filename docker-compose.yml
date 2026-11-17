@@ -8,6 +8,8 @@ name: apta
 # - db:  local Postgres 16 for offline dev. In production/staging, point
 #        DATABASE_URL at Neon instead and drop this service (see README).
 # - api: FastAPI + Groq + Jinja2/WeasyPrint, hot-reloading from ./backend
+# - worker: job ingestion on a schedule (`scripts.ingest --loop`); idle unless
+#           INGEST_SOURCES is set in .env
 # - web: Next.js dev server, hot-reloading from ./frontend
 
 services:
@@ -48,6 +50,23 @@ services:
     depends_on:
       db:
         condition: service_healthy
+
+  worker:
+    build:
+      context: ./backend
+    restart: unless-stopped
+    env_file: .env
+    environment:
+      DATABASE_URL: postgresql+asyncpg://${POSTGRES_USER:-apta}:${POSTGRES_PASSWORD:-apta}@db:5432/${POSTGRES_DB:-apta}
+    # The api runs the migrations; the worker waits for it to be up.
+    command: python -m scripts.ingest --loop
+    volumes:
+      - ./backend:/app
+    depends_on:
+      db:
+        condition: service_healthy
+      api:
+        condition: service_started
 
   web:
     build:

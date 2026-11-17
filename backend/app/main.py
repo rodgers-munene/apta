@@ -7,7 +7,7 @@ from fastapi.responses import JSONResponse, RedirectResponse
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.staticfiles import StaticFiles
 
-from app.api.routes import cv, drafts, health, jobs
+from app.api.routes import cv, drafts, health, ingest, jobs
 from app.core.config import get_settings
 from app.db.session import SessionLocal
 from app.services import pipeline
@@ -54,6 +54,7 @@ TAGS = [
     {"name": "master-cv", "description": "Your master CV, stored as append-only versions. One version is active."},
     {"name": "jobs", "description": "The job queue: add postings, triage them and start tailoring."},
     {"name": "drafts", "description": "Tailored drafts: review, edit, approve, and download the resume PDF and cover letter."},
+    {"name": "ingest", "description": "Automatic job ingestion: sources, runs, and fetching now."},
 ]
 
 app = FastAPI(
@@ -93,5 +94,6 @@ app.include_router(health.router)
 app.include_router(cv.router)
 app.include_router(jobs.router)
 app.include_router(drafts.router)
+app.include_router(ingest.router)
 # Fonts the resume HTML loads, so the browser preview matches the PDF.
 app.mount("/assets", StaticFiles(directory=STATIC_DIR), name="assets")

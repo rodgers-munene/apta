@@ -363,6 +363,66 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/ingest/sources": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * List Sources
+         * @description Every source Apta can fetch from, and whether the schedule runs it.
+         */
+        get: operations["list_sources_ingest_sources_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/ingest/runs": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * List Runs
+         * @description Recent runs, newest first: what each source fetched and what happened to it.
+         */
+        get: operations["list_runs_ingest_runs_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/ingest/run": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Run Now
+         * @description Fetch now instead of waiting for the schedule. Returns at once; poll GET /ingest/runs.
+         */
+        post: operations["run_now_ingest_run_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
 }
 export type webhooks = Record<string, never>;
 export interface components {
@@ -629,6 +689,66 @@ export interface components {
              */
             keywords: string[];
         };
+        /** IngestRunRead */
+        IngestRunRead: {
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            /** Source */
+            source: string;
+            /** Trigger */
+            trigger: string;
+            /**
+             * Started At
+             * Format: date-time
+             */
+            started_at: string;
+            /** Finished At */
+            finished_at: string | null;
+            /** Fetched */
+            fetched: number;
+            /** New */
+            new: number;
+            /** Duplicate */
+            duplicate: number;
+            /** Filtered */
+            filtered: number;
+            /** Errors */
+            errors: number;
+            /** Error */
+            error: string | null;
+            /** Ok */
+            ok: boolean;
+        };
+        /** IngestRunRequest */
+        IngestRunRequest: {
+            /**
+             * Sources
+             * @description Source names to run now. Omit to run the scheduled ones (INGEST_SOURCES).
+             */
+            sources?: string[] | null;
+        };
+        /** IngestSourceInfo */
+        IngestSourceInfo: {
+            /** Name */
+            name: string;
+            /** Description */
+            description: string;
+            /**
+             * Scheduled
+             * @description Run by the worker on the schedule (INGEST_SOURCES).
+             */
+            scheduled: boolean;
+        };
+        /** IngestStarted */
+        IngestStarted: {
+            /** Sources */
+            sources: string[];
+            /** Run Ids */
+            run_ids: string[];
+        };
         /** JobBulkCreate */
         JobBulkCreate: {
             /** Jobs */
@@ -699,6 +819,11 @@ export interface components {
              * Format: date-time
              */
             updated_at: string;
+            /** Posted At */
+            posted_at?: string | null;
+            /** Employment Type */
+            employment_type?: string | null;
+            remote_scope?: components["schemas"]["RemoteScope"] | null;
             /** Match Score */
             match_score?: number | null;
             /**
@@ -753,6 +878,11 @@ export interface components {
              * Format: date-time
              */
             updated_at: string;
+            /** Posted At */
+            posted_at?: string | null;
+            /** Employment Type */
+            employment_type?: string | null;
+            remote_scope?: components["schemas"]["RemoteScope"] | null;
             /** Match Score */
             match_score?: number | null;
             /**
@@ -762,6 +892,13 @@ export interface components {
             revision_count: number;
             /** Description */
             description: string;
+            /** External Id */
+            external_id?: string | null;
+            /**
+             * Ingest Meta
+             * @description Where an ingested job came from (source, search, raw location).
+             */
+            ingest_meta?: Record<string, unknown>;
         };
         /**
          * JobSort
@@ -1008,6 +1145,12 @@ export interface components {
              */
             highlights: components["schemas"]["Highlight"][];
         };
+        /**
+         * RemoteScope
+         * @description Who can take the job, from where. Set by ingestion; null for jobs added by hand.
+         * @enum {string}
+         */
+        RemoteScope: "worldwide" | "region" | "country" | "onsite" | "unknown";
         /** SkillGroup */
         SkillGroup: {
             /** Category */
@@ -1736,6 +1879,96 @@ export interface operations {
                 };
             };
             /** @description The draft can't be rendered against its CV. */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    list_sources_ingest_sources_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["IngestSourceInfo"][];
+                };
+            };
+        };
+    };
+    list_runs_ingest_runs_get: {
+        parameters: {
+            query?: {
+                source?: string | null;
+                limit?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["IngestRunRead"][];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    run_now_ingest_run_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: {
+            content: {
+                "application/json": components["schemas"]["IngestRunRequest"] | null;
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            202: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["IngestStarted"];
+                };
+            };
+            /** @description Another ingest run is still in progress. */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description An unknown source, or no sources given and none scheduled. */
             422: {
                 headers: {
                     [name: string]: unknown;

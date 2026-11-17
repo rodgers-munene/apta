@@ -41,7 +41,8 @@ class CleanedJD:
     truncated: bool
 
 
-def _to_text(raw: str) -> str:
+def html_to_text(raw: str) -> str:
+    """Plain text from a posting that may be HTML: tags out, list items as "- ", whitespace tidied."""
     if "<" in raw and ">" in raw:
         raw = re.sub(r"<li\b[^>]*>", "\n- ", raw, flags=re.I)
         raw = _BLOCK_TAG.sub("\n", raw)
@@ -53,7 +54,7 @@ def _to_text(raw: str) -> str:
 
 
 def clean_job_description(raw: str, max_chars: int = DEFAULT_MAX_CHARS) -> CleanedJD:
-    text = _to_text(raw)
+    text = html_to_text(raw)
     paragraphs = [p for p in text.split("\n\n") if p.strip()]
     kept = [p for p in paragraphs if not _BOILERPLATE.search(p)]
     # Never strip everything: a posting that is "all boilerplate" is more likely a false positive.

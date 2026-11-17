@@ -196,14 +196,37 @@ docker compose -f docker-compose.yml -f docker-compose.prod.yml up --build -d
 
 `docker-compose.prod.yml` overrides the dev stack. It keeps the same services, Postgres volume and PDF volume, so it sees the same data.
 - **api:** the code is baked into the image (`apta-api:prod`), and uvicorn runs without `--reload`. Only `backend/data` is mounted, read-only, so `scripts.seed_cv` can read your CV. The CV file is in `.dockerignore`, so it never goes into an image.
+- **worker:** the same `apta-api:prod` image, with only `backend/data` mounted read-only.
 - **web:** the `prod` target of `frontend/Dockerfile` runs `next build` when the image is built, then serves it with `next start` (`apta-web:prod`). There's no source mount and no file watching.
 - **`NEXT_PUBLIC_API_URL` is compiled into the browser bundle.** If the browser reaches the API anywhere other than `http://localhost:8000`, set `PUBLIC_API_URL` before building, and add the web origin to `CORS_ORIGINS`.
 - **Back to dev:** `docker compose up --build -d`. The dev `web` service builds the Dockerfile's `dev` target.
 
+## Ingestion
+
+Apta can fetch jobs into the queue by itself. Day 16 builds the foundation; the real sources come on Days 17–18.
+
+- **Sources** live in `backend/app/ingest/sources/`, one adapter each with `fetch() -> list[RawPosting]`. `sample` is fictional test data (four "ZZ Sample" postings), never scheduled.
+- **Each posting** is cleaned (HTML to text, tracking parameters stripped from the URL) and queued as a normal job. Postings with no description are queued with a placeholder and `ingest_meta.needs_description`, and postings older than `INGEST_MAX_AGE_DAYS` are skipped.
+- **Duplicates:** a posting is skipped if its URL is already saved, if the same source sent the same id before, or if a job with the same company and title (ignoring "Inc", "Ltd", "(Remote)" and the like) was added in the last `INGEST_DEDUPE_DAYS`, from any source or by hand.
+- **Runs:** each source gets an `ingest_runs` row (fetched, new, duplicate, filtered, errors). One failing source is retried once, recorded, and doesn't stop the others. Only one run goes at a time; a run left unfinished for 30 minutes is marked interrupted.
+
+```bash
+# in the api container (or backend/.venv on the host)
+python -m scripts.ingest --list                      # the sources, and which are scheduled
+python -m scripts.ingest --source sample --dry-run   # what would be added; writes nothing
+python -m scripts.ingest --source sample             # run it for real
+python -m scripts.ingest                             # run the INGEST_SOURCES once
+```
+
+- **API:** `GET /ingest/sources`, `GET /ingest/runs?source=&limit=`, and `POST /ingest/run` (`{"sources": [...]}`, or empty for the scheduled ones). It returns 202 and runs in the background, or 409 while another run is going.
+- **Schedule:** the `worker` compose service (`python -m scripts.ingest --loop`) runs `INGEST_SOURCES` at 06:00 EAT and then every 6 hours. The settings are in `.env.example`. With `INGEST_SOURCES` empty it only logs that nothing is scheduled.
+- **Backups:** before a schema change, `docker compose exec -T db pg_dump -U apta -Fc apta > backups/apta-$(date +%F).dump`. `backups/` is gitignored, because the dump holds your CV and jobs.
+
 ## Data model
 
 - **master_cvs**: versioned and append-only. The whole CV is stored in `data` (JSONB), validated by `app/schemas/master_cv.py`. Each highlight has a stable `id`. A partial unique index allows only one `is_active` row.
-- **jobs**: the daily queue. Columns are title, company, description, source URL (unique, for dedupe), `status` (`queued → analyzing → in_review → approved | rejected | failed`) and `fetched_on`.
+- **jobs**: the daily queue. Columns are title, company, description, source URL (unique, for dedupe), `dedupe_key` (company + title, for duplicates across sources), the ingestion fields `external_id`, `posted_at`, `employment_type`, `remote_scope` and `ingest_meta`, `status` (`queued → analyzing → in_review → approved | rejected | failed`) and `fetched_on`.
+- **ingest_runs**: one row per source per ingestion run, with its counts and any error.
 - **tailored_drafts**: one row per LLM generation. A regeneration adds revision N+1. `ai_output` is the raw LLM response and is never changed. `content` holds your edits, and the PDF is rendered from it. Both follow `app/schemas/tailoring.py`. Each bullet cites the master-CV highlight ids it came from (`source_ids`), so the reviewer can check every claim. Only one draft per job can be approved.
 
 ## Schema changes

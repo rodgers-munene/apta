@@ -1,0 +1,39 @@
+[
+  {
+    "id": "sample-1",
+    "title": "ZZ Sample Backend Engineer (Remote)",
+    "company": "ZZ Sample Labs Inc.",
+    "location": "Remote - Worldwide",
+    "remote_scope": "worldwide",
+    "employment_type": "full_time",
+    "url": "https://example.com/zz-sample/jobs/1?utm_source=feed",
+    "description": "<p>Build APIs in <b>Python</b> and FastAPI.</p><ul><li>PostgreSQL</li><li>Docker</li></ul>"
+  },
+  {
+    "id": "sample-2",
+    "title": "ZZ Sample Backend Engineer",
+    "company": "ZZ Sample Labs",
+    "location": "Anywhere",
+    "remote_scope": "worldwide",
+    "url": "https://example.com/other-board/zz-sample-labs-backend",
+    "description": "The same role as sample-1, posted on another board."
+  },
+  {
+    "id": "sample-3",
+    "title": "ZZ Sample Frontend Developer",
+    "company": "ZZ Sample Nairobi Ltd",
+    "location": "Nairobi, Kenya (hybrid)",
+    "remote_scope": "onsite",
+    "employment_type": "contract",
+    "url": "https://example.com/zz-sample/jobs/3",
+    "description": ""
+  },
+  {
+    "id": "sample-4",
+    "title": "ZZ Sample Data Engineer",
+    "company": "ZZ Sample Archive",
+    "url": "https://example.com/zz-sample/jobs/4",
+    "posted_at": "2020-01-01T00:00:00+00:00",
+    "description": "An old posting; ingestion skips it as stale."
+  }
+]

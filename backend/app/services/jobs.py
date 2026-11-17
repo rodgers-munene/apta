@@ -1,3 +1,4 @@
+import re
 import uuid
 from dataclasses import dataclass
 from datetime import date
@@ -27,6 +28,28 @@ def normalize_url(url: str) -> str:
     ]
     path = parts.path.rstrip("/") or "/"
     return urlunsplit((parts.scheme.lower(), parts.netloc.lower(), path, urlencode(query), ""))
+
+
+_COMPANY_SUFFIXES = {
+    "inc", "incorporated", "ltd", "limited", "llc", "plc", "gmbh", "corp", "corporation",
+    "co", "company", "sa", "ag", "bv", "pty", "group", "holdings",
+}
+# Words that say where or how, not what: "Software Engineer (Remote)" is the same role.
+_TITLE_NOISE = {
+    "remote", "hybrid", "onsite", "on", "site", "worldwide", "anywhere", "fully",
+    "full", "time", "fulltime", "permanent", "contract", "m", "f", "d", "x", "w",
+}
+_WORD = re.compile(r"[a-z0-9+#]+")
+
+
+def dedupe_key(company: str, title: str) -> str:
+    """Normalised "company|title" for spotting one role posted on several boards.
+
+    Only ingestion matches on it; jobs added by hand are matched by URL alone.
+    """
+    words = [w for w in _WORD.findall(company.lower()) if w not in _COMPANY_SUFFIXES]
+    title_words = [w for w in _WORD.findall(title.lower()) if w not in _TITLE_NOISE]
+    return f"{' '.join(words)}|{' '.join(title_words)}"[:500]
 
 
 class JobConflict(Exception):
@@ -101,6 +124,7 @@ async def list_jobs(
 
 async def _insert_or_get(session: AsyncSession, data: JobCreate) -> tuple[uuid.UUID, bool]:
     values = data.model_dump(exclude_none=True, exclude={"source_url"})
+    values["dedupe_key"] = dedupe_key(data.company, data.title)
     url = normalize_url(str(data.source_url)) if data.source_url else None
     if url is None:
         job_id = await session.scalar(insert(Job).values(**values).returning(Job.id))

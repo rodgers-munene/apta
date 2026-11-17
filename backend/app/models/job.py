@@ -1,10 +1,10 @@
 import enum
 import uuid
-from datetime import date
-from typing import TYPE_CHECKING
+from datetime import date, datetime
+from typing import TYPE_CHECKING, Any
 
-from sqlalchemy import Date, Enum, Index, String, Text, func, text
-from sqlalchemy.dialects.postgresql import UUID
+from sqlalchemy import Date, DateTime, Enum, Index, String, Text, UniqueConstraint, func, text
+from sqlalchemy.dialects.postgresql import JSONB, UUID
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
 from app.db.base import Base, TimestampMixin
@@ -20,6 +20,16 @@ class JobStatus(str, enum.Enum):
     approved = "approved"      # a draft was approved, PDF available
     rejected = "rejected"      # skipped by the reviewer
     failed = "failed"          # LLM/PDF error, see `error`
+
+
+class RemoteScope(str, enum.Enum):
+    """Who can take the job, from where. Set by ingestion; null for jobs added by hand."""
+
+    worldwide = "worldwide"  # remote, anywhere
+    region = "region"        # remote within a region (Africa, EMEA, a timezone range)
+    country = "country"      # remote, but only from named countries
+    onsite = "onsite"        # on-site or hybrid
+    unknown = "unknown"      # the posting doesn't say clearly
 
 
 # Status changes a reviewer may make by hand (PATCH /jobs/{id}). The others
@@ -57,6 +67,18 @@ class Job(Base, TimestampMixin):
     error: Mapped[str | None] = mapped_column(Text)
     fetched_on: Mapped[date] = mapped_column(Date, nullable=False, server_default=func.current_date())
 
+    # Ingestion (all optional; jobs added by hand leave them empty).
+    external_id: Mapped[str | None] = mapped_column(String(200))  # the source's own id
+    posted_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    employment_type: Mapped[str | None] = mapped_column(String(30))  # full_time, contract, part_time, ...
+    remote_scope: Mapped[RemoteScope | None] = mapped_column(Enum(RemoteScope, name="remote_scope"))
+    # Where the job came from: source details, the search that found it, raw location text.
+    ingest_meta: Mapped[dict[str, Any]] = mapped_column(
+        JSONB, nullable=False, server_default=text("'{}'::jsonb"), default=dict
+    )
+    # Normalised "company|title", to spot one role posted on several boards (see services.jobs.dedupe_key).
+    dedupe_key: Mapped[str | None] = mapped_column(String(500))
+
     drafts: Mapped[list["TailoredDraft"]] = relationship(
         back_populates="job", cascade="all, delete-orphan", order_by="TailoredDraft.revision"
     )
@@ -64,4 +86,6 @@ class Job(Base, TimestampMixin):
     __table_args__ = (
         # Dashboard queue: "today's jobs by status", newest first.
         Index("ix_jobs_fetched_on_status", "fetched_on", "status"),
+        Index("ix_jobs_dedupe_key", "dedupe_key"),
+        UniqueConstraint("source", "external_id", name="uq_jobs_source_external_id"),
     )

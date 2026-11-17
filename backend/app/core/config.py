@@ -31,6 +31,21 @@ class Settings(BaseSettings):
     # Comma-separated CV skill groups to leave off resumes, e.g. "Soft Skills".
     resume_omit_skill_groups: str = ""
 
+    # Ingestion. Sources run on a schedule: first at INGEST_FIRST_HOUR local time, then every
+    # INGEST_EVERY_HOURS. Local time is UTC + INGEST_UTC_OFFSET_HOURS (Kenya: +3, no DST).
+    ingest_sources: str = ""  # comma-separated source names the schedule runs; empty = none
+    ingest_first_hour: int = 6
+    ingest_every_hours: int = 6
+    ingest_utc_offset_hours: int = 3
+    ingest_max_age_days: int = 30  # postings older than this are skipped (filtered)
+    ingest_dedupe_days: int = 30  # same company + title within this window = duplicate
+    ingest_http_timeout_s: float = 30.0
+    ingest_fetch_attempts: int = 2
+
+    @property
+    def ingest_source_list(self) -> list[str]:
+        return [s.strip() for s in self.ingest_sources.split(",") if s.strip()]
+
     @property
     def resume_omit_skill_group_set(self) -> set[str]:
         return {g.strip() for g in self.resume_omit_skill_groups.split(",") if g.strip()}

@@ -241,6 +241,17 @@ Rules for every source:
 - **`ingest_runs` table:** one row per source per run, counting fetched, new, duplicate, filtered and errors.
 - **Scheduling:** a `worker` compose service runs every source on a schedule (default 06:00 EAT plus every 6 h). `POST /ingest/run` triggers a run now, and `python -m scripts.ingest [--source X] [--dry-run]` runs it by hand.
 - **Done when:** a fake source in tests ingests, drops duplicates and logs its run, and a dry run prints what would be added without writing.
+- Done (2026-11-17):
+  - **Package** `backend/app/ingest/`: `RawPosting` and the `Source` interface, a source registry, the runner (claim, then process, as with tailoring) and the schedule. A `sample` source reads four fictional postings from `data/ingest_sample.json`.
+  - **Migration** `c3d81f5e6a42`: the new job columns plus `dedupe_key` (backfilled for existing jobs), a unique (source, external_id), and the `ingest_runs` table.
+  - **Duplicates:** URL, then source id, then company + title within 30 days. This also catches jobs added by hand and the same role listed twice in one fetch.
+  - **Runs:** a failing source is retried once, recorded with its error, and never stops the others. One run at a time (an advisory lock); a run unfinished for 30 min is marked interrupted.
+  - **Entry points:** `python -m scripts.ingest` (`--source`, `--dry-run`, `--list`, `--loop`), `GET /ingest/sources`, `GET /ingest/runs`, `POST /ingest/run` (202 / 409 / 422), and a `worker` service in both compose files.
+  - The DB was backed up to `backups/` (gitignored) before the migration.
+- Verified:
+  - 174 backend tests passed (1 skipped), 13 of them new in `test_ingest.py`. `alembic check` is clean, the frontend typecheck and lint pass, and `openapi.json` is current.
+  - On the real DB: a dry run of `sample` showed 2 would be new, 1 duplicate and 1 filtered, and wrote nothing. Two runs through the API gave 2 new, then 0 new and 3 duplicates. The sample jobs and runs were then deleted, leaving the 4 real jobs untouched.
+  - The worker starts, logs its run times (00, 06, 12, 18 EAT) and idles while `INGEST_SOURCES` is empty.
 
 ### Day 17: Remote sources
 - **Remote job boards:**

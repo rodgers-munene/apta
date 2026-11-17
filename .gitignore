@@ -21,3 +21,6 @@ backend/data/preview/
 # Playwright output
 frontend/test-results/
 frontend/playwright-report/
+
+# Database backups (contain the real CV and jobs)
+backups/
