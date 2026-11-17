@@ -203,9 +203,26 @@ docker compose -f docker-compose.yml -f docker-compose.prod.yml up --build -d
 
 ## Ingestion
 
-Apta can fetch jobs into the queue by itself. Day 16 builds the foundation; the real sources come on Days 17–18.
+Apta can fetch jobs into the queue by itself: remote roles from anywhere that someone in Kenya can take (Day 17), and on-site roles in Kenya (Day 18).
 
 - **Sources** live in `backend/app/ingest/sources/`, one adapter each with `fetch() -> list[RawPosting]`. `sample` is fictional test data (four "ZZ Sample" postings), never scheduled.
+
+  | Source | What | Terms worth knowing |
+  |---|---|---|
+  | `remotive` | Remotive API, software-dev category | at most 4 requests a day (it runs at most every 6 h); link back; don't resubmit its jobs to other boards |
+  | `remoteok` | Remote OK API | link back and mention Remote OK |
+  | `arbeitnow` | Arbeitnow API (mostly Europe; most are filtered out) | a link back is appreciated |
+  | `weworkremotely` | We Work Remotely: programming, back-end, full-stack and DevOps RSS feeds | |
+  | `workingnomads` | Working Nomads API | |
+  | `hn_hiring` | Hacker News "Who is hiring?", the newest monthly thread (Algolia API) | |
+  | `jobindex` | JobIndex MCP: remote jobs that say Kenya-based applicants can apply, one search per `INGEST_SEARCH_TERMS` entry | automated use wants a paid plan, so it runs at most once a day |
+  | `greenhouse`, `lever`, `ashby`, `workable` | company job boards listed in `backend/data/companies.json` | public board feeds |
+
+  `companies.json` is gitignored (it says who you're watching); copy `backend/data/companies.example.json` to start. An entry is the board slug from its URL, or `{"slug", "name"}`.
+- **Remote eligibility** (`app/ingest/remote.py`): every posting gets a `remote_scope` (`worldwide | region | country | onsite | unknown`) and, in `ingest_meta`, `remote_eligible` (true / false / null) with `remote_why` in plain words ("remote only from US, Canada", "timezones UTC-2 to UTC+4"). "Anywhere", "worldwide", Kenya, Africa, EMEA or a timezone range covering UTC+3 count as eligible. Named countries or regions, "US only", "must reside in…" or "authorized to work in…" don't, and those postings are filtered out ("not open to Kenya: …"). Unclear ones are kept as `unknown`. A place in the title ("(Remote @ Colombia)", "– UK") beats the board's region field, and a "worldwide" listing whose text says otherwise is kept as `unknown`. A source that knows better (JobIndex's Kenya filter) overrides the text rules.
+- **Title filter:** a posting is kept only if its title contains one of `INGEST_TITLE_KEYWORDS`, which keeps sales, support and the like out of the queue.
+- **Full descriptions:** JobIndex search results carry a short blurb. For postings that are about to be added (not duplicates, not filtered, not in a dry run), the source fetches the full text, at most `JOBINDEX_MAX_DETAILS` per run, and the posting is checked again.
+- **Pacing:** a source can set `min_hours_between_runs` (Remotive 6, HN 12, JobIndex 24); scheduled runs skip it until then. Manual runs always go.
 - **Each posting** is cleaned (HTML to text, tracking parameters stripped from the URL) and queued as a normal job. Postings with no description are queued with a placeholder and `ingest_meta.needs_description`, and postings older than `INGEST_MAX_AGE_DAYS` are skipped.
 - **Duplicates:** a posting is skipped if its URL is already saved, if the same source sent the same id before, or if a job with the same company and title (ignoring "Inc", "Ltd", "(Remote)" and the like) was added in the last `INGEST_DEDUPE_DAYS`, from any source or by hand.
 - **Runs:** each source gets an `ingest_runs` row (fetched, new, duplicate, filtered, errors). One failing source is retried once, recorded, and doesn't stop the others. Only one run goes at a time; a run left unfinished for 30 minutes is marked interrupted.
@@ -214,6 +231,7 @@ Apta can fetch jobs into the queue by itself. Day 16 builds the foundation; the 
 # in the api container (or backend/.venv on the host)
 python -m scripts.ingest --list                      # the sources, and which are scheduled
 python -m scripts.ingest --source sample --dry-run   # what would be added; writes nothing
+python -m scripts.ingest --source remoteok --dry-run --all  # ...and every filtered posting, with the reason
 python -m scripts.ingest --source sample             # run it for real
 python -m scripts.ingest                             # run the INGEST_SOURCES once
 ```

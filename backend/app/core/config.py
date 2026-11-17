@@ -41,10 +41,30 @@ class Settings(BaseSettings):
     ingest_dedupe_days: int = 30  # same company + title within this window = duplicate
     ingest_http_timeout_s: float = 30.0
     ingest_fetch_attempts: int = 2
+    # Cheap title pre-filter until Day 19's scoring: a posting is kept only if its title
+    # contains one of these (word starts, case-insensitive). Empty = keep every title.
+    ingest_title_keywords: str = (
+        "engineer,developer,software,programmer,backend,back-end,back end,full stack,full-stack,fullstack,"
+        "frontend,front-end,devops,sre,python,django,fastapi,api,platform,web"
+    )
+    # Searches run by sources that take a query (JobIndex; short terms match more there).
+    ingest_search_terms: str = "software engineer,developer,python,data engineer,devops"
+    # Company job boards to watch (Greenhouse, Lever, Ashby, Workable); see companies.example.json.
+    ingest_companies_file: str = "data/companies.json"
+    jobindex_url: str = "https://jobindex.space/api/v1/mcp"
+    jobindex_max_details: int = 25  # full descriptions fetched per run (one call each)
 
     @property
     def ingest_source_list(self) -> list[str]:
         return [s.strip() for s in self.ingest_sources.split(",") if s.strip()]
+
+    @property
+    def ingest_title_keyword_list(self) -> list[str]:
+        return [k.strip().lower() for k in self.ingest_title_keywords.split(",") if k.strip()]
+
+    @property
+    def ingest_search_term_list(self) -> list[str]:
+        return [t.strip() for t in self.ingest_search_terms.split(",") if t.strip()]
 
     @property
     def resume_omit_skill_group_set(self) -> set[str]:

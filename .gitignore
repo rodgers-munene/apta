@@ -17,6 +17,8 @@ backend/data/master_cv.json
 docs/*.pdf
 backend/data/eval/
 backend/data/preview/
+# Companies to watch (personal search preferences); the example is committed.
+backend/data/companies.json
 
 # Playwright output
 frontend/test-results/

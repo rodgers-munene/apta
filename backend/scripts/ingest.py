@@ -3,6 +3,7 @@
     python -m scripts.ingest                     # run the scheduled sources (INGEST_SOURCES) once
     python -m scripts.ingest --source sample     # run one source (repeatable)
     python -m scripts.ingest --dry-run           # show what would be added; writes nothing
+    python -m scripts.ingest --dry-run --all     # ...including each filtered-out posting and why
     python -m scripts.ingest --list              # list the sources
     python -m scripts.ingest --loop              # the worker: run on the schedule, forever
 """
@@ -10,7 +11,9 @@
 import argparse
 import asyncio
 import logging
+import re
 import sys
+from collections import Counter
 from datetime import datetime, timezone
 
 from app.core.config import get_settings
@@ -21,7 +24,14 @@ from app.ingest.sources import REGISTRY, UnknownSource, get_source
 log = logging.getLogger("apta.worker")
 
 
-def print_report(reports: list[runner.SourceReport], dry_run: bool) -> None:
+def _reason_kind(reason: str) -> str:
+    """Group filter reasons: "posted 41 days ago (limit 30)" -> "posted N days ago"."""
+    if reason.startswith("not open to Kenya"):
+        return "not open to Kenya"
+    return re.sub(r"\d+", "N", reason.split(" (")[0])
+
+
+def print_report(reports: list[runner.SourceReport], dry_run: bool, show_all: bool = False) -> None:
     for rep in reports:
         head = f"{rep.source}: fetched {rep.fetched}, " + ", ".join(
             f"{rep.count(o)} {'would be new' if dry_run and o == 'new' else o}"
@@ -30,11 +40,20 @@ def print_report(reports: list[runner.SourceReport], dry_run: bool) -> None:
         print(head)
         if rep.error:
             print(f"  fetch failed: {rep.error}")
+        lines: Counter[str] = Counter()
         for r in rep.results:
-            print(f"  [{r.outcome:9}] {r.title} | {r.company}" + (f"  ({r.reason})" if r.reason else ""))
+            if r.outcome == "filtered" and not show_all:
+                continue
+            scope = f" [{r.remote_scope}: {r.remote_why}]" if r.remote_scope and r.outcome == "new" else ""
+            lines[f"  [{r.outcome:9}] {r.title} | {r.company}{scope}" + (f"  ({r.reason})" if r.reason else "")] += 1
+        for line, n in lines.items():  # in first-seen order; an aggregator can list one role dozens of times
+            print(line + (f"  x{n}" if n > 1 else ""))
+        if not show_all and rep.count("filtered"):
+            kinds = Counter(_reason_kind(r.reason) for r in rep.results if r.outcome == "filtered")
+            print("  filtered: " + "; ".join(f"{n} {k}" for k, n in kinds.most_common()) + "  (--all lists them)")
 
 
-async def run_once(names: list[str], *, dry_run: bool, trigger: runner.Trigger) -> int:
+async def run_once(names: list[str], *, dry_run: bool, trigger: runner.Trigger, show_all: bool = False) -> int:
     from app.db.session import SessionLocal, engine
 
     try:
@@ -49,7 +68,7 @@ async def run_once(names: list[str], *, dry_run: bool, trigger: runner.Trigger) 
         return 1
     finally:
         await engine.dispose()
-    print_report(reports, dry_run)
+    print_report(reports, dry_run, show_all)
     return 0
 
 
@@ -84,6 +103,7 @@ def main() -> int:
     ap.add_argument("--dry-run", action="store_true", help="show what would be added; write nothing")
     ap.add_argument("--list", action="store_true", help="list the sources and exit")
     ap.add_argument("--loop", action="store_true", help="run on the schedule forever (the worker)")
+    ap.add_argument("--all", action="store_true", help="also list each filtered-out posting")
     args = ap.parse_args()
     s = get_settings()
     logging.basicConfig(level=s.log_level.upper(), format="%(asctime)s %(levelname)s %(name)s: %(message)s")
@@ -91,7 +111,7 @@ def main() -> int:
     if args.list:
         scheduled = set(s.ingest_source_list)
         for name, factory in sorted(REGISTRY.items()):
-            print(f"{name:12} {'scheduled ' if name in scheduled else '          '}{factory().description}")
+            print(f"{name:15} {'scheduled ' if name in scheduled else '          '}{factory().description}")
         return 0
     if args.loop:
         asyncio.run(loop())
@@ -100,7 +120,7 @@ def main() -> int:
     if not names:
         print("No sources: pass --source NAME or set INGEST_SOURCES. See --list.", file=sys.stderr)
         return 2
-    return asyncio.run(run_once(names, dry_run=args.dry_run, trigger="cli"))
+    return asyncio.run(run_once(names, dry_run=args.dry_run, trigger="cli", show_all=args.all))
 
 
 if __name__ == "__main__":

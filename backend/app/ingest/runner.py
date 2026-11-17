@@ -8,6 +8,7 @@ writes nothing.
 
 import asyncio
 import logging
+import re
 import uuid
 from collections.abc import Sequence
 from dataclasses import dataclass, field
@@ -20,6 +21,7 @@ from sqlalchemy.dialects.postgresql import insert
 
 from app.core.config import get_settings
 from app.ingest.base import RawPosting, Source
+from app.ingest.remote import classify
 from app.models import IngestRun, Job
 from app.services.jd_clean import html_to_text
 from app.services.jobs import dedupe_key, normalize_url
@@ -50,6 +52,8 @@ class PostingResult:
     outcome: Outcome
     reason: str = ""
     job_id: uuid.UUID | None = None
+    remote_scope: str | None = None
+    remote_why: str | None = None
 
 
 @dataclass
@@ -91,6 +95,12 @@ def to_job_values(raw: RawPosting, source: str) -> dict:
     if not description:
         description = NO_DESCRIPTION
         meta["needs_description"] = True
+    remote = classify(raw.location, description, raw.remote, title)
+    eligible, why = remote.eligible, remote.why
+    if raw.eligible is not None and raw.eligible != eligible:  # the source knows better
+        eligible, why = raw.eligible, meta.pop("eligible_why", None) or why
+    meta.pop("eligible_why", None)
+    meta["remote_eligible"], meta["remote_why"] = eligible, why
     posted_at = raw.posted_at
     if posted_at and posted_at.tzinfo is None:
         posted_at = posted_at.replace(tzinfo=timezone.utc)
@@ -104,7 +114,7 @@ def to_job_values(raw: RawPosting, source: str) -> dict:
         "external_id": _clip(raw.external_id, 200),
         "posted_at": posted_at,
         "employment_type": _clip(raw.employment_type, 30),
-        "remote_scope": raw.remote_scope,
+        "remote_scope": raw.remote_scope or remote.scope,
         "ingest_meta": meta,
         "dedupe_key": dedupe_key(company, title),
     }
@@ -113,12 +123,20 @@ def to_job_values(raw: RawPosting, source: str) -> dict:
 def filter_reason(values: dict, now: datetime) -> str | None:
     """Why a posting is skipped before it reaches the queue, or None to keep it.
 
-    Day 16 only drops stale postings; the matching filters come on Day 19.
+    Only cheap, clear-cut rules: too old, a title with none of INGEST_TITLE_KEYWORDS, or a
+    job that can't be done from Kenya. Scoring against the CV comes on Day 19.
     """
+    settings = get_settings()
     posted = values["posted_at"]
-    max_age = timedelta(days=get_settings().ingest_max_age_days)
+    max_age = timedelta(days=settings.ingest_max_age_days)
     if posted and now - posted > max_age:
         return f"posted {(now - posted).days} days ago (limit {max_age.days})"
+    keywords = settings.ingest_title_keyword_list
+    title = values["title"].lower()
+    if keywords and not any(re.search(r"(?<![a-z])" + re.escape(k), title) for k in keywords):
+        return "title has none of the INGEST_TITLE_KEYWORDS"
+    if values["ingest_meta"].get("remote_eligible") is False:
+        return f"not open to Kenya: {values['ingest_meta'].get('remote_why')}"
     return None
 
 
@@ -199,6 +217,17 @@ async def _process_one(
     now = datetime.now(timezone.utc)
     seen_urls: set[str] = set()
     seen_keys: set[str] = set()
+    enrich = getattr(src, "enrich", None)
+
+    async def judge(session, values: dict) -> tuple[Outcome, str] | None:
+        if reason := filter_reason(values, now):
+            return "filtered", reason
+        if values["source_url"] in seen_urls or values["dedupe_key"] in seen_keys:
+            return "duplicate", "listed twice in this fetch"
+        if reason := await _duplicate_reason(session, values, now):
+            return "duplicate", reason
+        return None
+
     async with session_factory() as session:
         for raw in raws:
             try:
@@ -208,14 +237,19 @@ async def _process_one(
                 continue
             res = PostingResult(values["title"], values["company"], values["source_url"], "new")
             report.results.append(res)
-            if reason := filter_reason(values, now):
-                res.outcome, res.reason = "filtered", reason
-                continue
-            if values["source_url"] in seen_urls or values["dedupe_key"] in seen_keys:
-                res.outcome, res.reason = "duplicate", "listed twice in this fetch"
-                continue
-            if reason := await _duplicate_reason(session, values, now):
-                res.outcome, res.reason = "duplicate", reason
+            verdict = await judge(session, values)
+            if verdict is None and enrich is not None and run_id is not None:
+                # Worth adding: let the source fill in what the listing left out, then check again
+                # (the full description can show it isn't open to Kenya after all).
+                try:
+                    values = to_job_values(await enrich(http, raw), src.name)
+                    verdict = await judge(session, values)
+                except Exception as e:
+                    log.warning("ingest %s: enrich failed for %r (%s); keeping the listing", src.name, raw.title, e)
+            res.remote_scope = values["remote_scope"].value if values["remote_scope"] else None
+            res.remote_why = values["ingest_meta"].get("remote_why")
+            if verdict is not None:
+                res.outcome, res.reason = verdict
                 continue
             seen_keys.add(values["dedupe_key"])
             if values["source_url"]:
@@ -292,6 +326,24 @@ async def process(
     return reports
 
 
+async def due(session_factory: SessionFactory, sources: Sequence[Source], now: datetime) -> list[Source]:
+    """The sources a scheduled run should include now."""
+    out = []
+    async with session_factory() as session:
+        for src in sources:
+            gap = float(getattr(src, "min_hours_between_runs", 0) or 0)
+            if gap > 0:
+                last = await session.scalar(
+                    select(func.max(IngestRun.started_at)).where(IngestRun.source == src.name, IngestRun.ok.is_(True))
+                )
+                # A little slack, so a 6 h gap doesn't miss the 6-hourly slot by a few seconds.
+                if last is not None and now - last < timedelta(hours=gap) - timedelta(minutes=10):
+                    log.info("ingest %s: skipped, last run %s (runs at most every %g h)", src.name, last, gap)
+                    continue
+            out.append(src)
+    return out
+
+
 async def run(
     session_factory: SessionFactory,
     sources: Sequence[Source],
@@ -300,7 +352,15 @@ async def run(
     dry_run: bool = False,
     http: httpx.AsyncClient | None = None,
 ) -> list[SourceReport]:
-    """Claim and process in one go (the CLI and the worker). Dry runs record nothing."""
+    """Claim and process in one go (the CLI and the worker). Dry runs record nothing.
+
+    Scheduled runs skip a source whose last successful run was less than its
+    `min_hours_between_runs` ago (JobIndex once a day, Remotive at most 4 times a day...).
+    """
+    if trigger == "schedule":
+        sources = await due(session_factory, sources, datetime.now(timezone.utc))
+        if not sources:
+            return []
     run_ids: list[uuid.UUID | None] = (
         [None] * len(sources) if dry_run else list(await claim(session_factory, sources, trigger))
     )

@@ -3,10 +3,34 @@
 from collections.abc import Callable
 
 from app.ingest.base import Source
+from app.ingest.sources.boards import (
+    ArbeitnowSource,
+    RemoteOKSource,
+    RemotiveSource,
+    WeWorkRemotelySource,
+    WorkingNomadsSource,
+)
+from app.ingest.sources.companies import AshbySource, GreenhouseSource, LeverSource, WorkableSource
+from app.ingest.sources.hn import HNHiringSource
+from app.ingest.sources.jobindex import JobIndexSource
 from app.ingest.sources.sample import SampleSource
 
 REGISTRY: dict[str, Callable[[], Source]] = {
-    SampleSource.name: SampleSource,
+    s.name: s
+    for s in (
+        RemotiveSource,
+        RemoteOKSource,
+        WeWorkRemotelySource,
+        WorkingNomadsSource,
+        ArbeitnowSource,
+        HNHiringSource,
+        JobIndexSource,
+        GreenhouseSource,
+        LeverSource,
+        AshbySource,
+        WorkableSource,
+        SampleSource,
+    )
 }
 
 

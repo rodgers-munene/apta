@@ -1,0 +1,71 @@
+{
+ "jsonrpc": "2.0",
+ "id": 1,
+ "result": {
+  "content": [],
+  "structuredContent": {
+   "data": {
+    "id": 4904820,
+    "title": "Software Python Engineer (Billing)",
+    "company_id": 251360,
+    "company": "Gcore",
+    "location": "., , Cyprus",
+    "countries": [
+     "CY"
+    ],
+    "remote": "remote",
+    "employment_type": "full_time",
+    "salary_min": null,
+    "salary_max": null,
+    "salary_currency": null,
+    "salary_period": null,
+    "posted_at": "2026-11-10T11:19:56.398Z",
+    "first_seen_at": "2026-11-10T17:17:39.940Z",
+    "last_seen_at": "2026-11-17T13:17:42.194Z",
+    "is_open": true,
+    "company_slug": "gcore",
+    "postings": [
+     {
+      "id": 5102564,
+      "platform": "smartrecruiters",
+      "source_key": "Gcore",
+      "external_id": "744000160850294",
+      "title": "Software Python Engineer (Billing)",
+      "company": "Gcore",
+      "locations": [
+       {
+        "raw": "., , Cyprus",
+        "city": ".",
+        "region": null,
+        "country": "CY"
+       }
+      ],
+      "source_url": "https://jobs.smartrecruiters.com/Gcore/744000160850294-software-python-engineer-billing-",
+      "apply_url": "https://jobs.smartrecruiters.com/Gcore/744000160850294-software-python-engineer-billing-?oga=true",
+      "salary": null,
+      "employment_type": "full_time",
+      "remote": "remote",
+      "department": "Product Platform Backend Development (Billing)",
+      "requisition_id": "REF558H",
+      "posted_at": "2026-11-10T11:19:56.398Z",
+      "first_seen_at": "2026-11-10T17:17:39.940Z",
+      "last_seen_at": "2026-11-17T13:17:42.194Z",
+      "last_checked_at": "2026-11-17T13:17:42.194Z",
+      "closed_at": null,
+      "description_text": "Company Description\nThe world’s digital experiences run on something invisible: the infrastructure and software that keep them fast, reliable, and secure. At Gcore, you’ll help design and deliver that foundation for an AI-driven world.\nWe’re a global provider of infrastructure and software solutions for AI, cloud, network, and security, powering everything from real-time communication and streaming to enterprise AI and secure web applications. With 210+ edge locations, 50+ cloud regions, and thousands of GPUs, your work here can reach users and businesses across the globe.\nYou’ll collaborate w",
+      "description_truncated": false
+     }
+    ],
+    "history": [
+     {
+      "posting_id": 5102564,
+      "event": "created",
+      "changed_fields": [],
+      "at": "2026-11-10T17:17:39.940Z"
+     }
+    ],
+    "additional_postings": 0
+   }
+  }
+ }
+}

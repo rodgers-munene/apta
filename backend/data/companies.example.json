@@ -1,0 +1,7 @@
+{
+  "_comment": "Copy to companies.json (gitignored) and list the companies to watch. An entry is the board slug from its URL (boards.greenhouse.io/<slug>, jobs.lever.co/<slug>, jobs.ashbyhq.com/<slug>, apply.workable.com/<slug>), or {\"slug\": ..., \"name\": ...} when the board doesn't give the company's name.",
+  "greenhouse": ["gitlab"],
+  "lever": [{"slug": "leverdemo", "name": "Lever Demo"}],
+  "ashby": ["ashby"],
+  "workable": ["flosum"]
+}

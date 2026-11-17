@@ -104,7 +104,11 @@ def test_to_job_values_cleans_and_flags() -> None:
     assert v["description"] == "Build APIs\n\n- Python"
     assert v["source_url"] == "https://example.com/j/1?gh_jid=7"
     assert v["posted_at"].tzinfo is not None
-    assert v["ingest_meta"] == {"source": "fake", "raw_location": "Remote"}
+    assert v["ingest_meta"] == {
+        "source": "fake", "raw_location": "Remote",
+        "remote_eligible": None, "remote_why": "remote, but it doesn't say from where",
+    }
+    assert v["remote_scope"] == RemoteScope.unknown
 
     empty = runner.to_job_values(RawPosting(title="T", company="C", url="not a url"), "fake")
     assert empty["source_url"] is None
@@ -222,6 +226,91 @@ async def test_sample_source_reads_its_file() -> None:
     assert values[0]["dedupe_key"] == values[1]["dedupe_key"]  # the cross-board pair
 
 
+# --- Day 17: filters, enrich, pacing -------------------------------------------------
+
+
+async def test_title_and_eligibility_filters(session, factory) -> None:
+    src = FakeSource(
+        "fake",
+        [
+            posting(1, title="Account Executive"),
+            posting(2, title="Senior Backend Engineer", location="USA Only"),
+            posting(3, title="Python Developer", location="EMEA"),
+            posting(4, title="Software Engineer", location="Remote"),  # unclear: kept
+        ],
+    )
+    [rep] = await runner.run(factory, [src], trigger="cli", dry_run=True)
+    assert [(r.outcome, r.reason) for r in rep.results] == [
+        ("filtered", "title has none of the INGEST_TITLE_KEYWORDS"),
+        ("filtered", "not open to Kenya: remote only from US"),
+        ("new", ""),
+        ("new", ""),
+    ]
+    assert (rep.results[2].remote_scope, rep.results[2].remote_why) == ("region", "remote within EMEA")
+    assert rep.results[3].remote_scope == "unknown"
+
+
+def test_a_source_that_knows_eligibility_overrides_the_classifier() -> None:
+    raw = posting(1, location="Cyprus", eligible=True, meta={"eligible_why": "the board says Kenya is fine"})
+    meta = runner.to_job_values(raw, "fake")["ingest_meta"]
+    assert (meta["remote_eligible"], meta["remote_why"]) == (True, "the board says Kenya is fine")
+    assert "eligible_why" not in meta
+
+
+class EnrichingSource(FakeSource):
+    def __init__(self, *a, fail: bool = False, **kw) -> None:
+        super().__init__(*a, **kw)
+        self.enriched: list[str] = []
+        self.fail = fail
+
+    async def enrich(self, http, raw: RawPosting) -> RawPosting:
+        self.enriched.append(raw.title)
+        if self.fail:
+            raise httpx.ReadTimeout("slow")
+        desc = "Full text. Must be based in the US." if raw.external_id == "3" else "Full text."
+        return RawPosting(**{**raw.__dict__, "description": desc, "meta": {"enriched": True}})
+
+
+async def test_enrich_runs_only_for_new_postings_and_rechecks(session, factory) -> None:
+    await runner.run(factory, [FakeSource("fake", [posting(1)])], trigger="cli")
+    src = EnrichingSource("fake", [posting(1), posting(2), posting(3, location="Remote"), posting(4, title="Chef")])
+    [rep] = await runner.run(factory, [src], trigger="cli")
+    assert src.enriched == ["Engineer 2", "Engineer 3"]  # not the duplicate, not the filtered one
+    assert [r.outcome for r in rep.results] == ["duplicate", "new", "filtered", "filtered"]
+    assert rep.results[2].reason == 'not open to Kenya: the posting says "Must be based in the US"'
+    j2 = next(j for j in await jobs(session) if j.title == "Engineer 2")
+    assert j2.description == "Full text." and j2.ingest_meta["enriched"] is True
+
+
+async def test_enrich_is_skipped_in_dry_runs_and_failures_keep_the_listing(session, factory) -> None:
+    src = EnrichingSource("fake", [posting(1)])
+    await runner.run(factory, [src], trigger="cli", dry_run=True)
+    assert src.enriched == []
+    failing = EnrichingSource("fake", [posting(1)], fail=True)
+    [rep] = await runner.run(factory, [failing], trigger="cli")
+    assert failing.enriched == ["Engineer 1"] and rep.count("new") == 1
+    [job] = await jobs(session)
+    assert job.description == "Role 1"
+
+
+async def test_scheduled_runs_respect_min_hours_between_runs(session, factory) -> None:
+    now = datetime.now(timezone.utc)
+    paced = FakeSource("paced", [posting(1)])
+    paced.min_hours_between_runs = 24
+    other = FakeSource("fake", [posting(2)])
+    session.add(IngestRun(source="paced", trigger="schedule", started_at=now - timedelta(hours=5),
+                          finished_at=now - timedelta(hours=5), ok=True))
+    await session.flush()
+    reps = await runner.run(factory, [paced, other], trigger="schedule")
+    assert [r.source for r in reps] == ["fake"] and paced.calls == 0
+    # By hand it always runs.
+    [rep] = await runner.run(factory, [paced], trigger="cli")
+    assert paced.calls == 1 and rep.count("new") == 1
+    # A failed run doesn't count, and once the gap has passed it is due again.
+    assert await runner.due(factory, [paced], now + timedelta(hours=23, minutes=55)) == [paced]
+    assert await runner.due(factory, [paced], now + timedelta(hours=1)) == []
+
+
 # --- API ------------------------------------------------------------------------------
 
 
@@ -247,7 +336,9 @@ async def test_api_lists_sources_and_runs_one(client: AsyncClient, session, fake
     [job] = (await client.get("/jobs")).json()["items"]
     assert (job["source"], job["remote_scope"]) == ("fake", "onsite")
     detail = (await client.get(f"/jobs/{job['id']}")).json()
-    assert detail["ingest_meta"] == {"source": "fake", "raw_location": "Nairobi"}
+    assert detail["ingest_meta"] == {
+        "source": "fake", "raw_location": "Nairobi", "remote_eligible": True, "remote_why": "remote from Nairobi",
+    }
     assert detail["external_id"] == "1"
 
 

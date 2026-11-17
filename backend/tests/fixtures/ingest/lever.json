@@ -1,0 +1,110 @@
+[
+ {
+  "additional": "<div>Example role description.</div>",
+  "additionalPlain": "Example role description.",
+  "categories": {
+   "commitment": "Regular Full Time (Salary)",
+   "department": "Customer Success",
+   "location": "Atlanta, Georgia",
+   "team": "Customer Success Team",
+   "allLocations": [
+    "Atlanta, Georgia"
+   ]
+  },
+  "createdAt": 1788199939703,
+  "descriptionPlain": "Example role description.",
+  "description": "<div>Example role description.</div>",
+  "id": "ad208490-4052-4f91-a57e-433f2d1e484b",
+  "lists": [
+   {
+    "text": "What you'll do",
+    "content": "<li>Build things</li>"
+   }
+  ],
+  "salaryRange": {
+   "min": 85000,
+   "max": 175000,
+   "currency": "USD",
+   "interval": "per-year-salary"
+  },
+  "text": "Customer Success Manager",
+  "country": "US",
+  "workplaceType": "hybrid",
+  "opening": "<div>Example role description.</div>",
+  "openingPlain": "Example role description.",
+  "descriptionBody": "<div>Example role description.</div>",
+  "descriptionBodyPlain": "Example role description.",
+  "hostedUrl": "https://jobs.lever.co/leverdemo/ad208490-4052-4f91-a57e-433f2d1e484b",
+  "applyUrl": "https://jobs.lever.co/leverdemo/ad208490-4052-4f91-a57e-433f2d1e484b/apply"
+ },
+ {
+  "additional": "<div>Example role description.</div>",
+  "additionalPlain": "Example role description.",
+  "categories": {
+   "commitment": "Regular Full Time (Salary)",
+   "department": "People (HR)",
+   "location": "Houston, TX",
+   "team": "People",
+   "allLocations": [
+    "Houston, TX"
+   ]
+  },
+  "createdAt": 1787600587936,
+  "description": "<div>Example role description.</div>",
+  "descriptionPlain": "Example role description.",
+  "id": "120b5976-ee4e-4dc5-b31b-2b1ca124460c",
+  "lists": [
+   {
+    "text": "What you'll do",
+    "content": "<li>Build things</li>"
+   }
+  ],
+  "salaryRange": {
+   "min": 150000,
+   "max": 185000,
+   "currency": "USD",
+   "interval": "per-year-salary"
+  },
+  "text": "Dentist",
+  "country": "US",
+  "workplaceType": "onsite",
+  "opening": "<div>Example role description.</div>",
+  "openingPlain": "Example role description.",
+  "descriptionBody": "<div>Example role description.</div>",
+  "descriptionBodyPlain": "Example role description.",
+  "hostedUrl": "https://jobs.lever.co/leverdemo/120b5976-ee4e-4dc5-b31b-2b1ca124460c",
+  "applyUrl": "https://jobs.lever.co/leverdemo/120b5976-ee4e-4dc5-b31b-2b1ca124460c/apply"
+ },
+ {
+  "additional": "<div>Example role description.</div>",
+  "additionalPlain": "Example role description.",
+  "categories": {
+   "commitment": "Regular Full Time (Salary)",
+   "department": "Executive",
+   "location": "London, UK",
+   "team": "Executive",
+   "allLocations": [
+    "London, UK"
+   ]
+  },
+  "createdAt": 1718633877107,
+  "description": "<div>Example role description.</div>",
+  "descriptionPlain": "Example role description.",
+  "id": "1dbf02a6-d434-4e47-8d66-3aba2c17bed1",
+  "lists": [
+   {
+    "text": "What you'll do",
+    "content": "<li>Build things</li>"
+   }
+  ],
+  "text": "Director of Diversity, Equity, and Inclusion",
+  "country": "GB",
+  "workplaceType": "onsite",
+  "opening": "<div>Example role description.</div>",
+  "openingPlain": "Example role description.",
+  "descriptionBody": "<div>Example role description.</div>",
+  "descriptionBodyPlain": "Example role description.",
+  "hostedUrl": "https://jobs.lever.co/leverdemo/1dbf02a6-d434-4e47-8d66-3aba2c17bed1",
+  "applyUrl": "https://jobs.lever.co/leverdemo/1dbf02a6-d434-4e47-8d66-3aba2c17bed1/apply"
+ }
+]

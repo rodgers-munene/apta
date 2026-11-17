@@ -273,6 +273,21 @@ Rules for every source:
   - unclear wording is marked `unknown`, not dropped.
 - Every adapter is tested against a recorded response in `tests/fixtures/ingest/`, so tests never use the network.
 - **Done when:** one real run brings in remote jobs from every source, and each is tagged with its remote scope.
+- Done (2026-11-17):
+  - **Adapters** in `app/ingest/sources/`:
+    - `boards.py`: Remotive, RemoteOK (mojibake fixed), Arbeitnow, We Work Remotely (4 RSS feeds), Working Nomads;
+    - `hn.py`: the newest "Who is hiring?" thread; each comment's `Company | Role | Location` header is parsed, and closed or deleted posts are skipped;
+    - `jobindex.py`: `search_jobs` per `INGEST_SEARCH_TERMS` entry with `applicant_country=KE`, newest first. The same role reposted under other ids is dropped. `get_job` fetches the full description only for postings about to be added (at most `JOBINDEX_MAX_DETAILS`);
+    - `companies.py`: Greenhouse, Lever, Ashby, Workable from `data/companies.json` (gitignored; `companies.example.json` committed). One company failing doesn't stop the rest.
+  - **Eligibility** (`app/ingest/remote.py`): scope plus eligible true / false / unknown, with the reason stored in `ingest_meta.remote_why`. Postings not open to Kenya are filtered with that reason, and unclear ones are kept as `unknown`.
+  - **Runner:** a title-keyword filter (`INGEST_TITLE_KEYWORDS`), an optional `enrich` hook (never in dry runs; a failure keeps the listing), and `min_hours_between_runs` for scheduled runs (Remotive 6 h, HN 12 h, JobIndex 24 h).
+  - **CLI:** `--all` lists filtered postings. Otherwise they are summarised by reason, and repeated lines are collapsed.
+  - The company list is left open for now, as agreed: it is tested on fixtures, and real companies are tried at the end of the week.
+- Verified:
+  - 227 backend tests passed (1 skipped). New: `test_remote.py` (32, on real location strings), `test_sources.py` (16, every adapter on recorded responses, no network), and 5 runner tests in `test_ingest.py`. `openapi.json` is unchanged.
+  - Live dry run on the real DB, nothing written: Remotive 3 would be new of 17, RemoteOK 20/97, We Work Remotely 54/163, Working Nomads 15/35, Arbeitnow 3/300, HN 18/219, JobIndex 12/12, Greenhouse 0 (no companies listed yet). All 125 were tagged: 59 worldwide, 22 region, 8 country, 2 on-site, 34 unknown.
+  - JobIndex `enrich` checked live: a 219-character blurb became a 4,059-character description.
+  - Real inserts were checked as a dry run only, so the queue isn't flooded before Day 19 scoring. Turning sources on in `INGEST_SOURCES` is left for the end-of-week test.
 
 ### Day 18: Kenya on-site sources and job alert emails
 - **Job search APIs that cover Kenya:** Jooble first. Check Kenya coverage again for each API, and add others (Adzuna, Careerjet) only for countries they actually cover.
