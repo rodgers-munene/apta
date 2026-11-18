@@ -1,15 +1,21 @@
 """JobIndex (jobindex.space): a deduplicated index of company career pages and job boards.
 
 It is an MCP server (JSON-RPC over HTTP). Apta calls two tools:
-- `search_jobs`, once per INGEST_SEARCH_TERMS entry: remote jobs that say Kenya-based
-  applicants can apply, newest first, posted within INGEST_MAX_AGE_DAYS (its `seen_within`
-  filter is much narrower than it sounds: 3 results instead of 88 when checked);
+- `search_jobs`, once per INGEST_SEARCH_TERMS entry, newest first, posted within
+  INGEST_MAX_AGE_DAYS (its `seen_within` filter is much narrower than it sounds: 3 results
+  instead of 88 when checked). Two sources share the code:
+  - `jobindex`: remote jobs that say Kenya-based applicants can apply (`applicant_country=KE`);
+  - `jobindex_kenya`: jobs located in Kenya (`location=Kenya`), mostly on-site or hybrid.
+    No `remote` filter: most Kenyan postings leave the work mode empty (checked 2026-11-18,
+    last 30 days: 3,646 jobs in Kenya, of which only 78 say on-site and 47 hybrid; 169 for
+    "software engineer"). An empty work mode is taken as on-site;
 - `get_job`, only for postings about to be added (`enrich`), for the full description,
   at most JOBINDEX_MAX_DETAILS per run.
 
 Their terms want a paid plan for heavy automated use, so the schedule runs it once a day.
 """
 
+import asyncio
 import itertools
 import json
 import logging
@@ -24,6 +30,7 @@ from app.services.jobs import dedupe_key
 
 log = logging.getLogger(__name__)
 ELIGIBLE_WHY = "JobIndex: open to applicants in Kenya"
+RETRY_PAUSE_S = 5.0
 
 
 class JobIndexError(RuntimeError):
@@ -54,6 +61,8 @@ class JobIndexSource:
     name = "jobindex"
     description = "JobIndex: remote jobs open to Kenya-based applicants, one search per INGEST_SEARCH_TERMS entry."
     min_hours_between_runs = 24
+    search_args: dict = {"remote": "remote", "applicant_country": "KE"}
+    kenya = False  # postings located in Kenya rather than remote ones open to Kenya
 
     def __init__(self) -> None:
         self._ids = itertools.count(1)
@@ -80,13 +89,20 @@ class JobIndexSource:
         seen: set[str] = set()
         failures: list[Exception] = []
         for term in terms:
-            args = {"q": term, "remote": "remote", "applicant_country": "KE", "posted_after": since,
-                    "sort": "recent", "limit": 50}
-            try:
-                data = await self._call(http, "search_jobs", args)
-            except Exception as e:  # one slow search shouldn't lose the others
-                log.warning("jobindex: search %r failed (%s)", term, e)
-                failures.append(e)
+            args = {"q": term, **self.search_args, "posted_after": since, "sort": "recent", "limit": 50}
+            data = None
+            for attempt in (1, 2):  # its search often fails once ("Please retry"), then works
+                try:
+                    data = await self._call(http, "search_jobs", args)
+                    break
+                except Exception as e:  # one slow search shouldn't lose the others
+                    log.warning("%s: search %r failed%s (%s)", self.name, term,
+                                ", retrying" if attempt == 1 else "", e)
+                    if attempt == 1:
+                        await asyncio.sleep(RETRY_PAUSE_S)
+                    else:
+                        failures.append(e)
+            if data is None:
                 continue
             for j in data.get("data", {}).get("data", []):
                 if j.get("id") in found or not j.get("is_open", True):
@@ -97,7 +113,7 @@ class JobIndexSource:
                 if keys & seen:
                     continue
                 seen |= keys
-                found[j["id"]] = to_raw(j, term)
+                found[j["id"]] = to_raw(j, term, kenya=self.kenya)
         if terms and len(failures) == len(terms):
             raise failures[-1]
         return list(found.values())
@@ -116,19 +132,36 @@ class JobIndexSource:
         return replace(raw, description=best["description_text"], meta=meta)
 
 
-def to_raw(j: dict, term: str) -> RawPosting:
+class JobIndexKenyaSource(JobIndexSource):
+    name = "jobindex_kenya"
+    description = "JobIndex: jobs located in Kenya (on-site, hybrid or remote), one search per INGEST_SEARCH_TERMS entry."
+    search_args = {"location": "Kenya"}
+    kenya = True
+
+
+def to_raw(j: dict, term: str, *, kenya: bool = False) -> RawPosting:
     countries = ", ".join(j.get("countries") or [])
+    mode = j.get("remote")  # remote | hybrid | onsite | None
+    if kenya:
+        # Located in Kenya: the location decides, not applicant_country. An empty mode is on-site.
+        remote, eligible = mode == "remote", None
+        location = j.get("location") or countries or None
+        if mode == "hybrid" and location and "hybrid" not in location.lower():
+            location = f"Hybrid, {location}"
+        meta = {"search": term, "needs_description": True, "work_mode": mode or "not stated"}
+    else:
+        remote, eligible, location = True, True, j.get("location") or countries or None
+        meta = {"search": term, "needs_description": True, "eligible_why": ELIGIBLE_WHY}
     return RawPosting(
         title=j["title"],
         company=j.get("company") or "",
         description=j.get("blurb") or "",
         url=j.get("apply_url"),
-        location=j.get("location") or countries or None,
+        location=location,
         external_id=str(j["id"]),
         posted_at=parse_dt(j.get("posted_at") or j.get("first_seen_at")),
         employment_type=employment_type(j.get("employment_type")),
-        remote=True,
-        eligible=True,  # the search asked for applicant_country=KE
-        meta={"search": term, "needs_description": True, "eligible_why": ELIGIBLE_WHY,
-              **({"tags": j["tags"][:10]} if j.get("tags") else {})},
+        remote=remote,
+        eligible=eligible,  # True for the remote search: it asked for applicant_country=KE
+        meta={**meta, **({"tags": j["tags"][:10]} if j.get("tags") else {})},
     )

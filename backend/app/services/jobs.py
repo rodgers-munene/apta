@@ -52,6 +52,21 @@ def dedupe_key(company: str, title: str) -> str:
     return f"{' '.join(words)}|{' '.join(title_words)}"[:500]
 
 
+def same_role(key_a: str, key_b: str) -> bool:
+    """Two dedupe keys for one role: same title, and one company name starts the other.
+
+    Boards name companies differently: "M-Kopa" / "M-KOPA Solar", "African Management
+    Institute" / "... (AMI)". The shorter name must be a whole-word prefix of 4+ letters,
+    so "AB" never matches "AB InBev".
+    """
+    company_a, _, title_a = key_a.partition("|")
+    company_b, _, title_b = key_b.partition("|")
+    if title_a != title_b or not title_a:
+        return False
+    short, long = sorted((company_a.split(), company_b.split()), key=len)
+    return bool(short) and len("".join(short)) >= 4 and long[: len(short)] == short
+
+
 class JobConflict(Exception):
     """A requested change is not allowed in the job's current state."""
 
@@ -179,5 +194,8 @@ async def update(session: AsyncSession, job: Job, changes: JobUpdate) -> Job:
 
     for key, value in fields.items():
         setattr(job, key, value)
+    if "description" in fields and (job.ingest_meta or {}).get("needs_description"):
+        # The real description was pasted over an ingested snippet (alert emails, JobIndex blurbs).
+        job.ingest_meta = {k: v for k, v in job.ingest_meta.items() if k != "needs_description"}
     await session.commit()
     return job

@@ -11,7 +11,7 @@ import logging
 import re
 import uuid
 from collections.abc import Sequence
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from datetime import datetime, timedelta, timezone
 from typing import Literal
 
@@ -24,7 +24,7 @@ from app.ingest.base import RawPosting, Source
 from app.ingest.remote import classify
 from app.models import IngestRun, Job
 from app.services.jd_clean import html_to_text
-from app.services.jobs import dedupe_key, normalize_url
+from app.services.jobs import dedupe_key, normalize_url, same_role
 from app.services.pipeline import SessionFactory
 
 log = logging.getLogger(__name__)
@@ -81,7 +81,13 @@ def _clip(value: str | None, n: int) -> str | None:
 
 
 def to_job_values(raw: RawPosting, source: str) -> dict:
-    """Column values for a new job. Raises ValueError for a posting that can't be a job."""
+    """Column values for a new job. Raises ValueError for a posting that can't be a job.
+
+    `source` is the adapter's name; a posting's own `raw.source` wins (alert emails).
+    """
+    if raw.source and raw.source != source:
+        raw = replace(raw, meta={"via": source, **raw.meta})
+        source = raw.source
     title, company = _clip(raw.title, 300), _clip(raw.company, 200)
     if not title or not company:
         raise ValueError("missing title or company")
@@ -153,9 +159,13 @@ async def _duplicate_reason(session, values: dict, now: datetime) -> str | None:
         ):
             return "same source id"
     since = now - timedelta(days=get_settings().ingest_dedupe_days)
-    other = await session.scalar(
-        select(Job.source).where(Job.dedupe_key == values["dedupe_key"], Job.created_at >= since).limit(1)
+    title = values["dedupe_key"].partition("|")[2]
+    rows = await session.execute(
+        select(Job.source, Job.dedupe_key).where(
+            func.split_part(Job.dedupe_key, "|", 2) == title, Job.created_at >= since
+        )
     )
+    other = next((src for src, key in rows if key and same_role(key, values["dedupe_key"])), None)
     if other is not None:
         return f"same company and title as a job from {other} in the last {get_settings().ingest_dedupe_days} days"
     return None
@@ -207,6 +217,8 @@ async def _process_one(
     session_factory: SessionFactory, src: Source, http: httpx.AsyncClient, run_id: uuid.UUID | None
 ) -> SourceReport:
     report = SourceReport(source=src.name, run_id=run_id)
+    if bind := getattr(src, "bind", None):
+        bind(session_factory)
     try:
         raws = await _fetch(src, http)
     except Exception as e:
@@ -222,7 +234,7 @@ async def _process_one(
     async def judge(session, values: dict) -> tuple[Outcome, str] | None:
         if reason := filter_reason(values, now):
             return "filtered", reason
-        if values["source_url"] in seen_urls or values["dedupe_key"] in seen_keys:
+        if values["source_url"] in seen_urls or any(same_role(k, values["dedupe_key"]) for k in seen_keys):
             return "duplicate", "listed twice in this fetch"
         if reason := await _duplicate_reason(session, values, now):
             return "duplicate", reason
@@ -265,6 +277,8 @@ async def _process_one(
                 res.job_id = job_id
 
         if run_id is not None:
+            if after_run := getattr(src, "after_run", None):
+                await after_run(session, report)
             problems = [f"{r.title}: {r.reason}" for r in report.results if r.outcome == "error"][:5]
             await session.execute(
                 update(IngestRun)

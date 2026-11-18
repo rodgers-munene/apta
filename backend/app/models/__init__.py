@@ -1,7 +1,8 @@
 from app.db.base import Base
+from app.models.alert_email import AlertEmail
 from app.models.draft import DraftStatus, TailoredDraft
 from app.models.ingest_run import IngestRun
 from app.models.job import Job, JobStatus, RemoteScope
 from app.models.master_cv import MasterCV
 
-__all__ = ["Base", "MasterCV", "Job", "JobStatus", "RemoteScope", "TailoredDraft", "DraftStatus", "IngestRun"]
+__all__ = ["Base", "MasterCV", "Job", "JobStatus", "RemoteScope", "TailoredDraft", "DraftStatus", "IngestRun", "AlertEmail"]

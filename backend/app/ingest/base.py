@@ -24,6 +24,9 @@ class RawPosting:
     remote: bool | None = None  # the source's own remote flag (False = on-site/hybrid)
     eligible: bool | None = None  # the source says Kenya-based applicants can (True) or can't (False) apply
     meta: dict[str, Any] = field(default_factory=dict)  # anything worth keeping for the "why"
+    # The job's `source` when it isn't the adapter's name: the `alerts` adapter reads many
+    # boards' emails, and each job is stored under its board ("glassdoor", "linkedin"...).
+    source: str | None = None
 
 
 class Source(Protocol):
@@ -34,6 +37,10 @@ class Source(Protocol):
       its last successful run (manual runs always go).
     - `async enrich(http, raw) -> RawPosting`: called only for postings about to be added,
       e.g. to fetch the full description. A failure keeps the posting as fetched.
+    - `bind(session_factory)`: called before `fetch`, for a source that keeps its own state
+      in the database (the alert emails already read).
+    - `async after_run(session, report)`: called after a real (not dry) run's inserts, in the
+      same transaction, so the source's own records commit together with the jobs.
     """
 
     name: str  # short and stable: it is stored in jobs.source and ingest_runs.source

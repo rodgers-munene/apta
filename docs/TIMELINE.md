@@ -290,13 +290,35 @@ Rules for every source:
   - Real inserts were checked as a dry run only, so the queue isn't flooded before Day 19 scoring. Turning sources on in `INGEST_SOURCES` is left for the end-of-week test.
 
 ### Day 18: Kenya on-site sources and job alert emails
-- **Job search APIs that cover Kenya:** Jooble first. Check Kenya coverage again for each API, and add others (Adzuna, Careerjet) only for countries they actually cover.
+- **Jooble dropped:** getting an API key needs a US phone number. JobIndex already covers Kenyan boards, so its Kenya on-site search takes Jooble's place.
+- **Careerjet skipped:** it needs a publisher account with a key per website, and every call must pass the end user's IP and user agent. That's a poor fit for a scheduled worker, and JobIndex covers the same boards.
+- **JobIndex Kenya search:** the same API as Day 17, searched with `location=Kenya` instead of `applicant_country=KE`.
 - **Job alert emails:**
-  - Set up alerts on LinkedIn, BrighterMonday, Fuzu and MyJobMag. LinkedIn alerts arrive by email, so this is also how LinkedIn jobs get in, without scraping LinkedIn. Apta reads them from a dedicated Gmail label, through IMAP with an app password or through the Gmail API.
-  - It extracts each job's title, company, location and link.
+  - Set up alerts on LinkedIn, Glassdoor, BrighterMonday, Fuzu and MyJobMag. LinkedIn alerts arrive by email, so this is also how LinkedIn jobs get in, without scraping LinkedIn. Apta reads them from a dedicated Gmail label over IMAP with an app password (`ALERTS_IMAP_*`).
+  - Only new mail under the label is read, and processed messages are remembered.
+  - It extracts each job's title, company, location and link, with one parser per sender, tested on scrubbed fixtures.
   - Where the board allows it, the posting page is fetched for the description. Otherwise the job is queued with the alert's short text and flagged "needs description", and pasting the description fills it in.
 - **Kenya location matching:** Nairobi, Mombasa, Kisumu, "Kenya" and hybrid. On-site roles outside Kenya are dropped.
-- **Done when:** a day's alert emails and the Kenya API search land in the queue with no manual copying, and none are duplicated.
+- **Done when:** a day's alert emails and the Kenya search land in the queue with no manual copying, and none are duplicated.
+- Done (2026-11-18):
+  - **`jobindex_kenya`** (`app/ingest/sources/jobindex.py`):
+    - searches each `INGEST_SEARCH_TERMS` entry with `location=Kenya`;
+    - the work mode becomes the location ("Hybrid, Nairobi") and `ingest_meta.work_mode`, so the eligibility check reads it as on-site, hybrid or remote from Kenya;
+    - checked live: 3,646 jobs in Kenya in 30 days, but only 78 on-site and 47 hybrid, so the search sends no work-mode filter;
+    - both JobIndex sources now retry a failed search once ("Please retry" errors were common).
+  - **`alerts` source** (`app/ingest/alerts/`):
+    - `mailbox.py`: IMAP, read-only (`EXAMINE`, `BODY.PEEK`), `SINCE` the last `ALERTS_LOOKBACK_DAYS`; only messages not yet processed are downloaded. Login errors never include the password.
+    - `alert_emails` table: Message-ID, board, received time and posting count. It is written only on real runs, and stores nothing personal. Mail from a sender with no parser, or that a parser fails on, isn't recorded, so it is read again once a parser exists.
+    - Parsers, picked by sender domain (forwarded alerts too): Glassdoor so far. Its jobs are stored under source `glassdoor` (the adapter goes in `ingest_meta.via`) with `needs_description`, since Glassdoor doesn't allow page fetches. For boards that allow it, `enrich` reads the page's JSON-LD `JobPosting` description (at most `ALERTS_MAX_DESCRIPTIONS` per run).
+    - LinkedIn, BrighterMonday, Fuzu and MyJobMag parsers follow when their sample emails arrive.
+    - Pasting a description over an ingested job clears `needs_description`.
+  - **Duplicates:** the same title under a longer company name ("M-Kopa" / "M-KOPA Solar") now counts as the same role, both within one fetch and against the last `INGEST_DEDUPE_DAYS`.
+- Verified:
+  - 243 backend tests passed (1 skipped). New: `test_alerts.py` (Glassdoor parser on a scrubbed real alert, IMAP reader against a fake server, the whole runner without duplicates over three runs), the Kenya search and retry in `test_sources.py`, and the duplicate rule in `test_ingest.py`. `openapi.json` is unchanged.
+  - Live dry runs, nothing written:
+    - `jobindex_kenya`: 195 fetched, 63 would be new, all tagged on-site in Kenya or remote from Kenya.
+    - `alerts` on the real mailbox: 15 Glassdoor emails, 153 postings, all parsed. All were filtered (147 not open to Kenya, 6 by title), because the current Glassdoor alerts are for US, Canada, Australian and German places. Nairobi or worldwide-remote alerts are needed.
+    - 2 alert emails from jobindex.space have no parser and were left unread; JobIndex is already an API source.
 
 ### Day 19: Matching and filtering (no LLM)
 - **Pre-filter score (0–100), from:**

@@ -19,6 +19,8 @@ backend/data/eval/
 backend/data/preview/
 # Companies to watch (personal search preferences); the example is committed.
 backend/data/companies.json
+# Real alert emails (your name and address); scrubbed copies go in tests/fixtures.
+backend/data/alert_samples/
 
 # Playwright output
 frontend/test-results/

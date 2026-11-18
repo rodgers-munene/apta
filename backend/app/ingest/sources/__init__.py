@@ -2,6 +2,7 @@
 
 from collections.abc import Callable
 
+from app.ingest.alerts.source import AlertsSource
 from app.ingest.base import Source
 from app.ingest.sources.boards import (
     ArbeitnowSource,
@@ -12,7 +13,7 @@ from app.ingest.sources.boards import (
 )
 from app.ingest.sources.companies import AshbySource, GreenhouseSource, LeverSource, WorkableSource
 from app.ingest.sources.hn import HNHiringSource
-from app.ingest.sources.jobindex import JobIndexSource
+from app.ingest.sources.jobindex import JobIndexKenyaSource, JobIndexSource
 from app.ingest.sources.sample import SampleSource
 
 REGISTRY: dict[str, Callable[[], Source]] = {
@@ -25,10 +26,12 @@ REGISTRY: dict[str, Callable[[], Source]] = {
         ArbeitnowSource,
         HNHiringSource,
         JobIndexSource,
+        JobIndexKenyaSource,
         GreenhouseSource,
         LeverSource,
         AshbySource,
         WorkableSource,
+        AlertsSource,
         SampleSource,
     )
 }

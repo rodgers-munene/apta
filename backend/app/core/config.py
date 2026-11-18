@@ -53,6 +53,15 @@ class Settings(BaseSettings):
     ingest_companies_file: str = "data/companies.json"
     jobindex_url: str = "https://jobindex.space/api/v1/mcp"
     jobindex_max_details: int = 25  # full descriptions fetched per run (one call each)
+    # Job alert emails (LinkedIn, Glassdoor, BrighterMonday...) read over IMAP from one label of a
+    # dedicated mailbox, with an app password. Empty host or user = the `alerts` source is off.
+    alerts_imap_host: str = ""
+    alerts_imap_port: int = 993
+    alerts_imap_user: str = ""
+    alerts_imap_password: str = ""
+    alerts_imap_label: str = "apta-alerts"
+    alerts_lookback_days: int = 14  # only mail received this recently is looked at
+    alerts_max_descriptions: int = 25  # posting pages fetched per run, for boards that allow it
 
     @property
     def ingest_source_list(self) -> list[str]:

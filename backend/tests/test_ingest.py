@@ -20,7 +20,7 @@ from app.ingest.sources import REGISTRY
 from app.ingest.sources.sample import SampleSource
 from app.main import app
 from app.models import IngestRun, Job, RemoteScope
-from app.services.jobs import dedupe_key
+from app.services.jobs import dedupe_key, same_role
 
 NOW = datetime.now(timezone.utc)
 
@@ -86,6 +86,32 @@ def test_dedupe_key_ignores_legal_suffixes_and_work_mode() -> None:
     assert dedupe_key("Acme Ltd", "Software Engineer - Hybrid") == "acme|software engineer"
     assert dedupe_key("Acme", "Senior Software Engineer") != dedupe_key("Acme", "Software Engineer")
     assert dedupe_key("Acme", "C++ Developer") != dedupe_key("Acme", "C Developer")
+
+
+def test_same_role_allows_a_longer_company_name() -> None:
+    key = dedupe_key
+    assert same_role(key("M-Kopa", "Senior Backend Engineer"), key("M-KOPA Solar", "Senior Backend Engineer"))
+    assert same_role(key("African Management Institute (AMI)", "Data Engineer"),
+                     key("African Management Institute", "Data Engineer"))
+    assert not same_role(key("M-Kopa", "Senior Backend Engineer"), key("M-Kopa", "Backend Engineer"))
+    assert not same_role(key("AB", "Engineer"), key("AB InBev", "Engineer"))  # too short to trust
+    assert not same_role(key("Kopa", "Engineer"), key("M-Kopa", "Engineer"))  # a prefix, not a suffix
+
+
+async def test_the_same_role_under_a_longer_company_name_is_a_duplicate(session, factory) -> None:
+    first = FakeSource("fake_a", [posting(1, company="M-Kopa", title="Senior Backend Engineer")])
+    await runner.run(factory, [first], trigger="cli")
+    second = FakeSource("fake_b", [
+        posting(2, company="M-KOPA Solar", title="Senior Backend Engineer"),
+        posting(3, company="ZZ Example", title="Data Engineer"),
+        posting(4, company="ZZ Example Kenya", title="Data Engineer"),
+    ])
+    rep = (await runner.run(factory, [second], trigger="cli"))[0]
+    assert [(r.company, r.outcome) for r in rep.results] == [
+        ("M-KOPA Solar", "duplicate"), ("ZZ Example", "new"), ("ZZ Example Kenya", "duplicate"),
+    ]
+    assert rep.results[0].reason.startswith("same company and title as a job from fake_a")
+    assert rep.results[2].reason == "listed twice in this fetch"
 
 
 def test_to_job_values_cleans_and_flags() -> None:

@@ -180,6 +180,64 @@ async def test_jobindex_drops_the_same_role_listed_under_other_ids(http, monkeyp
     assert [i.external_id for i in items] == ["5297883", "3055220", "4904820"]
 
 
+async def test_jobindex_kenya_searches_by_location_and_reads_the_work_mode(monkeypatch) -> None:
+    monkeypatch.setenv("INGEST_SEARCH_TERMS", "software engineer")
+    get_settings.cache_clear()
+    data = json.loads((FIXTURES / "jobindex_search.txt").read_text().split("data: ", 1)[1])
+    base = data["result"]["structuredContent"]["data"]["data"][0]
+    # The shapes a live `location=Kenya` search returned on 2026-11-18.
+    rows = [
+        {**base, "id": 11, "title": "Software Engineer (PHP/Laravel)", "company": "ZZ Data",
+         "apply_url": "https://example.com/11", "location": "Nairobi, Nairobi County, Kenya", "remote": "hybrid"},
+        {**base, "id": 12, "title": "Senior Software Engineer", "company": "ZZ Insurance",
+         "apply_url": "https://example.com/12", "location": "Nairobi, Kenya", "remote": None},
+        {**base, "id": 13, "title": "Software Engineer - AI Tooling", "company": "ZZ Remote",
+         "apply_url": "https://example.com/13", "location": "Kenya", "remote": "remote"},
+        {**base, "id": 14, "title": "Solution Architect", "company": "ZZ Telecom", "apply_url": "https://example.com/14",
+         "location": "Lagos, Lagos, Nigeria; Nairobi, Nairobi, Kenya; Riyadh, Saudi Arabia", "remote": "onsite"},
+    ]
+    data["result"]["structuredContent"]["data"]["data"] = rows
+    sent: list[dict] = []
+
+    async def handler(req):
+        sent.append(json.loads(req.content)["params"]["arguments"])
+        return httpx.Response(200, json={"jsonrpc": "2.0", "id": 1, "result": data["result"]})
+
+    async with httpx.AsyncClient(transport=httpx.MockTransport(handler)) as c:
+        items = await REGISTRY["jobindex_kenya"]().fetch(c)
+    get_settings.cache_clear()
+    assert sent[0]["location"] == "Kenya" and "remote" not in sent[0] and "applicant_country" not in sent[0]
+    why = {i.external_id: values(i, "jobindex_kenya")["ingest_meta"] for i in items}
+    assert why["11"]["remote_why"] == "hybrid in Kenya" and why["11"]["remote_eligible"] is True
+    assert why["12"]["remote_why"] == "on-site in Kenya" and why["12"]["work_mode"] == "not stated"
+    assert why["13"]["remote_why"] == "remote from Kenya"
+    assert why["14"]["remote_why"] == "on-site in Kenya"  # one of several offices
+    assert values(items[1], "jobindex_kenya")["remote_scope"] == S.onsite
+
+
+async def test_jobindex_retries_a_failed_search_once(monkeypatch) -> None:
+    from app.ingest.sources import jobindex
+
+    monkeypatch.setattr(jobindex, "RETRY_PAUSE_S", 0)
+    monkeypatch.setenv("INGEST_SEARCH_TERMS", "python")
+    get_settings.cache_clear()
+    data = json.loads((FIXTURES / "jobindex_search.txt").read_text().split("data: ", 1)[1])
+    calls = 0
+
+    async def handler(req):
+        nonlocal calls
+        calls += 1
+        if calls == 1:
+            busy = {"isError": True, "content": [{"type": "text", "text": "Please retry."}]}
+            return httpx.Response(200, json={"jsonrpc": "2.0", "id": 1, "result": busy})
+        return httpx.Response(200, json={"jsonrpc": "2.0", "id": 1, "result": data["result"]})
+
+    async with httpx.AsyncClient(transport=httpx.MockTransport(handler)) as c:
+        items = await REGISTRY["jobindex"]().fetch(c)
+    get_settings.cache_clear()
+    assert calls == 2 and len(items) == 3
+
+
 def test_jobindex_errors_are_raised() -> None:
     req = httpx.Request("POST", "https://jobindex.space/api/v1/mcp")
     err = httpx.Response(200, json={"jsonrpc": "2.0", "id": 1, "error": {"message": "rate limited"}}, request=req)
