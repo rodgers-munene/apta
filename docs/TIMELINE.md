@@ -371,9 +371,9 @@ Rules for every source:
 
 ---
 
-## Week 5: Go live, application tracking, and a mechanical feel (Phase 5)
+## Week 5: Mechanical feel, settings, and go live (Phase 5)
 
-Goal: Apta runs on real mornings, its pre-filter is tuned against your own picks, and a job's story continues after you approve it. The interface feels like a machine at work, while keeping every button, shortcut and layout as it is.
+Goal: the interface feels like a machine at work, while keeping every button, shortcut and layout as it is. Everything Apta needs is configured from a Settings page, including the schedule and the reference resume, and Apta runs on real mornings.
 
 ### Day 21: Mechanical UI (done, 2026-11-18)
 - Nothing moves: the same layout, buttons and shortcuts. Only how the interface shows that work is happening changes.
@@ -390,33 +390,70 @@ Goal: Apta runs on real mornings, its pre-filter is tuned against your own picks
   - Also: the posted date and an original-posting link on each line of the CLI report (`--no-links` to hide them), and Posted and ↗ columns in the queue and the rejected list.
 - Verified: typecheck and lint clean; mocked Playwright 18 passed (one cold-compile timeout passed on rerun); screenshots checked in light and dark.
 
-### Day 22: Go live
-- Sources on in `INGEST_SOURCES`; real companies in `companies.json`.
-- Glassdoor alerts replaced by Nairobi and worldwide-remote ones; LinkedIn, BrighterMonday, Fuzu and MyJobMag alerts set up.
-- Daily `--save data/eval/postings` recordings start, for Day 25.
-- Parsers for each new alert sender once its sample email arrives (scrubbed fixtures, as for Glassdoor).
+### Day 22: Settings store (backend)
+- **Where settings live:** a `settings` table holds what the Settings page edits. Each value is read as: the saved value, else `.env`, else the default. Every field can be reset to its default.
+- **Editable groups:**
+  - **Schedule:** sources on or off, first hour, every N hours, UTC offset.
+  - **Ingestion:** maximum posting age, duplicate window, title keywords, search terms.
+  - **Search preferences:** today's `search.json` (threshold, weights, hard filters, levels).
+  - **Companies:** today's `companies.json` (ATS and slug per company).
+  - **Auto-tailor:** top N per run, daily Groq token limit.
+  - **Alert emails:** IMAP label, look-back days, descriptions fetched per run.
+  - **Resume output:** page size, maximum pages, skill groups to omit.
+- **Secrets stay in `.env`:** `GROQ_API_KEY` and the IMAP password are never sent to the browser or stored in the table. The page only shows whether each one is set, with a "Test connection" button for Groq and for IMAP.
+- **API:** `GET /settings`, `PATCH /settings` (validated per group, with a clear error per field), `GET /settings/secrets` (set or not set), `POST /settings/test/groq`, `POST /settings/test/imap`.
+- **No restarts:** the worker re-reads the schedule at least once a minute, so a change takes effect at the next slot. `GET /settings/schedule` returns the next few run times.
+- **Migration:** on first start, the existing `search.json` and `companies.json` are imported into the table. The files stay as a fallback and an export format.
 
-### Day 23: Application tracking (backend)
+### Day 23: Settings page
+- `/settings` in the top nav, with sections on the left (Schedule, Sources, Search preferences, Companies, Auto-tailor, Alert emails, Resume output, Connections) and the form on the right. Same look, keys and density as the rest of the app.
+- **Schedule:** the run hours as a clock strip, the next runs, and per-source toggles with each source's description and last-run counts.
+- **Search preferences:** threshold and weights, with a live preview: how many of the last 7 days' ingested jobs would be queued at the new threshold.
+- **Companies:** an editable table (company, ATS, slug), with a check that fetches the board once.
+- Save with `mod+s`; a dirty-state marker and a guard before leaving unsaved changes; "reset to default" per field.
+- Mocked Playwright tests for each section's save, validation error and reset.
+
+### Day 24: Reference resume
+- A Resume section in Settings for the master CV that every draft is tailored from.
+- **Versions:** the list from `/cv/versions` (date, label, which is active, how many drafts used it), switching the active version, and a diff between any two.
+- **Editing:** a structured form for contact, summary, experience, projects, skills and education. Saving creates a new version; old versions are never changed, so past drafts keep their evidence.
+- **Import and export:** upload or download `master_cv.json`, and a rendered PDF preview of the master CV with the existing template.
+- Personal details stay in the database and in gitignored files only. Tests use the "ZZ" fixture CV.
+
+### Day 25: Go live (from the Settings page)
+- Turn the sources on and add real companies, from Settings.
+- Replace the Glassdoor alerts with Nairobi and worldwide-remote ones. Set up LinkedIn, BrighterMonday, Fuzu and MyJobMag alerts.
+- Daily `--save data/eval/postings` recordings start, for Day 28.
+- Parsers for each new alert sender once its sample email arrives (scrubbed fixtures, as for Glassdoor).
+- **Week 5 exit:** every setting the app needs is changed from the browser, except the two secrets, and the queue fills on schedule.
+
+---
+
+## Week 6: Applications and tuning (Phase 6)
+
+Goal: a job's story continues after you approve it, and the pre-filter is tuned against your own picks from a week of real mornings.
+
+### Day 26: Application tracking (backend)
 - Statuses after `approved`: `applied → interviewing → offer | rejected | withdrawn`, each change dated.
 - Per application: when and where you applied, and which draft revision or PDF was sent (pinned, so later revisions don't change it).
 - Notes and follow-up dates.
 - `GET /applications` with status and date filters; counts by status.
 
-### Day 24: Application tracking (dashboard)
-- An Applications view next to Queue and Ingestion: one row per application, status chips, and follow-ups due.
+### Day 27: Application tracking (dashboard)
+- An Applications view next to Queue, Ingestion and Settings: one row per application, status chips, and follow-ups due.
 - Status changes and notes from the keyboard, as in the queue.
 - The review screen shows the application once a job is applied for.
 
-### Day 25: Tuning and exit checks
-- Label the recorded postings with `scripts.score_check` and pick the threshold from the sweep (aim: few good jobs dropped, under half of what is queued poor).
+### Day 28: Tuning and exit checks
+- Label the recorded postings with `scripts.score_check` and pick the threshold from the sweep (aim: few good jobs dropped, under half of what is queued poor). Save it from Settings.
 - **Week 4 exit check** over the real mornings: the queue holds the day's relevant roles, deduplicated, and no job board was opened.
-- **Week 5 exit:** a job goes from posting to applied and on to an outcome entirely in Apta.
+- **Week 6 exit:** a job goes from posting to applied and on to an outcome entirely in Apta.
 
 ---
 
 ## Backlog
 
-- Application tracking moved to Week 5 (Days 23–24).
+- Application tracking moved to Week 6 (Days 26–27).
 - Parsers for any further alert senders, as their samples arrive.
 
 ## Risks and open questions
