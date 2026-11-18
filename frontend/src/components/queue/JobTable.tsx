@@ -3,7 +3,7 @@
 import { useEffect, useRef } from "react";
 
 import { cn, StatusBadge, Table, TBody, Td, Th, THead, Tr } from "@/components/ui";
-import { scoreReasons, sourceLabel } from "@/lib/jobLabels";
+import { postedLabel, scoreReasons, sourceLabel } from "@/lib/jobLabels";
 import type { JobListItem, JobSort, SortOrder } from "@/lib/types";
 
 const score = (s?: number | null) => (s == null ? "–" : `${s}`);
@@ -53,6 +53,7 @@ export function JobTable({ jobs, selectedId, onSelect, onOpen, sort, order, onSo
           {sortable("company", "Company")}
           <Th>Location</Th>
           <Th>Source</Th>
+          <Th title="When the source says it was posted">Posted</Th>
           {sortable("fetched_on", "Fetched")}
           <Th className="text-right" title="Revisions (drafts)">
             Rev.
@@ -62,6 +63,7 @@ export function JobTable({ jobs, selectedId, onSelect, onOpen, sort, order, onSo
       <TBody>
         {jobs.map((job) => {
           const selected = job.id === selectedId;
+          const posted = postedLabel(job.posted_at);
           return (
             <Tr
               key={job.id}
@@ -79,8 +81,24 @@ export function JobTable({ jobs, selectedId, onSelect, onOpen, sort, order, onSo
                 {score(job.prefilter_score)}
               </Td>
               <Td className="text-right">{score(job.match_score)}</Td>
-              <Td className="max-w-0 truncate" title={job.title}>
-                {job.title}
+              <Td className="max-w-0" title={job.title}>
+                <div className="flex items-baseline">
+                  <span className="truncate">{job.title}</span>
+                  {job.source_url && (
+                    <a
+                      href={job.source_url}
+                      target="_blank"
+                      rel="noreferrer"
+                      onClick={(e) => e.stopPropagation()}
+                      className="ml-1.5 shrink-0 text-fg-muted hover:text-fg"
+                      title="Original posting"
+                      aria-label={`Original posting: ${job.title}`}
+                      data-testid="job-link"
+                    >
+                      ↗
+                    </a>
+                  )}
+                </div>
               </Td>
               <Td className="max-w-48 truncate" title={job.company}>
                 {job.company}
@@ -88,6 +106,9 @@ export function JobTable({ jobs, selectedId, onSelect, onOpen, sort, order, onSo
               <Td className="max-w-40 truncate text-fg-muted">{job.location ?? ""}</Td>
               <Td className="max-w-32 truncate text-fg-muted" title={job.source}>
                 {sourceLabel(job.source)}
+              </Td>
+              <Td className="whitespace-nowrap text-fg-muted" title={posted.title} data-testid="posted">
+                {posted.text}
               </Td>
               <Td className="text-fg-muted">{job.fetched_on}</Td>
               <Td className="text-right text-fg-muted">{job.revision_count}</Td>

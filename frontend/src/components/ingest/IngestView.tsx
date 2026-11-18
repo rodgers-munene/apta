@@ -6,7 +6,7 @@ import { useEffect, useRef } from "react";
 
 import { Button, cn, StatePanel, Table, TBody, Td, Th, THead, Tr, useToast } from "@/components/ui";
 import { isUnreachable } from "@/lib/api";
-import { scoreReasons, sourceLabel } from "@/lib/jobLabels";
+import { postedLabel, scoreReasons, sourceLabel } from "@/lib/jobLabels";
 import { keys, useIngestNow, useIngestRuns, useIngestSources, useJobs, useSetJobStatus } from "@/lib/queries";
 import type { components } from "@/lib/types";
 
@@ -195,6 +195,7 @@ function RejectedToday() {
               <Th className="w-1/3">Title</Th>
               <Th>Company</Th>
               <Th>Source</Th>
+              <Th>Posted</Th>
               <Th className="w-2/3">Why</Th>
               <Th />
             </tr>
@@ -205,15 +206,34 @@ function RejectedToday() {
                 <Td className="text-right tabular-nums" title={scoreReasons(j)}>
                   {j.prefilter_score ?? "–"}
                 </Td>
-                <Td className="max-w-0 truncate" title={j.title}>
-                  <Link href={`/jobs/${j.id}`} className="hover:underline">
-                    {j.title}
-                  </Link>
+                <Td className="max-w-0" title={j.title}>
+                  <div className="flex items-baseline">
+                    <Link href={`/jobs/${j.id}`} className="truncate hover:underline">
+                      {j.title}
+                    </Link>
+                    {j.source_url && (
+                      <a
+                        href={j.source_url}
+                        target="_blank"
+                        rel="noreferrer"
+                        onClick={(e) => e.stopPropagation()}
+                        className="ml-1.5 shrink-0 text-fg-muted hover:text-fg"
+                        title="Original posting"
+                        aria-label={`Original posting: ${j.title}`}
+                        data-testid="job-link"
+                      >
+                        ↗
+                      </a>
+                    )}
+                  </div>
                 </Td>
                 <Td className="max-w-40 truncate" title={j.company}>
                   {j.company}
                 </Td>
                 <Td className="whitespace-nowrap text-fg-muted">{sourceLabel(j.source)}</Td>
+                <Td className="whitespace-nowrap text-fg-muted" title={postedLabel(j.posted_at).title}>
+                  {postedLabel(j.posted_at).text}
+                </Td>
                 <Td className="max-w-0 truncate text-fg-muted" title={j.rejected_because?.join("\n")}>
                   {j.rejected_because?.join("; ")}
                 </Td>

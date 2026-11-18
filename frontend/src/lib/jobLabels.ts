@@ -22,6 +22,17 @@ const SOURCE_NAMES: Record<string, string> = {
   sample: "Sample",
 };
 
+/** "Nov 12" plus "6 days ago" for a tooltip; dashes when the source gave no date. */
+export function postedLabel(iso?: string | null, now: Date = new Date()): { text: string; title: string } {
+  if (!iso) return { text: "–", title: "The source gave no posting date" };
+  const d = new Date(iso);
+  const days = Math.max(0, Math.floor((now.getTime() - d.getTime()) / 86_400_000));
+  return {
+    text: d.toLocaleDateString(undefined, { month: "short", day: "numeric" }),
+    title: `Posted ${d.toLocaleDateString()} (${days === 0 ? "today" : days === 1 ? "1 day ago" : `${days} days ago`})`,
+  };
+}
+
 export function sourceLabel(source: string): string {
   return SOURCE_NAMES[source] ?? source.replace(/_/g, " ");
 }

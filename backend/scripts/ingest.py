@@ -4,6 +4,7 @@
     python -m scripts.ingest --source sample     # run one source (repeatable)
     python -m scripts.ingest --dry-run           # show what would be added; writes nothing
     python -m scripts.ingest --dry-run --all     # ...including each filtered-out posting and why
+    python -m scripts.ingest --dry-run --no-links   # one line per posting (links are printed by default)
     python -m scripts.ingest --dry-run --save data/eval/postings   # also record them for scripts.score_check
     python -m scripts.ingest --list              # list the sources
     python -m scripts.ingest --loop              # the worker: run on the schedule, forever
@@ -34,7 +35,18 @@ def _reason_kind(reason: str) -> str:
     return re.sub(r"\d+", "N", reason.split(" (")[0])
 
 
-def print_report(reports: list[runner.SourceReport], dry_run: bool, show_all: bool = False) -> None:
+def posted(at: datetime | None, now: datetime) -> str:
+    """ "2026-11-12 (6d)", or blanks of the same width when the source gives no date."""
+    if at is None:
+        return f"{'no date':17}"
+    days = max(0, (now - at).days)
+    return f"{at:%Y-%m-%d} ({days}d)".ljust(17)
+
+
+def print_report(
+    reports: list[runner.SourceReport], dry_run: bool, show_all: bool = False, show_links: bool = True
+) -> None:
+    now = datetime.now(timezone.utc)
     for rep in reports:
         head = f"{rep.source}: fetched {rep.fetched}, " + ", ".join(
             f"{rep.count(o)} {'would be ' + o if dry_run and o in ('new', 'rejected') else o}"
@@ -44,6 +56,7 @@ def print_report(reports: list[runner.SourceReport], dry_run: bool, show_all: bo
         if rep.error:
             print(f"  fetch failed: {rep.error}")
         lines: Counter[str] = Counter()
+        links: dict[str, str] = {}
         # Stored postings best first; the rest in the order they came.
         results = sorted(rep.results, key=lambda r: -(r.score if r.score is not None else 101))
         for r in results:
@@ -51,10 +64,17 @@ def print_report(reports: list[runner.SourceReport], dry_run: bool, show_all: bo
                 continue
             score = f"{r.score:3d} " if r.score is not None else "    "
             scope = f" [{r.remote_scope}: {r.remote_why}]" if r.remote_scope and r.outcome == "new" else ""
-            line = f"  [{r.outcome:9}] {score}{r.title} | {r.company}{scope}" + (f"  ({r.reason})" if r.reason else "")
+            line = (
+                f"  [{r.outcome:9}] {score}{posted(r.posted_at, now)}  {r.title} | {r.company}{scope}"
+                + (f"  ({r.reason})" if r.reason else "")
+            )
             lines[line] += 1
+            if r.url and show_links:
+                links.setdefault(line, r.url)
         for line, n in lines.items():  # in first-seen order; an aggregator can list one role dozens of times
             print(line + (f"  x{n}" if n > 1 else ""))
+            if line in links:
+                print(f"{'':16}{links[line]}")
         if not show_all and rep.count("filtered"):
             kinds = Counter(_reason_kind(r.reason) for r in rep.results if r.outcome == "filtered")
             print("  filtered: " + "; ".join(f"{n} {k}" for k, n in kinds.most_common()) + "  (--all lists them)")
@@ -74,7 +94,13 @@ def save_postings(reports: list[runner.SourceReport], out_dir: Path) -> Path:
 
 
 async def run_once(
-    names: list[str], *, dry_run: bool, trigger: runner.Trigger, show_all: bool = False, save: Path | None = None
+    names: list[str],
+    *,
+    dry_run: bool,
+    trigger: runner.Trigger,
+    show_all: bool = False,
+    save: Path | None = None,
+    show_links: bool = True,
 ) -> int:
     from app.db.session import SessionLocal, engine
 
@@ -90,7 +116,7 @@ async def run_once(
         return 1
     finally:
         await engine.dispose()
-    print_report(reports, dry_run, show_all)
+    print_report(reports, dry_run, show_all, show_links)
     if save:
         print(f"saved to {save_postings(reports, save)}")
     return 0
@@ -135,6 +161,7 @@ def main() -> int:
     ap.add_argument("--list", action="store_true", help="list the sources and exit")
     ap.add_argument("--loop", action="store_true", help="run on the schedule forever (the worker)")
     ap.add_argument("--all", action="store_true", help="also list each filtered-out posting")
+    ap.add_argument("--no-links", action="store_true", help="don't print each posting's link under it")
     ap.add_argument("--save", type=Path, metavar="DIR", help="append the scored postings to DIR/<date>.jsonl")
     args = ap.parse_args()
     s = get_settings()
@@ -152,7 +179,8 @@ def main() -> int:
     if not names:
         print("No sources: pass --source NAME or set INGEST_SOURCES. See --list.", file=sys.stderr)
         return 2
-    return asyncio.run(run_once(names, dry_run=args.dry_run, trigger="cli", show_all=args.all, save=args.save))
+    return asyncio.run(run_once(names, dry_run=args.dry_run, trigger="cli", show_all=args.all, save=args.save,
+                                 show_links=not args.no_links))
 
 
 if __name__ == "__main__":

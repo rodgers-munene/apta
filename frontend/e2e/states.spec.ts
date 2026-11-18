@@ -283,6 +283,7 @@ const ingested = job({
   match_score: null,
   revision_count: 0,
   prefilter_score: 72,
+  posted_at: "2026-11-12T09:00:00Z",
   prefilter_why: ["skills: 4 of 5 terms on your CV", "title matches 'Backend Engineer'"],
   rejected_because: [],
 });
@@ -304,6 +305,8 @@ test.describe("week 4", () => {
     const pre = row.getByTestId("prefilter-score");
     await expect(pre).toHaveText("72");
     await expect(pre).toHaveAttribute("title", /title matches 'Backend Engineer'/);
+    await expect(row.getByTestId("posted")).toHaveAttribute("title", /^Posted .* ago\)$/);
+    await expect(row.getByTestId("job-link")).toHaveAttribute("href", "https://example.invalid/zz-fixture");
 
     await page.getByLabel("Source").selectOption("remotive");
     await expect(page).toHaveURL(/source=remotive/);

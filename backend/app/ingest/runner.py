@@ -62,6 +62,7 @@ class PostingResult:
     remote_scope: str | None = None
     remote_why: str | None = None
     score: int | None = None
+    posted_at: datetime | None = None
     values: dict | None = field(default=None, repr=False)  # the job's columns, for new and rejected
 
 
@@ -286,6 +287,7 @@ async def _process_one(
                     log.warning("ingest %s: enrich failed for %r (%s); keeping the listing", src.name, raw.title, e)
             res.remote_scope = values["remote_scope"].value if values["remote_scope"] else None
             res.remote_why = values["ingest_meta"].get("remote_why")
+            res.posted_at, res.url = values.get("posted_at"), values["source_url"]
             if verdict is not None:
                 res.outcome, res.reason = verdict
                 continue
