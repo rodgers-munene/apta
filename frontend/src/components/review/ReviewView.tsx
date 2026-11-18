@@ -8,6 +8,7 @@ import { lastQueue, parseQueueParams, toApiParams } from "@/components/queue/use
 import { Button, cn, Dialog, Kbd, StatePanel, StatusBadge, useToast } from "@/components/ui";
 import { ApiError, isUnreachable, urls } from "@/lib/api";
 import { useHotkeys } from "@/lib/hotkeys";
+import { remoteLabel, scoreReasons, sourceLabel } from "@/lib/jobLabels";
 import {
   keys,
   TAILORABLE,
@@ -625,6 +626,7 @@ function Header({
           </span>
         )}
       </div>
+      <JobOrigin job={job} />
       {job.status === "failed" && job.error && (
         <p className="mt-1 text-xs text-danger">Tailoring failed: {job.error}</p>
       )}
@@ -680,5 +682,31 @@ function EmptyDraft({ job, loading }: { job: Job; loading: boolean }) {
     <StatePanel loading={job.status === "analyzing"} title={text[job.status] ?? "This job has no draft."}>
       {job.status === "queued" && "Tailoring takes several seconds and uses one Groq call."}
     </StatePanel>
+  );
+}
+
+/** Where the job came from: source, remote scope, the original posting, and the pre-filter score. */
+function JobOrigin({ job }: { job: Job }) {
+  const remote = remoteLabel(job.remote_scope);
+  const via = typeof job.ingest_meta?.via === "string" ? job.ingest_meta.via : null;
+  return (
+    <div className="mt-1 flex flex-wrap items-center gap-x-3 gap-y-0.5 text-xs text-fg-muted" data-testid="job-origin">
+      <span>
+        {sourceLabel(job.source)}
+        {via ? ` (via ${sourceLabel(via)})` : ""}
+      </span>
+      {remote && <span>{remote}</span>}
+      {job.posted_at && <span>Posted {job.posted_at.slice(0, 10)}</span>}
+      {job.prefilter_score != null && (
+        <span title={scoreReasons(job)} className="cursor-help underline decoration-dotted underline-offset-2">
+          Pre-filter {job.prefilter_score}
+        </span>
+      )}
+      {job.source_url && (
+        <a href={job.source_url} target="_blank" rel="noopener noreferrer" className="text-accent hover:underline">
+          Original posting ↗
+        </a>
+      )}
+    </div>
   );
 }

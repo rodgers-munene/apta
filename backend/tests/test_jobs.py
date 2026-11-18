@@ -1,5 +1,5 @@
 import uuid
-from datetime import date, timedelta
+from datetime import date, datetime, timedelta, timezone
 
 import pytest
 from httpx import AsyncClient
@@ -215,3 +215,44 @@ async def test_locked_jobs_cannot_be_edited(
 
     res = await client.patch(f"/jobs/{j['id']}", json={"description": "changed"})
     assert res.status_code == 409
+
+
+async def test_filter_by_source_and_age(client: AsyncClient, session: AsyncSession) -> None:
+    await create(client, company="Acme")
+    await create(client, company="Beta", source="remotive")
+    old = await create(client, company="Gamma", source="remotive")
+    job_row = await session.get(Job, uuid.UUID(old["id"]))
+    job_row.created_at = datetime.now(timezone.utc) - timedelta(hours=30)
+    await session.flush()
+
+    sources = (await client.get("/jobs/sources")).json()
+    assert sources == [{"source": "remotive", "count": 2}, {"source": "manual", "count": 1}]
+    assert (await client.get("/jobs", params={"source": "remotive"})).json()["total"] == 2
+    both = await client.get("/jobs", params=[("source", "remotive"), ("source", "manual")])
+    assert both.json()["total"] == 3
+    new = (await client.get("/jobs", params={"new_within_hours": 24})).json()
+    assert sorted(i["company"] for i in new["items"]) == ["Acme", "Beta"]
+    assert (await client.get("/jobs", params={"new_within_hours": 0})).status_code == 422
+
+
+async def test_list_items_carry_the_prefilter_reasons(client: AsyncClient, session: AsyncSession) -> None:
+    created = await create(client)
+    job_row = await session.get(Job, uuid.UUID(created["id"]))
+    job_row.prefilter_score = 40
+    job_row.ingest_meta = {
+        "score": {"total": 40, "why": ["skills: 1 of 5 terms on your CV", "title close to 'Backend Engineer'"]},
+        "rejected_because": ["score 40 is below the threshold 55"],
+    }
+    await session.flush()
+
+    item = (await client.get("/jobs")).json()["items"][0]
+    assert item["prefilter_score"] == 40
+    assert item["prefilter_why"][1] == "title close to 'Backend Engineer'"
+    assert item["rejected_because"] == ["score 40 is below the threshold 55"]
+    detail = (await client.get(f"/jobs/{created['id']}")).json()
+    assert detail["prefilter_why"] == item["prefilter_why"]
+
+
+async def test_hand_added_jobs_have_no_reasons(client: AsyncClient) -> None:
+    item = await create(client)
+    assert item["prefilter_why"] == [] and item["rejected_because"] == []

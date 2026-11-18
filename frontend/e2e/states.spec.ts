@@ -274,6 +274,119 @@ test.describe("review", () => {
   });
 });
 
+// --- Week 4: sources, pre-filter score and the ingestion panel -----------------------
+
+const ingested = job({
+  status: "queued",
+  source: "remotive",
+  remote_scope: "worldwide",
+  match_score: null,
+  revision_count: 0,
+  prefilter_score: 72,
+  prefilter_why: ["skills: 4 of 5 terms on your CV", "title matches 'Backend Engineer'"],
+  rejected_because: [],
+});
+
+test.describe("week 4", () => {
+  test("queue: pre-filter score with reasons, source column and filters", async ({ page }) => {
+    const seen: URLSearchParams[] = [];
+    await mockApi(page, {
+      "GET /jobs": (route) => {
+        seen.push(new URL(route.request().url()).searchParams);
+        return page1([listItem(ingested)]);
+      },
+      "GET /jobs/sources": { json: [{ source: "remotive", count: 1 }] },
+      "GET /cv/active": activeCv,
+    });
+    await page.goto("/?status=queued");
+    const row = page.locator(`tr[data-job-id="${JOB_ID}"]`);
+    await expect(row.getByText("Remotive")).toBeVisible();
+    const pre = row.getByTestId("prefilter-score");
+    await expect(pre).toHaveText("72");
+    await expect(pre).toHaveAttribute("title", /title matches 'Backend Engineer'/);
+
+    await page.getByLabel("Source").selectOption("remotive");
+    await expect(page).toHaveURL(/source=remotive/);
+    await page.getByRole("button", { name: "new since yesterday" }).click();
+    await expect(page).toHaveURL(/new=1/);
+    await expect.poll(() => seen.at(-1)?.get("new_within_hours")).toBe("24");
+    expect(seen.at(-1)?.get("source")).toBe("remotive");
+  });
+
+  test("review header: source, remote scope and the original posting", async ({ page }) => {
+    await mockApi(
+      page,
+      reviewRoutes({ [`GET /jobs/${JOB_ID}`]: { json: ingested }, [`GET /jobs/${JOB_ID}/drafts`]: { json: [] } }),
+    );
+    await page.goto(`/jobs/${JOB_ID}`);
+    const origin = page.getByTestId("job-origin");
+    await expect(origin.getByText("Remotive")).toBeVisible();
+    await expect(origin.getByText("Remote, worldwide")).toBeVisible();
+    await expect(origin.getByText("Pre-filter 72")).toBeVisible();
+    await expect(origin.getByRole("link", { name: /Original posting/ })).toHaveAttribute(
+      "href",
+      "https://example.invalid/zz-fixture",
+    );
+  });
+
+  test("ingestion panel: last runs, ingest now, and restoring a filtered job", async ({ page }) => {
+    const rejected = job({
+      ...ingested,
+      status: "rejected",
+      prefilter_score: 41,
+      rejected_because: ["score 41 is below the threshold 55"],
+    });
+    let posted: unknown = "none";
+    let patched: unknown = null;
+    const run = {
+      id: "00000000-0000-4000-8000-00000000a001",
+      source: "remotive",
+      trigger: "schedule",
+      started_at: "2026-01-01T05:00:00Z",
+      finished_at: "2026-01-01T05:00:09Z",
+      fetched: 20,
+      new: 5,
+      rejected: 3,
+      duplicate: 10,
+      filtered: 2,
+      errors: 1,
+      error: "ZZ fixture: one posting failed",
+      ok: true,
+    };
+    await mockApi(page, {
+      "GET /ingest/sources": {
+        json: [
+          { name: "remotive", description: "Remotive", scheduled: true },
+          { name: "jobindex", description: "JobIndex", scheduled: false },
+        ],
+      },
+      "GET /ingest/runs": { json: [run] },
+      "POST /ingest/run": (route) => {
+        posted = route.request().postDataJSON();
+        return { status: 202, json: { sources: ["remotive"], run_ids: [run.id] } };
+      },
+      "GET /jobs": page1([listItem(rejected)]),
+      [`PATCH /jobs/${JOB_ID}`]: (route) => {
+        patched = route.request().postDataJSON();
+        return { json: { ...rejected, status: "queued" } };
+      },
+    });
+    await page.goto("/ingest");
+    const remotive = page.locator('tr[data-source="remotive"]');
+    await expect(remotive.getByText("ZZ fixture: one posting failed")).toBeVisible();
+    await expect(remotive.locator("td").nth(2)).toHaveText("20");
+    await expect(page.locator('tr[data-source="jobindex"]').getByText("never")).toBeVisible();
+
+    await page.getByRole("button", { name: "Ingest now" }).click();
+    await expect.poll(() => posted).toBe(null);
+
+    const filtered = page.locator(`tr[data-job-id="${JOB_ID}"]`);
+    await expect(filtered.getByText("score 41 is below the threshold 55")).toBeVisible();
+    await filtered.getByRole("button", { name: "Restore" }).click();
+    await expect.poll(() => patched).toEqual({ status: "queued" });
+  });
+});
+
 test("an unknown page", async ({ page }) => {
   await mockApi(page, {});
   await page.goto("/no-such-page");

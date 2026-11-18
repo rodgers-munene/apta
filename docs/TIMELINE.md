@@ -356,6 +356,18 @@ Rules for every source:
 - **Ingestion panel:** the last run per source (counts and errors), "Ingest now", and the filtered-out jobs from today, to check the filter.
 - README section on sources, the preference files and how to add a company or a source.
 - **Week 4 exit:** each morning the queue holds the day's relevant remote and Kenya roles with reasons, deduplicated across boards, and you never open a job board to find them. Postings you'd never apply for cost no Groq calls.
+- Done (2026-11-18):
+  - **API:** `GET /jobs` takes `source` (repeatable) and `new_within_hours`. Queue rows carry `prefilter_why` and `rejected_because` from `ingest_meta`. `GET /jobs/sources` lists the sources that have jobs, with counts.
+  - **Queue:** Pre (pre-filter score, sortable, with the reasons on hover) and Source columns, a source filter, and a "new since yesterday" chip (`?new=1`, the last 24 hours). They live in the URL like the other filters.
+  - **Review header:** the source (and the alert adapter it came through), remote scope, posting date, pre-filter score with its reasons, and a link to the original posting.
+  - **Ingestion page** (`/ingest`, in the top nav): the last run per source (fetched, new, rejected, duplicate, dropped, errors, and the error text), "Ingest now" for the scheduled sources and Run for any one, with polling while a run is going. Below it, the jobs the pre-filter rejected in the last 24 hours, best score first, with their reasons and a Restore button.
+  - **README:** the sources table now includes `jobindex_kenya` and `alerts`. New sections: pre-filter score, auto-tailor, dashboard, the preference files, labelling with `score_check`, and how to add a company or a source.
+- Verified:
+  - Backend: 286 passed (1 skipped). New tests in `test_jobs.py` cover the source and age filters, `/jobs/sources`, and the reasons on list and detail rows. `openapi.json` and the frontend types were regenerated; typecheck, lint and Prettier are clean.
+  - Mocked Playwright (`e2e/states.spec.ts`, 18 passed). Three are new: the queue's score tooltip, source column, and source and "new" filters (checked in the URL and the API query); the review header's origin line and link; and the ingestion panel's run counts and error, "Ingest now", and Restore on a filtered job.
+  - Still open:
+    - The Week 4 exit check, over a few real mornings with `INGEST_SOURCES` set.
+    - The end-of-week tests: real companies in `companies.json`, and sources turned on.
 
 ---
 

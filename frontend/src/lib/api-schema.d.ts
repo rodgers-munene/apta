@@ -133,7 +133,7 @@ export interface paths {
         };
         /**
          * List Jobs
-         * @description The job queue without descriptions. Filter by status, date or text (`q`), sort by date, company or match score, and page with limit/offset.
+         * @description The job queue without descriptions. Filter by status, date, source, age or text (`q`), sort by date, company or a score, and page with limit/offset.
          */
         get: operations["list_jobs_jobs_get"];
         put?: never;
@@ -142,6 +142,26 @@ export interface paths {
          * @description Add one job by hand. If the source URL is already known, the existing job is returned with 200 instead of 201.
          */
         post: operations["create_job_jobs_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/jobs/sources": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * List Job Sources
+         * @description Every source that has jobs, with how many, for the queue's source filter.
+         */
+        get: operations["list_job_sources_jobs_sources_get"];
+        put?: never;
+        post?: never;
         delete?: never;
         options?: never;
         head?: never;
@@ -837,6 +857,16 @@ export interface components {
              * @description Ingestion's 0-100 pre-filter score (no LLM); ingest_meta.score says why.
              */
             prefilter_score?: number | null;
+            /**
+             * Prefilter Why
+             * @description One reason per part of the pre-filter score (ingest_meta.score.why).
+             */
+            prefilter_why?: string[];
+            /**
+             * Rejected Because
+             * @description Why ingestion stored the job as rejected (ingest_meta.rejected_because).
+             */
+            rejected_because?: string[];
             /** Match Score */
             match_score?: number | null;
             /**
@@ -901,6 +931,16 @@ export interface components {
              * @description Ingestion's 0-100 pre-filter score (no LLM); ingest_meta.score says why.
              */
             prefilter_score?: number | null;
+            /**
+             * Prefilter Why
+             * @description One reason per part of the pre-filter score (ingest_meta.score.why).
+             */
+            prefilter_why?: string[];
+            /**
+             * Rejected Because
+             * @description Why ingestion stored the job as rejected (ingest_meta.rejected_because).
+             */
+            rejected_because?: string[];
             /** Match Score */
             match_score?: number | null;
             /**
@@ -923,6 +963,13 @@ export interface components {
          * @enum {string}
          */
         JobSort: "fetched_on" | "created_at" | "match_score" | "prefilter_score" | "company";
+        /** JobSourceCount */
+        JobSourceCount: {
+            /** Source */
+            source: string;
+            /** Count */
+            count: number;
+        };
         /**
          * JobStatus
          * @enum {string}
@@ -1447,6 +1494,10 @@ export interface operations {
                 fetched_on?: string | null;
                 /** @description Case-insensitive match on title or company. */
                 q?: string | null;
+                /** @description Repeat to filter by several (see GET /jobs/sources). */
+                source?: string[] | null;
+                /** @description Only jobs added in the last N hours (24 = new since yesterday). */
+                new_within_hours?: number | null;
                 sort?: components["schemas"]["JobSort"];
                 order?: components["schemas"]["SortOrder"];
                 limit?: number;
@@ -1514,6 +1565,26 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    list_job_sources_jobs_sources_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["JobSourceCount"][];
                 };
             };
         };

@@ -20,6 +20,9 @@ export const keys = {
   draft: (id: string) => ["drafts", id] as const,
   cv: (id: string) => ["cv", id] as const,
   activeCv: ["cv", "active"] as const,
+  jobSources: ["jobs", "sources"] as const,
+  ingestRuns: ["ingest", "runs"] as const,
+  ingestSources: ["ingest", "sources"] as const,
 };
 
 const isBusy = (status: JobStatus | undefined) => status === "analyzing";
@@ -94,6 +97,33 @@ export function useCv(id: string | undefined) {
   });
 }
 
+/** Sources that have jobs, with counts, for the queue filter. */
+export function useJobSources() {
+  return useQuery({
+    queryKey: keys.jobSources,
+    queryFn: ({ signal }) => unwrap(client.GET("/jobs/sources", { signal })),
+    staleTime: 60_000,
+  });
+}
+
+/** Sources Apta can fetch from, and which ones the schedule runs. */
+export function useIngestSources() {
+  return useQuery({
+    queryKey: keys.ingestSources,
+    queryFn: ({ signal }) => unwrap(client.GET("/ingest/sources", { signal })),
+    staleTime: Infinity,
+  });
+}
+
+/** Recent ingest runs, newest first. Polls while one is still running. */
+export function useIngestRuns(limit = 100) {
+  return useQuery({
+    queryKey: [...keys.ingestRuns, limit],
+    queryFn: ({ signal }) => unwrap(client.GET("/ingest/runs", { params: { query: { limit } }, signal })),
+    refetchInterval: (q) => (q.state.data?.some((r) => !r.finished_at) ? POLL_MS : false),
+  });
+}
+
 // --- writes --------------------------------------------------------------------------
 
 /** Resolves to the job and whether it is new (false: its source URL was already known). */
@@ -162,5 +192,16 @@ export function useApproveDraft() {
       qc.setQueryData(keys.draft(draft.id), draft);
       return qc.invalidateQueries({ queryKey: keys.jobs });
     },
+  });
+}
+
+/** Fetch now. `sources` omitted runs the scheduled ones. Runs finish in the background. */
+export function useIngestNow() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: (sources?: string[]) =>
+      unwrap(client.POST("/ingest/run", { body: sources?.length ? { sources } : undefined })),
+    meta: { inlineError: true },
+    onSuccess: () => qc.invalidateQueries({ queryKey: keys.ingestRuns }),
   });
 }

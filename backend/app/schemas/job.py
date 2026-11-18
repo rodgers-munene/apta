@@ -61,6 +61,12 @@ class JobListItem(BaseModel):
     prefilter_score: int | None = Field(
         default=None, description="Ingestion's 0-100 pre-filter score (no LLM); ingest_meta.score says why."
     )
+    prefilter_why: list[str] = Field(
+        default_factory=list, description="One reason per part of the pre-filter score (ingest_meta.score.why)."
+    )
+    rejected_because: list[str] = Field(
+        default_factory=list, description="Why ingestion stored the job as rejected (ingest_meta.rejected_because)."
+    )
     # From the latest non-superseded draft; null until the job is tailored.
     match_score: int | None = None
     revision_count: int = 0
@@ -79,6 +85,11 @@ class JobPage(BaseModel):
     total: int
     limit: int
     offset: int
+
+
+class JobSourceCount(BaseModel):
+    source: str
+    count: int
 
 
 class JobBulkResult(BaseModel):

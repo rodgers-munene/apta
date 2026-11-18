@@ -203,7 +203,7 @@ docker compose -f docker-compose.yml -f docker-compose.prod.yml up --build -d
 
 ## Ingestion
 
-Apta can fetch jobs into the queue by itself: remote roles from anywhere that someone in Kenya can take (Day 17), and on-site roles in Kenya (Day 18).
+Apta can fetch jobs into the queue by itself: remote roles from anywhere that someone in Kenya can take, on-site and hybrid roles in Kenya, and the jobs in your alert emails. Each one gets a 0–100 pre-filter score from your CV, with no LLM. Postings you'd never apply for are stored as rejected, with the reasons, and never reach Groq.
 
 - **Sources** live in `backend/app/ingest/sources/`, one adapter each with `fetch() -> list[RawPosting]`. `sample` is fictional test data (four "ZZ Sample" postings), never scheduled.
 
@@ -216,6 +216,8 @@ Apta can fetch jobs into the queue by itself: remote roles from anywhere that so
   | `workingnomads` | Working Nomads API | |
   | `hn_hiring` | Hacker News "Who is hiring?", the newest monthly thread (Algolia API) | |
   | `jobindex` | JobIndex MCP: remote jobs that say Kenya-based applicants can apply, one search per `INGEST_SEARCH_TERMS` entry | automated use wants a paid plan, so it runs at most once a day |
+  | `jobindex_kenya` | JobIndex MCP: jobs located in Kenya (on-site, hybrid or remote), one search per `INGEST_SEARCH_TERMS` entry | as `jobindex` |
+  | `alerts` | job alert emails over IMAP (read-only). Parsers so far: Glassdoor. Jobs keep the board as their source (`glassdoor`) | only the dedicated alerts mailbox in `ALERTS_IMAP_*` |
   | `greenhouse`, `lever`, `ashby`, `workable` | company job boards listed in `backend/data/companies.json` | public board feeds |
 
   `companies.json` is gitignored (it says who you're watching); copy `backend/data/companies.example.json` to start. An entry is the board slug from its URL, or `{"slug", "name"}`.
@@ -225,7 +227,9 @@ Apta can fetch jobs into the queue by itself: remote roles from anywhere that so
 - **Pacing:** a source can set `min_hours_between_runs` (Remotive 6, HN 12, JobIndex 24); scheduled runs skip it until then. Manual runs always go.
 - **Each posting** is cleaned (HTML to text, tracking parameters stripped from the URL) and queued as a normal job. Postings with no description are queued with a placeholder and `ingest_meta.needs_description`, and postings older than `INGEST_MAX_AGE_DAYS` are skipped.
 - **Duplicates:** a posting is skipped if its URL is already saved, if the same source sent the same id before, or if a job with the same company and title (ignoring "Inc", "Ltd", "(Remote)" and the like) was added in the last `INGEST_DEDUPE_DAYS`, from any source or by hand.
-- **Runs:** each source gets an `ingest_runs` row (fetched, new, duplicate, filtered, errors). One failing source is retried once, recorded, and doesn't stop the others. Only one run goes at a time; a run left unfinished for 30 minutes is marked interrupted.
+- **Pre-filter score** (`app/ingest/scoring.py`), out of 100 with the weights in `search.json`: skills 40 (the posting's tech terms found on your CV; "nice to have" terms count half), title 25 (closeness to `target_titles`; support, sales and similar roles get little), seniority 15, freshness 10 and remote eligibility 10. Each part keeps a one-line reason, the "why". A job below `threshold`, or caught by a hard filter in `search.json`, is stored as `rejected` with `ingest_meta.rejected_because`, so `x` in the queue brings it back. Hard-filtered postings aren't even fetched for their full description.
+- **Auto-tailor** (off by default): with `AUTO_TAILOR_TOP_N=3` the worker tailors the day's 3 best new queued jobs after its runs, one a minute, and stops before `GROQ_DAILY_TOKEN_LIMIT`. Rejected jobs are never tailored.
+- **Runs:** each source gets an `ingest_runs` row (fetched, new, rejected, duplicate, filtered, errors). One failing source is retried once, recorded, and doesn't stop the others. Only one run goes at a time; a run left unfinished for 30 minutes is marked interrupted.
 
 ```bash
 # in the api container (or backend/.venv on the host)
@@ -238,13 +242,46 @@ python -m scripts.ingest                             # run the INGEST_SOURCES on
 
 - **API:** `GET /ingest/sources`, `GET /ingest/runs?source=&limit=`, and `POST /ingest/run` (`{"sources": [...]}`, or empty for the scheduled ones). It returns 202 and runs in the background, or 409 while another run is going.
 - **Schedule:** the `worker` compose service (`python -m scripts.ingest --loop`) runs `INGEST_SOURCES` at 06:00 EAT and then every 6 hours. The settings are in `.env.example`. With `INGEST_SOURCES` empty it only logs that nothing is scheduled.
+- **Dashboard:** the queue has Source and Pre (pre-filter score) columns. Hover the score for the reasons. There is also a source filter and a "new since yesterday" view (`?new=1`). The review header shows the source, remote scope, the score and a link to the original posting. **Ingestion** (`/ingest`) shows the last run per source with its counts and errors, "Ingest now" (and Run per source), and the jobs filtered out in the last 24 hours, with a Restore button each.
 - **Backups:** before a schema change, `docker compose exec -T db pg_dump -U apta -Fc apta > backups/apta-$(date +%F).dump`. `backups/` is gitignored, because the dump holds your CV and jobs.
+
+### Preference files
+
+All three are gitignored, since they say what you're looking for and who you're watching. Copy the `.example.json` next to each to start. Keys starting with `_` are comments.
+
+| File | What it sets | Without it |
+|---|---|---|
+| `backend/data/search.json` | `threshold`, `target_titles`, `levels`, `years_experience`, `blocked_titles`, `blocked_keywords`, `skip_companies`, `max_age_days`, `employment_types` (each on or off), `extra_skills` / `ignore_skills`, and the score `weights` | every posting is scored, none rejected |
+| `backend/data/companies.json` | company boards for `greenhouse`, `lever`, `ashby` and `workable` | those sources fetch nothing |
+| `backend/data/master_cv.json` | your CV (load it with `scripts.seed_cv`); its skills and titles drive the score | no scoring by skills; tailoring fails |
+
+A broken `search.json` fails the run with the error, rather than letting everything through. To pick a threshold from real postings, record them for a week and label them:
+
+```bash
+python -m scripts.ingest --dry-run --source jobindex_kenya --save data/eval/postings   # each day
+python -m scripts.score_check data/eval/postings/*.jsonl --template data/eval/labels.csv  # fill in y/n
+python -m scripts.score_check data/eval/postings/*.jsonl --labels data/eval/labels.csv    # threshold sweep
+```
+
+### Adding a company
+
+Find the company's careers page. If its URL is `boards.greenhouse.io/<slug>`, `jobs.lever.co/<slug>`, `jobs.ashbyhq.com/<slug>` or `apply.workable.com/<slug>`, add the slug to that list in `companies.json` (or `{"slug": ..., "name": ...}` when the board doesn't give the name). Then check it with `python -m scripts.ingest --source greenhouse --dry-run --all`, and add the source to `INGEST_SOURCES` to schedule it.
+
+### Adding a source
+
+1. Write an adapter in `backend/app/ingest/sources/`: a class with a stable `name` (stored in `jobs.source`), a `description`, and `async def fetch(self, http) -> list[RawPosting]`. Optionally add `min_hours_between_runs` to respect the board's limits, and `enrich(http, posting)` to fetch a full description. Set `remote_scope` or `eligible` on a posting only when the board knows better than the text rules.
+2. Register it in `REGISTRY` in `sources/__init__.py`, and give it a display name in `frontend/src/lib/jobLabels.ts`.
+3. Test it against a saved response in `backend/tests/fixtures/ingest/` (see `test_sources.py`), never the live site.
+4. Run `--dry-run --all` on the real thing, then add it to `INGEST_SOURCES`.
+
+For a new kind of alert email, add a parser in `backend/app/ingest/alerts/parsers/` keyed by the sender's domain, and test it on a scrubbed sample with no personal details.
 
 ## Data model
 
 - **master_cvs**: versioned and append-only. The whole CV is stored in `data` (JSONB), validated by `app/schemas/master_cv.py`. Each highlight has a stable `id`. A partial unique index allows only one `is_active` row.
-- **jobs**: the daily queue. Columns are title, company, description, source URL (unique, for dedupe), `dedupe_key` (company + title, for duplicates across sources), the ingestion fields `external_id`, `posted_at`, `employment_type`, `remote_scope` and `ingest_meta`, `status` (`queued → analyzing → in_review → approved | rejected | failed`) and `fetched_on`.
+- **jobs**: the daily queue. Columns are title, company, description, source URL (unique, for dedupe), `dedupe_key` (company + title, for duplicates across sources), the ingestion fields `external_id`, `posted_at`, `employment_type`, `remote_scope`, `prefilter_score` and `ingest_meta`, `status` (`queued → analyzing → in_review → approved | rejected | failed`) and `fetched_on`.
 - **ingest_runs**: one row per source per ingestion run, with its counts and any error.
+- **alert_emails**: the alert emails already read (Message-ID, board, received time, posting count), so none is read twice.
 - **tailored_drafts**: one row per LLM generation. A regeneration adds revision N+1. `ai_output` is the raw LLM response and is never changed. `content` holds your edits, and the PDF is rendered from it. Both follow `app/schemas/tailoring.py`. Each bullet cites the master-CV highlight ids it came from (`source_ids`), so the reviewer can check every claim. Only one draft per job can be approved.
 
 ## Schema changes

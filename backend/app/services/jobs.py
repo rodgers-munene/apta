@@ -1,7 +1,7 @@
 import re
 import uuid
 from dataclasses import dataclass
-from datetime import date
+from datetime import date, datetime, timedelta, timezone
 from urllib.parse import parse_qsl, urlencode, urlsplit, urlunsplit
 
 from sqlalchemy import Select, func, or_, select
@@ -101,12 +101,22 @@ async def get_row(session: AsyncSession, job_id: uuid.UUID) -> JobRow | None:
     return JobRow(*row) if row else None
 
 
+async def source_counts(session: AsyncSession) -> list[tuple[str, int]]:
+    """Every source that has jobs, most jobs first."""
+    n = func.count(Job.id)
+    rows = await session.execute(select(Job.source, n).group_by(Job.source).order_by(n.desc(), Job.source))
+    return [(src, count) for src, count in rows.all()]
+
+
 async def list_jobs(
     session: AsyncSession,
     *,
     statuses: list[JobStatus] | None = None,
     fetched_on: date | None = None,
     q: str | None = None,
+    sources: list[str] | None = None,
+    new_within_hours: int | None = None,
+    now: datetime | None = None,
     sort: JobSort = JobSort.fetched_on,
     order: SortOrder = SortOrder.desc,
     limit: int = 50,
@@ -120,6 +130,11 @@ async def list_jobs(
     if q:
         pattern = f"%{q}%"
         filters.append(or_(Job.title.ilike(pattern), Job.company.ilike(pattern)))
+    if sources:
+        filters.append(Job.source.in_(sources))
+    if new_within_hours:
+        since = (now or datetime.now(timezone.utc)) - timedelta(hours=new_within_hours)
+        filters.append(Job.created_at >= since)
 
     total = await session.scalar(select(func.count(Job.id)).where(*filters)) or 0
 

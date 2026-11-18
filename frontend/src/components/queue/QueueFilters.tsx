@@ -4,13 +4,16 @@ import { forwardRef, useEffect, useState } from "react";
 
 import { Button, cn, Kbd } from "@/components/ui";
 
-import { STATUSES, type QueueParams } from "./useQueueParams";
+import { sourceLabel } from "@/lib/jobLabels";
+import { useJobSources } from "@/lib/queries";
+
+import { isFiltered, NO_FILTERS, STATUSES, type QueueParams } from "./useQueueParams";
 
 const label = (s: string) => s.replace("_", " ");
 
 type Props = { params: QueueParams; update: (p: Partial<QueueParams>) => void };
 
-/** Status chips, a date picker and a search box. `ref` is the search input (`/` focuses it). */
+/** Status chips, "new", source and date filters, and a search box. `ref` is the search input (`/` focuses it). */
 export const QueueFilters = forwardRef<HTMLInputElement, Props>(function QueueFilters({ params, update }, ref) {
   // Search is typed locally and pushed to the URL after a pause.
   const [q, setQ] = useState(params.q ?? "");
@@ -23,7 +26,13 @@ export const QueueFilters = forwardRef<HTMLInputElement, Props>(function QueueFi
   const toggle = (s: (typeof STATUSES)[number]) =>
     update({ status: params.status.includes(s) ? params.status.filter((x) => x !== s) : [...params.status, s] });
 
-  const filtered = params.status.length > 0 || !!params.fetched_on || !!params.q;
+  const filtered = isFiltered(params);
+  const sources = useJobSources();
+  const chip = (on: boolean) =>
+    cn(
+      "h-6 rounded-full border px-2 text-xs",
+      on ? "border-accent bg-accent/10 text-fg" : "border-border text-fg-muted hover:text-fg",
+    );
 
   return (
     <div className="flex flex-wrap items-center gap-2 border-b border-border px-4 py-1.5">
@@ -37,16 +46,41 @@ export const QueueFilters = forwardRef<HTMLInputElement, Props>(function QueueFi
               aria-pressed={on}
               onClick={() => toggle(s)}
               onMouseDown={(e) => e.preventDefault()} // keep focus on the page for shortcuts
-              className={cn(
-                "h-6 rounded-full border px-2 text-xs",
-                on ? "border-accent bg-accent/10 text-fg" : "border-border text-fg-muted hover:text-fg",
-              )}
+              className={chip(on)}
             >
               {label(s)}
             </button>
           );
         })}
       </div>
+      <button
+        type="button"
+        aria-pressed={params.fresh}
+        onClick={() => update({ fresh: !params.fresh })}
+        onMouseDown={(e) => e.preventDefault()}
+        className={chip(params.fresh)}
+        title="Jobs added in the last 24 hours"
+      >
+        new since yesterday
+      </button>
+      <label className="flex items-center gap-1.5 text-xs text-fg-muted">
+        Source
+        <select
+          value={params.source.length === 1 ? params.source[0] : ""}
+          onChange={(e) => update({ source: e.target.value ? [e.target.value] : [] })}
+          className="h-6 rounded border border-border bg-bg px-1 text-xs text-fg"
+        >
+          <option value="">All</option>
+          {(sources.data ?? []).map((s) => (
+            <option key={s.source} value={s.source}>
+              {sourceLabel(s.source)} ({s.count})
+            </option>
+          ))}
+          {params.source.length === 1 && !sources.data?.some((s) => s.source === params.source[0]) && (
+            <option value={params.source[0]}>{sourceLabel(params.source[0])}</option>
+          )}
+        </select>
+      </label>
       <label className="flex items-center gap-1.5 text-xs text-fg-muted">
         Fetched
         <input
@@ -75,7 +109,7 @@ export const QueueFilters = forwardRef<HTMLInputElement, Props>(function QueueFi
         <Kbd keys="/" className="pointer-events-none absolute top-0.5 right-1" />
       </div>
       {filtered && (
-        <Button size="sm" variant="ghost" onClick={() => update({ status: [], fetched_on: undefined, q: undefined })}>
+        <Button size="sm" variant="ghost" onClick={() => update(NO_FILTERS)}>
           Clear
         </Button>
       )}

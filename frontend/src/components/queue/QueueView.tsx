@@ -12,7 +12,7 @@ import type { JobListItem, JobSort } from "@/lib/types";
 import { JobTable } from "./JobTable";
 import { NewJobDialog } from "./NewJobDialog";
 import { QueueFilters } from "./QueueFilters";
-import { DEFAULT_ORDER, useQueueParams } from "./useQueueParams";
+import { DEFAULT_ORDER, isFiltered, NO_FILTERS, useQueueParams } from "./useQueueParams";
 
 /**
  * The job queue: filter, sort and triage with the keyboard.
@@ -97,7 +97,7 @@ export function QueueView() {
   );
 
   const data = jobs.data;
-  const filtered = params.status.length > 0 || !!params.fetched_on || !!params.q;
+  const filtered = isFiltered(params);
 
   return (
     <div className="flex h-full flex-col">
@@ -141,7 +141,7 @@ export function QueueView() {
             <StatePanel
               title="No jobs match these filters."
               actions={
-                <Button size="sm" onClick={() => update({ status: [], fetched_on: undefined, q: undefined })}>
+                <Button size="sm" onClick={() => update(NO_FILTERS)}>
                   Clear filters
                 </Button>
               }

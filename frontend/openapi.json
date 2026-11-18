@@ -216,7 +216,7 @@
           "jobs"
         ],
         "summary": "List Jobs",
-        "description": "The job queue without descriptions. Filter by status, date or text (`q`), sort by date, company or match score, and page with limit/offset.",
+        "description": "The job queue without descriptions. Filter by status, date, source, age or text (`q`), sort by date, company or a score, and page with limit/offset.",
         "operationId": "list_jobs_jobs_get",
         "parameters": [
           {
@@ -275,6 +275,47 @@
               "title": "Q"
             },
             "description": "Case-insensitive match on title or company."
+          },
+          {
+            "name": "source",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "array",
+                  "items": {
+                    "type": "string"
+                  }
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Repeat to filter by several (see GET /jobs/sources).",
+              "title": "Source"
+            },
+            "description": "Repeat to filter by several (see GET /jobs/sources)."
+          },
+          {
+            "name": "new_within_hours",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "integer",
+                  "maximum": 720,
+                  "minimum": 1
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Only jobs added in the last N hours (24 = new since yesterday).",
+              "title": "New Within Hours"
+            },
+            "description": "Only jobs added in the last N hours (24 = new since yesterday)."
           },
           {
             "name": "sort",
@@ -378,6 +419,32 @@
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/jobs/sources": {
+      "get": {
+        "tags": [
+          "jobs"
+        ],
+        "summary": "List Job Sources",
+        "description": "Every source that has jobs, with how many, for the queue's source filter.",
+        "operationId": "list_job_sources_jobs_sources_get",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/JobSourceCount"
+                  },
+                  "type": "array",
+                  "title": "Response List Job Sources Jobs Sources Get"
                 }
               }
             }
@@ -2178,6 +2245,22 @@
             "title": "Prefilter Score",
             "description": "Ingestion's 0-100 pre-filter score (no LLM); ingest_meta.score says why."
           },
+          "prefilter_why": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Prefilter Why",
+            "description": "One reason per part of the pre-filter score (ingest_meta.score.why)."
+          },
+          "rejected_because": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Rejected Because",
+            "description": "Why ingestion stored the job as rejected (ingest_meta.rejected_because)."
+          },
           "match_score": {
             "anyOf": [
               {
@@ -2358,6 +2441,22 @@
             "title": "Prefilter Score",
             "description": "Ingestion's 0-100 pre-filter score (no LLM); ingest_meta.score says why."
           },
+          "prefilter_why": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Prefilter Why",
+            "description": "One reason per part of the pre-filter score (ingest_meta.score.why)."
+          },
+          "rejected_because": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Rejected Because",
+            "description": "Why ingestion stored the job as rejected (ingest_meta.rejected_because)."
+          },
           "match_score": {
             "anyOf": [
               {
@@ -2422,6 +2521,24 @@
           "company"
         ],
         "title": "JobSort"
+      },
+      "JobSourceCount": {
+        "properties": {
+          "source": {
+            "type": "string",
+            "title": "Source"
+          },
+          "count": {
+            "type": "integer",
+            "title": "Count"
+          }
+        },
+        "type": "object",
+        "required": [
+          "source",
+          "count"
+        ],
+        "title": "JobSourceCount"
       },
       "JobStatus": {
         "type": "string",

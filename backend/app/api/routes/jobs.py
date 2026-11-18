@@ -16,6 +16,7 @@ from app.schemas.job import (
     JobPage,
     JobRead,
     JobSort,
+    JobSourceCount,
     JobUpdate,
     SortOrder,
     TailorRequest,
@@ -28,9 +29,20 @@ from app.services.jobs import JobConflict, JobRow
 router = APIRouter(prefix="/jobs", tags=["jobs"])
 
 
+def _strings(value: object) -> list[str]:
+    return [str(v) for v in value] if isinstance(value, list) else []
+
+
 def _build[T: JobListItem](schema: type[T], row: JobRow) -> T:
+    meta = row.job.ingest_meta or {}
+    score = meta.get("score")
     return schema.model_validate(row.job, from_attributes=True).model_copy(
-        update={"match_score": row.match_score, "revision_count": row.revision_count}
+        update={
+            "match_score": row.match_score,
+            "revision_count": row.revision_count,
+            "prefilter_why": _strings(score.get("why")) if isinstance(score, dict) else [],
+            "rejected_because": _strings(meta.get("rejected_because")),
+        }
     )
 
 
@@ -54,18 +66,28 @@ async def list_jobs(
     status_: list[JobStatus] | None = Query(None, alias="status", description="Repeat to filter by several."),
     fetched_on: date | None = None,
     q: str | None = Query(None, min_length=1, description="Case-insensitive match on title or company."),
+    source: list[str] | None = Query(None, description="Repeat to filter by several (see GET /jobs/sources)."),
+    new_within_hours: int | None = Query(
+        None, ge=1, le=24 * 30, description="Only jobs added in the last N hours (24 = new since yesterday)."
+    ),
     sort: JobSort = JobSort.fetched_on,
     order: SortOrder = SortOrder.desc,
     limit: int = Query(50, ge=1, le=200),
     offset: int = Query(0, ge=0),
     session: AsyncSession = Depends(get_session),
 ) -> JobPage:
-    """The job queue without descriptions. Filter by status, date or text (`q`), sort by date, company or match score, and page with limit/offset."""
+    """The job queue without descriptions. Filter by status, date, source, age or text (`q`), sort by date, company or a score, and page with limit/offset."""
     rows, total = await job_service.list_jobs(
-        session, statuses=status_, fetched_on=fetched_on, q=q,
+        session, statuses=status_, fetched_on=fetched_on, q=q, sources=source, new_within_hours=new_within_hours,
         sort=sort, order=order, limit=limit, offset=offset,
     )
     return JobPage(items=[_list_item(r) for r in rows], total=total, limit=limit, offset=offset)
+
+
+@router.get("/sources", response_model=list[JobSourceCount])
+async def list_job_sources(session: AsyncSession = Depends(get_session)) -> list[JobSourceCount]:
+    """Every source that has jobs, with how many, for the queue's source filter."""
+    return [JobSourceCount(source=s, count=n) for s, n in await job_service.source_counts(session)]
 
 
 @router.post(
