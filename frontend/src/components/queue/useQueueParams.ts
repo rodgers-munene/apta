@@ -9,13 +9,14 @@ import type { JobsParams } from "@/lib/queries";
 import type { JobSort, JobStatus, SortOrder } from "@/lib/types";
 
 export const STATUSES: readonly JobStatus[] = ["queued", "analyzing", "in_review", "failed", "approved", "rejected"];
-const SORTS: readonly JobSort[] = ["fetched_on", "created_at", "match_score", "company"];
+const SORTS: readonly JobSort[] = ["fetched_on", "created_at", "match_score", "prefilter_score", "company"];
 
 /** First click on a column sorts in its natural direction. */
 export const DEFAULT_ORDER: Record<JobSort, SortOrder> = {
   fetched_on: "desc",
   created_at: "desc",
   match_score: "desc",
+  prefilter_score: "desc",
   company: "asc",
 };
 

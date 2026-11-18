@@ -362,6 +362,8 @@ async def test_api_lists_sources_and_runs_one(client: AsyncClient, session, fake
     [job] = (await client.get("/jobs")).json()["items"]
     assert (job["source"], job["remote_scope"]) == ("fake", "onsite")
     detail = (await client.get(f"/jobs/{job['id']}")).json()
+    score = detail["ingest_meta"].pop("score")
+    assert score["total"] == job["prefilter_score"] and score["threshold"] == 0 and len(score["why"]) == 5
     assert detail["ingest_meta"] == {
         "source": "fake", "raw_location": "Nairobi", "remote_eligible": True, "remote_why": "remote from Nairobi",
     }

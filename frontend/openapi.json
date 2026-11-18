@@ -1822,7 +1822,13 @@
           },
           "new": {
             "type": "integer",
-            "title": "New"
+            "title": "New",
+            "description": "Stored as queued."
+          },
+          "rejected": {
+            "type": "integer",
+            "title": "Rejected",
+            "description": "Stored as rejected: below the score threshold or a search.json filter."
           },
           "duplicate": {
             "type": "integer",
@@ -1861,6 +1867,7 @@
           "finished_at",
           "fetched",
           "new",
+          "rejected",
           "duplicate",
           "filtered",
           "errors",
@@ -2159,6 +2166,18 @@
               }
             ]
           },
+          "prefilter_score": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Prefilter Score",
+            "description": "Ingestion's 0-100 pre-filter score (no LLM); ingest_meta.score says why."
+          },
           "match_score": {
             "anyOf": [
               {
@@ -2327,6 +2346,18 @@
               }
             ]
           },
+          "prefilter_score": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Prefilter Score",
+            "description": "Ingestion's 0-100 pre-filter score (no LLM); ingest_meta.score says why."
+          },
           "match_score": {
             "anyOf": [
               {
@@ -2387,6 +2418,7 @@
           "fetched_on",
           "created_at",
           "match_score",
+          "prefilter_score",
           "company"
         ],
         "title": "JobSort"

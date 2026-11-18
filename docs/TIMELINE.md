@@ -333,6 +333,22 @@ Rules for every source:
   - The rest are stored as `rejected` with the reasons in `ingest_meta`, so `x` brings one back if the filter was wrong, and the threshold can be tuned from real data.
 - **Optional auto-tailor:** the top N new jobs (default 0, i.e. off) are tailored automatically each morning. The run stops before Groq's daily token limit.
 - **Done when:** on a week of recorded postings, the filter keeps the jobs you would have picked. You check this against your own labels (aim: few good jobs dropped, under half of what is queued poor). No Groq call is spent on a filtered-out job.
+- Done (2026-11-18):
+  - **Score** (`app/ingest/scoring.py`), out of 100 with the weights in `search.json`:
+    - skills 40: a tech vocabulary of about 100 terms (case-sensitive where the word is ambiguous: Go, REST, Spark). Terms under "nice to have" headings, or in "… is a plus" sentences, count half. With few terms the part leans towards 50, and jobs flagged `needs_description` get 50 ("not judged").
+    - title 25: word overlap with `target_titles` (or the CV's job titles), treating engineer and developer alike. "Engineer" alone (a lubes or survey engineer) counts only as a related role, and support, sales, interviewer, trainer and similar titles get 10.
+    - seniority 15: the level in the title against `levels`, and "N+ years" against your experience.
+    - freshness 10 (full marks up to 3 days, falling to half at 14) and remote 10 (eligible, unclear or not open).
+    - Each part's reason is kept, and shown as the "why".
+  - **`search.json`** (gitignored; `data/search.example.json` committed): threshold, target titles, levels, years, blocked titles and keywords, companies to skip, oldest posting allowed, employment types, and extra or ignored skills. A missing file rejects nothing. A broken one fails the run instead of letting everything through.
+  - **Runner:** hard filters run before enrich, so a filtered posting costs no page fetch. Every new job stores `prefilter_score`, with the parts in `ingest_meta.score`. Rejected jobs get `status=rejected` and `ingest_meta.rejected_because`. `ingest_runs.rejected` counts them, and a rejected posting that comes back is a duplicate, not a new job.
+  - **Auto-tailor** (`app/ingest/auto_tailor.py`, `AUTO_TAILOR_TOP_N`, default 0): runs in the worker after each scheduled ingest. It takes up to N queued jobs per day, best score first, one at a time and a minute apart, and stops when the last 24 hours' draft tokens plus an estimate for the next job would pass `GROQ_DAILY_TOKEN_LIMIT`. It only looks at `queued` jobs, so rejected jobs never reach Groq.
+  - **Labelling:** `scripts.ingest --save data/eval/postings` records what each run fetched. `scripts.score_check` rescores the recordings with the current settings, writes a labels CSV to fill in with y/n, and prints a threshold sweep: queued, good kept, good dropped, and the poor share.
+  - The queue API can sort by `prefilter_score`. Migration `e4b19c7d2a58` adds `jobs.prefilter_score` and `ingest_runs.rejected`.
+- Verified:
+  - 283 backend tests passed (1 skipped). New: `test_scoring.py`. It covers the vocabulary, weighting, titles, levels, years, hard filters, the threshold and search-file errors, and checks that the runner stores rejected jobs with reasons, repost duplicates, restore with `x`, and skips enrich for filtered postings. It also tests auto-tailor: off by default, top N through the real pipeline with a fake LLM, and the stop at the token limit. `openapi.json` and the frontend types were regenerated; typecheck and lint are clean.
+  - A live dry run on the remote sources and JobIndex, with the real CV, recorded 125 postings. With the threshold at 55, 73 would be queued. Close matches scored 60–80; DevOps, data and other neighbouring roles scored 50–60; support, sales and non-software engineering roles scored under 55.
+  - Still open: the label check needs a week of `--save` recordings and your y/n labels, then a threshold from the sweep.
 
 ### Day 20: Dashboard and polish
 - **Queue:** a Source column and filter; the pre-filter score next to the match score; a "why" tooltip with the reasons; and a "New since yesterday" view.

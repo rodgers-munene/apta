@@ -1,0 +1,17 @@
+{
+  "_comment": "Copy to search.json (gitignored) and adjust. Every ingested posting gets a 0-100 score from your CV and these settings; below `threshold`, or caught by a filter below, it is stored as rejected (x in the queue brings it back). Without search.json nothing is rejected. Check a threshold with scripts.score_check.",
+  "threshold": 55,
+  "target_titles": ["Backend Engineer", "Software Engineer", "Python Developer", "Full Stack Developer"],
+  "levels": ["mid", "senior"],
+  "_years_experience": "Leave out to count from the CV's first role; set it when that role isn't relevant.",
+  "years_experience": null,
+  "blocked_titles": ["senior staff", "principal", "director", "intern"],
+  "blocked_keywords": ["security clearance", "us citizens only"],
+  "skip_companies": [],
+  "max_age_days": 21,
+  "employment_types": {"full_time": true, "part_time": true, "contract": true, "internship": false},
+  "_skills": "extra_skills count as CV skills; ignore_skills are CV skills that shouldn't count.",
+  "extra_skills": [],
+  "ignore_skills": [],
+  "weights": {"skills": 40, "title": 25, "seniority": 15, "freshness": 10, "remote": 10}
+}

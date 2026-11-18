@@ -3,7 +3,7 @@ import uuid
 from datetime import date, datetime
 from typing import TYPE_CHECKING, Any
 
-from sqlalchemy import Date, DateTime, Enum, Index, String, Text, UniqueConstraint, func, text
+from sqlalchemy import Date, DateTime, Enum, Index, SmallInteger, String, Text, UniqueConstraint, func, text
 from sqlalchemy.dialects.postgresql import JSONB, UUID
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
@@ -76,6 +76,8 @@ class Job(Base, TimestampMixin):
     ingest_meta: Mapped[dict[str, Any]] = mapped_column(
         JSONB, nullable=False, server_default=text("'{}'::jsonb"), default=dict
     )
+    # Pre-filter score 0-100 from ingestion (details in ingest_meta.score); null for jobs added by hand.
+    prefilter_score: Mapped[int | None] = mapped_column(SmallInteger)
     # Normalised "company|title", to spot one role posted on several boards (see services.jobs.dedupe_key).
     dedupe_key: Mapped[str | None] = mapped_column(String(500))
 

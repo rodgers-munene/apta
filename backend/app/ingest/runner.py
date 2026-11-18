@@ -1,4 +1,8 @@
-"""Fetch -> normalise -> filter -> dedupe -> insert, with one `ingest_runs` row per source.
+"""Fetch -> normalise -> filter -> dedupe -> score -> insert, with one `ingest_runs` row per source.
+
+Filtered postings (too old, off-topic title, not open to Kenya) and duplicates are not stored.
+The rest are scored (app.ingest.scoring) and stored: `queued` at or above the search.json
+threshold, `rejected` below it or on a hard filter, with the reasons in ingest_meta.
 
 A run has two steps, like tailoring: `claim` (fast, in the request: refuses when another
 run is in progress and records the runs as started) and `process` (slow, in the
@@ -22,7 +26,10 @@ from sqlalchemy.dialects.postgresql import insert
 from app.core.config import get_settings
 from app.ingest.base import RawPosting, Source
 from app.ingest.remote import classify
-from app.models import IngestRun, Job
+from app.ingest.scoring import Scorer, SearchFileError, load_prefs
+from app.models import IngestRun, Job, JobStatus
+from app.schemas.master_cv import MasterCVData
+from app.services import master_cv as cv_service
 from app.services.jd_clean import html_to_text
 from app.services.jobs import dedupe_key, normalize_url, same_role
 from app.services.pipeline import SessionFactory
@@ -30,7 +37,7 @@ from app.services.pipeline import SessionFactory
 log = logging.getLogger(__name__)
 
 Trigger = Literal["schedule", "api", "cli"]
-Outcome = Literal["new", "duplicate", "filtered", "error"]
+Outcome = Literal["new", "rejected", "duplicate", "filtered", "error"]
 
 # Postgres advisory lock id for "an ingest run is being claimed" (any constant works).
 _CLAIM_LOCK = 0x41707461  # "Apta"
@@ -54,6 +61,8 @@ class PostingResult:
     job_id: uuid.UUID | None = None
     remote_scope: str | None = None
     remote_why: str | None = None
+    score: int | None = None
+    values: dict | None = field(default=None, repr=False)  # the job's columns, for new and rejected
 
 
 @dataclass
@@ -130,7 +139,8 @@ def filter_reason(values: dict, now: datetime) -> str | None:
     """Why a posting is skipped before it reaches the queue, or None to keep it.
 
     Only cheap, clear-cut rules: too old, a title with none of INGEST_TITLE_KEYWORDS, or a
-    job that can't be done from Kenya. Scoring against the CV comes on Day 19.
+    job that can't be done from Kenya. Filtered postings aren't stored; the score and the
+    search.json filters (which store the job as rejected) come after this.
     """
     settings = get_settings()
     posted = values["posted_at"]
@@ -213,8 +223,23 @@ async def _fetch(src: Source, http: httpx.AsyncClient) -> list[RawPosting]:
     return []
 
 
+async def load_scorer(session_factory: SessionFactory) -> Scorer:
+    """search.json plus the active CV. Raises SearchFileError for a broken search.json."""
+    prefs = load_prefs()
+    async with session_factory() as session:
+        row = await cv_service.get_active(session)
+    cv = MasterCVData.model_validate(row.data) if row else None
+    if cv is None:
+        log.warning("no active master CV: postings are scored without skills or CV titles")
+    return Scorer(prefs, cv)
+
+
 async def _process_one(
-    session_factory: SessionFactory, src: Source, http: httpx.AsyncClient, run_id: uuid.UUID | None
+    session_factory: SessionFactory,
+    src: Source,
+    http: httpx.AsyncClient,
+    run_id: uuid.UUID | None,
+    scorer: Scorer,
 ) -> SourceReport:
     report = SourceReport(source=src.name, run_id=run_id)
     if bind := getattr(src, "bind", None):
@@ -250,7 +275,8 @@ async def _process_one(
             res = PostingResult(values["title"], values["company"], values["source_url"], "new")
             report.results.append(res)
             verdict = await judge(session, values)
-            if verdict is None and enrich is not None and run_id is not None:
+            hard_filtered = verdict is None and bool(scorer.hard_reasons(values, now))
+            if verdict is None and not hard_filtered and enrich is not None and run_id is not None:
                 # Worth adding: let the source fill in what the listing left out, then check again
                 # (the full description can show it isn't open to Kenya after all).
                 try:
@@ -263,6 +289,14 @@ async def _process_one(
             if verdict is not None:
                 res.outcome, res.reason = verdict
                 continue
+            score = scorer.score(values, now)
+            res.score = values["prefilter_score"] = score.total
+            values["ingest_meta"] = {**values["ingest_meta"], "score": score.as_meta(scorer.prefs.threshold)}
+            if score.rejected:
+                values["status"] = JobStatus.rejected
+                values["ingest_meta"]["rejected_because"] = score.rejected
+                res.outcome, res.reason = "rejected", "; ".join(score.rejected)
+            res.values = values
             seen_keys.add(values["dedupe_key"])
             if values["source_url"]:
                 seen_urls.add(values["source_url"])
@@ -272,7 +306,7 @@ async def _process_one(
                 insert(Job).values(**values).on_conflict_do_nothing().returning(Job.id)
             )
             if job_id is None:  # another insert won the race on a unique column
-                res.outcome, res.reason = "duplicate", "already saved"
+                res.outcome, res.reason, res.score = "duplicate", "already saved", None
             else:
                 res.job_id = job_id
 
@@ -287,6 +321,7 @@ async def _process_one(
                     finished_at=func.now(),
                     fetched=report.fetched,
                     new=report.count("new"),
+                    rejected=report.count("rejected"),
                     duplicate=report.count("duplicate"),
                     filtered=report.count("filtered"),
                     errors=report.errors,
@@ -297,9 +332,9 @@ async def _process_one(
         await session.commit()
 
     log.info(
-        "ingest %s%s: fetched=%d new=%d duplicate=%d filtered=%d errors=%d%s",
+        "ingest %s%s: fetched=%d new=%d rejected=%d duplicate=%d filtered=%d errors=%d%s",
         src.name, " (dry run)" if run_id is None else "", report.fetched, report.count("new"),
-        report.count("duplicate"), report.count("filtered"), report.errors,
+        report.count("rejected"), report.count("duplicate"), report.count("filtered"), report.errors,
         f" fetch failed: {report.error}" if report.error else "",
     )
     return report
@@ -319,21 +354,32 @@ async def process(
         timeout=settings.ingest_http_timeout_s, follow_redirects=True, headers={"User-Agent": USER_AGENT}
     )
     reports = []
+
+    async def failed(src: Source, run_id: uuid.UUID | None, error: str) -> None:
+        report = SourceReport(source=src.name, run_id=run_id, error=error[:1000])
+        reports.append(report)
+        if run_id is not None:
+            async with session_factory() as session:
+                await session.execute(
+                    update(IngestRun).where(IngestRun.id == run_id)
+                    .values(finished_at=func.now(), errors=1, error=report.error, ok=False)
+                )
+                await session.commit()
+
     try:
+        try:
+            scorer = await load_scorer(session_factory)
+        except SearchFileError as e:  # don't queue everything unfiltered; say why each run failed
+            log.error("ingest: %s", e)
+            for src, run_id in zip(sources, run_ids, strict=True):
+                await failed(src, run_id, str(e))
+            return reports
         for src, run_id in zip(sources, run_ids, strict=True):
             try:
-                reports.append(await _process_one(session_factory, src, http, run_id))
+                reports.append(await _process_one(session_factory, src, http, run_id, scorer))
             except Exception as e:  # a bug or DB error in one source: record it and move on
                 log.exception("ingest %s crashed", src.name)
-                report = SourceReport(source=src.name, run_id=run_id, error=f"{type(e).__name__}: {e}"[:1000])
-                reports.append(report)
-                if run_id is not None:
-                    async with session_factory() as session:
-                        await session.execute(
-                            update(IngestRun).where(IngestRun.id == run_id)
-                            .values(finished_at=func.now(), errors=1, error=report.error, ok=False)
-                        )
-                        await session.commit()
+                await failed(src, run_id, f"{type(e).__name__}: {e}")
     finally:
         if own:
             await http.aclose()

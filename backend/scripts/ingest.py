@@ -4,17 +4,20 @@
     python -m scripts.ingest --source sample     # run one source (repeatable)
     python -m scripts.ingest --dry-run           # show what would be added; writes nothing
     python -m scripts.ingest --dry-run --all     # ...including each filtered-out posting and why
+    python -m scripts.ingest --dry-run --save data/eval/postings   # also record them for scripts.score_check
     python -m scripts.ingest --list              # list the sources
     python -m scripts.ingest --loop              # the worker: run on the schedule, forever
 """
 
 import argparse
 import asyncio
+import json
 import logging
 import re
 import sys
 from collections import Counter
 from datetime import datetime, timezone
+from pathlib import Path
 
 from app.core.config import get_settings
 from app.ingest import runner
@@ -34,18 +37,22 @@ def _reason_kind(reason: str) -> str:
 def print_report(reports: list[runner.SourceReport], dry_run: bool, show_all: bool = False) -> None:
     for rep in reports:
         head = f"{rep.source}: fetched {rep.fetched}, " + ", ".join(
-            f"{rep.count(o)} {'would be new' if dry_run and o == 'new' else o}"
-            for o in ("new", "duplicate", "filtered", "error")
+            f"{rep.count(o)} {'would be ' + o if dry_run and o in ('new', 'rejected') else o}"
+            for o in ("new", "rejected", "duplicate", "filtered", "error")
         )
         print(head)
         if rep.error:
             print(f"  fetch failed: {rep.error}")
         lines: Counter[str] = Counter()
-        for r in rep.results:
+        # Stored postings best first; the rest in the order they came.
+        results = sorted(rep.results, key=lambda r: -(r.score if r.score is not None else 101))
+        for r in results:
             if r.outcome == "filtered" and not show_all:
                 continue
+            score = f"{r.score:3d} " if r.score is not None else "    "
             scope = f" [{r.remote_scope}: {r.remote_why}]" if r.remote_scope and r.outcome == "new" else ""
-            lines[f"  [{r.outcome:9}] {r.title} | {r.company}{scope}" + (f"  ({r.reason})" if r.reason else "")] += 1
+            line = f"  [{r.outcome:9}] {score}{r.title} | {r.company}{scope}" + (f"  ({r.reason})" if r.reason else "")
+            lines[line] += 1
         for line, n in lines.items():  # in first-seen order; an aggregator can list one role dozens of times
             print(line + (f"  x{n}" if n > 1 else ""))
         if not show_all and rep.count("filtered"):
@@ -53,7 +60,22 @@ def print_report(reports: list[runner.SourceReport], dry_run: bool, show_all: bo
             print("  filtered: " + "; ".join(f"{n} {k}" for k, n in kinds.most_common()) + "  (--all lists them)")
 
 
-async def run_once(names: list[str], *, dry_run: bool, trigger: runner.Trigger, show_all: bool = False) -> int:
+def save_postings(reports: list[runner.SourceReport], out_dir: Path) -> Path:
+    """Append this run's stored-or-would-be-stored postings to <out_dir>/<date>.jsonl."""
+    out_dir.mkdir(parents=True, exist_ok=True)
+    now = datetime.now(timezone.utc)
+    path = out_dir / f"{now:%Y-%m-%d}.jsonl"
+    with path.open("a") as f:
+        for rep in reports:
+            for r in rep.results:
+                if r.values is not None:
+                    f.write(json.dumps({"seen_at": now.isoformat(), "values": r.values}, default=str) + "\n")
+    return path
+
+
+async def run_once(
+    names: list[str], *, dry_run: bool, trigger: runner.Trigger, show_all: bool = False, save: Path | None = None
+) -> int:
     from app.db.session import SessionLocal, engine
 
     try:
@@ -69,11 +91,15 @@ async def run_once(names: list[str], *, dry_run: bool, trigger: runner.Trigger, 
     finally:
         await engine.dispose()
     print_report(reports, dry_run, show_all)
+    if save:
+        print(f"saved to {save_postings(reports, save)}")
     return 0
 
 
 async def loop() -> None:
     from app.db.session import SessionLocal
+    from app.ingest.auto_tailor import auto_tailor
+    from app.services.groq_client import GroqClient
 
     s = get_settings()
     log.info(
@@ -95,6 +121,11 @@ async def loop() -> None:
             await runner.run(SessionLocal, [get_source(n) for n in names], trigger="schedule")
         except Exception:  # keep the worker alive; the next slot tries again
             log.exception("scheduled run failed")
+        try:
+            if tailored := await auto_tailor(SessionLocal, GroqClient):
+                log.info("auto-tailored %d job(s)", len(tailored))
+        except Exception:
+            log.exception("auto-tailor failed")
 
 
 def main() -> int:
@@ -104,6 +135,7 @@ def main() -> int:
     ap.add_argument("--list", action="store_true", help="list the sources and exit")
     ap.add_argument("--loop", action="store_true", help="run on the schedule forever (the worker)")
     ap.add_argument("--all", action="store_true", help="also list each filtered-out posting")
+    ap.add_argument("--save", type=Path, metavar="DIR", help="append the scored postings to DIR/<date>.jsonl")
     args = ap.parse_args()
     s = get_settings()
     logging.basicConfig(level=s.log_level.upper(), format="%(asctime)s %(levelname)s %(name)s: %(message)s")
@@ -120,7 +152,7 @@ def main() -> int:
     if not names:
         print("No sources: pass --source NAME or set INGEST_SOURCES. See --list.", file=sys.stderr)
         return 2
-    return asyncio.run(run_once(names, dry_run=args.dry_run, trigger="cli", show_all=args.all))
+    return asyncio.run(run_once(names, dry_run=args.dry_run, trigger="cli", show_all=args.all, save=args.save))
 
 
 if __name__ == "__main__":

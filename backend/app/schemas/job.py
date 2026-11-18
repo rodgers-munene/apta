@@ -58,6 +58,9 @@ class JobListItem(BaseModel):
     posted_at: datetime | None = None
     employment_type: str | None = None
     remote_scope: RemoteScope | None = None
+    prefilter_score: int | None = Field(
+        default=None, description="Ingestion's 0-100 pre-filter score (no LLM); ingest_meta.score says why."
+    )
     # From the latest non-superseded draft; null until the job is tailored.
     match_score: int | None = None
     revision_count: int = 0
@@ -87,6 +90,7 @@ class JobSort(str, Enum):
     fetched_on = "fetched_on"
     created_at = "created_at"
     match_score = "match_score"
+    prefilter_score = "prefilter_score"
     company = "company"
 
 

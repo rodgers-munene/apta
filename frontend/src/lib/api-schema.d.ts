@@ -709,8 +709,16 @@ export interface components {
             finished_at: string | null;
             /** Fetched */
             fetched: number;
-            /** New */
+            /**
+             * New
+             * @description Stored as queued.
+             */
             new: number;
+            /**
+             * Rejected
+             * @description Stored as rejected: below the score threshold or a search.json filter.
+             */
+            rejected: number;
             /** Duplicate */
             duplicate: number;
             /** Filtered */
@@ -824,6 +832,11 @@ export interface components {
             /** Employment Type */
             employment_type?: string | null;
             remote_scope?: components["schemas"]["RemoteScope"] | null;
+            /**
+             * Prefilter Score
+             * @description Ingestion's 0-100 pre-filter score (no LLM); ingest_meta.score says why.
+             */
+            prefilter_score?: number | null;
             /** Match Score */
             match_score?: number | null;
             /**
@@ -883,6 +896,11 @@ export interface components {
             /** Employment Type */
             employment_type?: string | null;
             remote_scope?: components["schemas"]["RemoteScope"] | null;
+            /**
+             * Prefilter Score
+             * @description Ingestion's 0-100 pre-filter score (no LLM); ingest_meta.score says why.
+             */
+            prefilter_score?: number | null;
             /** Match Score */
             match_score?: number | null;
             /**
@@ -904,7 +922,7 @@ export interface components {
          * JobSort
          * @enum {string}
          */
-        JobSort: "fetched_on" | "created_at" | "match_score" | "company";
+        JobSort: "fetched_on" | "created_at" | "match_score" | "prefilter_score" | "company";
         /**
          * JobStatus
          * @enum {string}

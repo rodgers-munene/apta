@@ -96,3 +96,12 @@ async def client(session: AsyncSession) -> AsyncIterator[AsyncClient]:
 def cv_data() -> dict:
     """The committed example CV (fictional), never the real one."""
     return json.loads((BACKEND_DIR / "data" / "master_cv.example.json").read_text())
+
+
+@pytest.fixture(autouse=True)
+def no_search_file(monkeypatch, tmp_path):
+    """Your data/search.json never reaches tests; a test that wants one writes its own."""
+    monkeypatch.setenv("INGEST_SEARCH_FILE", str(tmp_path / "no-search.json"))
+    get_settings.cache_clear()
+    yield
+    get_settings.cache_clear()

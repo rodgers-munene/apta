@@ -129,6 +129,7 @@ async def list_jobs(
         JobSort.created_at: Job.created_at,
         JobSort.company: func.lower(Job.company),
         JobSort.match_score: stmt.selected_columns.match_score,
+        JobSort.prefilter_score: Job.prefilter_score,
     }[sort]
     primary = sort_col.asc() if order is SortOrder.asc else sort_col.desc()
     stmt = stmt.order_by(primary.nulls_last(), Job.created_at.desc(), Job.id).limit(limit).offset(offset)

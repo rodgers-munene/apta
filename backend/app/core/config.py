@@ -41,8 +41,8 @@ class Settings(BaseSettings):
     ingest_dedupe_days: int = 30  # same company + title within this window = duplicate
     ingest_http_timeout_s: float = 30.0
     ingest_fetch_attempts: int = 2
-    # Cheap title pre-filter until Day 19's scoring: a posting is kept only if its title
-    # contains one of these (word starts, case-insensitive). Empty = keep every title.
+    # Cheap title filter before scoring: a posting is kept only if its title contains one of
+    # these (word starts, case-insensitive). Empty = keep every title.
     ingest_title_keywords: str = (
         "engineer,developer,software,programmer,backend,back-end,back end,full stack,full-stack,fullstack,"
         "frontend,front-end,devops,sre,python,django,fastapi,api,platform,web"
@@ -51,6 +51,14 @@ class Settings(BaseSettings):
     ingest_search_terms: str = "software engineer,developer,python,data engineer,devops"
     # Company job boards to watch (Greenhouse, Lever, Ashby, Workable); see companies.example.json.
     ingest_companies_file: str = "data/companies.json"
+    # Pre-filter score settings (threshold, target titles, hard filters); see search.example.json.
+    # No file = every posting is scored but none rejected.
+    ingest_search_file: str = "data/search.json"
+    # After each scheduled ingest, tailor the best new queued jobs, up to this many a day (0 = off).
+    auto_tailor_top_n: int = 0
+    # Groq's tokens-per-day limit for GROQ_MODEL (console.groq.com/settings/limits; 0 = no check).
+    # Auto-tailoring stops before the last 24 hours' drafts would take it over.
+    groq_daily_token_limit: int = 200000
     jobindex_url: str = "https://jobindex.space/api/v1/mcp"
     jobindex_max_details: int = 25  # full descriptions fetched per run (one call each)
     # Job alert emails (LinkedIn, Glassdoor, BrighterMonday...) read over IMAP from one label of a

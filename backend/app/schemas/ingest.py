@@ -30,7 +30,8 @@ class IngestRunRead(BaseModel):
     started_at: datetime
     finished_at: datetime | None
     fetched: int
-    new: int
+    new: int = Field(description="Stored as queued.")
+    rejected: int = Field(description="Stored as rejected: below the score threshold or a search.json filter.")
     duplicate: int
     filtered: int
     errors: int
