@@ -3,6 +3,7 @@ import { Geist, Geist_Mono } from "next/font/google";
 import Link from "next/link";
 
 import { ShortcutsButton } from "@/components/ShortcutsButton";
+import { ActivityRail, SystemStatus } from "@/components/SystemStatus";
 import "./globals.css";
 import { Providers } from "./providers";
 
@@ -19,7 +20,7 @@ export default function RootLayout({ children }: Readonly<{ children: React.Reac
     <html lang="en">
       <body className={`${geistSans.variable} ${geistMono.variable} font-sans antialiased`}>
         <Providers>
-          <header className="flex h-10 items-center gap-4 border-b border-border px-4">
+          <header className="relative flex h-10 items-center gap-4 border-b border-border px-4">
             <Link href="/" className="font-semibold">
               Apta
             </Link>
@@ -31,7 +32,9 @@ export default function RootLayout({ children }: Readonly<{ children: React.Reac
                 Ingestion
               </Link>
             </nav>
+            <SystemStatus />
             <ShortcutsButton />
+            <ActivityRail />
           </header>
           <main className="h-[calc(100vh-2.5rem)]">{children}</main>
         </Providers>

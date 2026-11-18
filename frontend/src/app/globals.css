@@ -52,3 +52,99 @@ body {
   outline: 2px solid var(--accent);
   outline-offset: 1px;
 }
+
+/* --- Mechanical layer (Day 21) ------------------------------------------------
+   Motion that says "the machine is working". Nothing here changes layout:
+   every effect is a transform, an overlay or a colour. */
+
+@keyframes apta-rail {
+  0% {
+    transform: translateX(-100%);
+  }
+  100% {
+    transform: translateX(400%);
+  }
+}
+
+@keyframes apta-scan {
+  0% {
+    transform: translateX(-120%);
+  }
+  100% {
+    transform: translateX(320%);
+  }
+}
+
+@keyframes apta-tick {
+  0% {
+    color: var(--accent);
+    text-shadow: 0 0 6px color-mix(in srgb, var(--accent) 60%, transparent);
+  }
+  100% {
+    text-shadow: none;
+  }
+}
+
+@keyframes apta-toast-in {
+  from {
+    opacity: 0;
+    transform: translateY(6px);
+  }
+}
+
+@keyframes apta-blink {
+  50% {
+    opacity: 0.4;
+  }
+}
+
+/* An indeterminate progress rail. Put it in a positioned, overflow-hidden parent. */
+.apta-rail::after {
+  content: "";
+  position: absolute;
+  inset: 0 auto 0 0;
+  width: 25%;
+  background: linear-gradient(90deg, transparent, var(--accent), transparent);
+  animation: apta-rail 1.1s cubic-bezier(0.4, 0, 0.2, 1) infinite;
+}
+
+/* A light sweeping across an element that is being worked on. */
+.apta-scan {
+  position: relative;
+  overflow: hidden;
+}
+.apta-scan::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  width: 40%;
+  background: linear-gradient(90deg, transparent, color-mix(in srgb, currentColor 22%, transparent), transparent);
+  animation: apta-scan 1.6s linear infinite;
+  pointer-events: none;
+}
+
+/* A number that just changed. Re-mount it (key={value}) to replay. */
+.apta-tick {
+  animation: apta-tick 0.9s ease-out;
+}
+
+.apta-blink {
+  animation: apta-blink 1.2s steps(2, jump-none) infinite;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .apta-rail::after,
+  .apta-scan::after,
+  .apta-tick,
+  .apta-blink,
+  [class*="apta-toast-in"] {
+    animation: none;
+  }
+  button {
+    transform: none !important;
+  }
+  .apta-rail::after {
+    width: 100%;
+    opacity: 0.5;
+  }
+}

@@ -1,6 +1,7 @@
 import type { ReactNode } from "react";
 
 import { cn } from "./cn";
+import { Spinner } from "./Spinner";
 
 type Tone = "muted" | "danger";
 
@@ -31,11 +32,7 @@ export function StatePanel({
       className={cn("grid max-w-xl gap-1.5 p-4", className)}
     >
       <p className={cn("font-medium", tone === "danger" ? "text-danger" : "text-fg-muted")}>
-        {loading && (
-          <span aria-hidden className="mr-2 inline-block animate-pulse">
-            ●
-          </span>
-        )}
+        {loading && <Spinner className="mr-2" />}
         {title}
       </p>
       {children && <div className="text-xs text-fg-muted">{children}</div>}

@@ -104,7 +104,7 @@ export function QueueView() {
       <div className="flex h-9 items-center gap-3 border-b border-border px-4">
         <h1 className="text-sm font-semibold">Queue</h1>
         {data && (
-          <span className="text-fg-muted" aria-live="polite">
+          <span key={data.total} className="apta-tick font-mono text-xs text-fg-muted tabular-nums" aria-live="polite">
             {data.items.length < data.total
               ? `${data.items.length} of ${data.total}`
               : `${data.total} ${data.total === 1 ? "job" : "jobs"}`}

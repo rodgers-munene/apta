@@ -371,13 +371,53 @@ Rules for every source:
 
 ---
 
-## Backlog (after the 3 weeks)
+## Week 5: Go live, application tracking, and a mechanical feel (Phase 5)
 
-- **Application tracking (backend):** follow what happens after a job is approved and sent. Not scheduled yet; scope to be decided when it is picked up. A likely starting point:
-  - statuses after `approved`, such as `applied → interviewing → offer | rejected | withdrawn`, with the date of each change;
-  - when and where you applied, and which draft or PDF revision was sent;
-  - notes and follow-up dates per application;
-  - `GET /applications` with filters, and counts by status for the dashboard.
+Goal: Apta runs on real mornings, its pre-filter is tuned against your own picks, and a job's story continues after you approve it. The interface feels like a machine at work, while keeping every button, shortcut and layout as it is.
+
+### Day 21: Mechanical UI (done, 2026-11-18)
+- Nothing moves: the same layout, buttons and shortcuts. Only how the interface shows that work is happening changes.
+- **Activity everywhere:** a thin activity rail under the header while any request or job is in flight, and a status readout in the header (idle, syncing, tailoring, ingesting) with a live clock.
+- **Instrument typography:** scores, counts, dates and IDs in tabular mono; column headers set like instrument labels.
+- **Tactile controls:** buttons press in, the selected row's marker slides, and counts tick when they change.
+- **Busy states:** a terminal-style spinner for loading and analyzing, and a scanning bar on a tailoring job and on a running ingest. Toasts carry a timestamp, like a log.
+- `prefers-reduced-motion` turns the motion off. No new dependencies.
+- Done (2026-11-18):
+  - `SystemStatus.tsx`: the header readout (idle, sync N, writing, tailoring N, ingesting, fault) and a clock, read from the query cache with no requests of its own. `ActivityRail` runs along the header's bottom edge while anything is in flight.
+  - `Spinner` (braille frames) replaces the pulsing dot in loading panels, the "Generating a new revision…" bar and a running source. `.apta-scan` sweeps the analyzing badge and running work; `.apta-tick` glows a number when it changes (match score, run counts, the queue count).
+  - Column headers in uppercase mono; scores, counts and dates in mono. Buttons are raised keys that sink when pressed; the selected row's marker slides in. Toasts slide in with a timestamp.
+  - All motion is in `globals.css` (transforms, overlays and colour only) and is off under `prefers-reduced-motion`.
+  - Also: the posted date and an original-posting link on each line of the CLI report (`--no-links` to hide them), and Posted and ↗ columns in the queue and the rejected list.
+- Verified: typecheck and lint clean; mocked Playwright 18 passed (one cold-compile timeout passed on rerun); screenshots checked in light and dark.
+
+### Day 22: Go live
+- Sources on in `INGEST_SOURCES`; real companies in `companies.json`.
+- Glassdoor alerts replaced by Nairobi and worldwide-remote ones; LinkedIn, BrighterMonday, Fuzu and MyJobMag alerts set up.
+- Daily `--save data/eval/postings` recordings start, for Day 25.
+- Parsers for each new alert sender once its sample email arrives (scrubbed fixtures, as for Glassdoor).
+
+### Day 23: Application tracking (backend)
+- Statuses after `approved`: `applied → interviewing → offer | rejected | withdrawn`, each change dated.
+- Per application: when and where you applied, and which draft revision or PDF was sent (pinned, so later revisions don't change it).
+- Notes and follow-up dates.
+- `GET /applications` with status and date filters; counts by status.
+
+### Day 24: Application tracking (dashboard)
+- An Applications view next to Queue and Ingestion: one row per application, status chips, and follow-ups due.
+- Status changes and notes from the keyboard, as in the queue.
+- The review screen shows the application once a job is applied for.
+
+### Day 25: Tuning and exit checks
+- Label the recorded postings with `scripts.score_check` and pick the threshold from the sweep (aim: few good jobs dropped, under half of what is queued poor).
+- **Week 4 exit check** over the real mornings: the queue holds the day's relevant roles, deduplicated, and no job board was opened.
+- **Week 5 exit:** a job goes from posting to applied and on to an outcome entirely in Apta.
+
+---
+
+## Backlog
+
+- Application tracking moved to Week 5 (Days 23–24).
+- Parsers for any further alert senders, as their samples arrive.
 
 ## Risks and open questions
 

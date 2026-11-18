@@ -5,7 +5,7 @@ import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import { useEffect, useMemo, useRef, useState } from "react";
 
 import { lastQueue, parseQueueParams, toApiParams } from "@/components/queue/useQueueParams";
-import { Button, cn, Dialog, Kbd, StatePanel, StatusBadge, useToast } from "@/components/ui";
+import { Button, cn, Dialog, Kbd, Spinner, StatePanel, StatusBadge, useToast } from "@/components/ui";
 import { ApiError, isUnreachable, urls } from "@/lib/api";
 import { useHotkeys } from "@/lib/hotkeys";
 import { remoteLabel, scoreReasons, sourceLabel } from "@/lib/jobLabels";
@@ -384,7 +384,11 @@ export function ReviewView({ jobId }: { jobId: string }) {
             </p>
           )}
           {d && busy && (
-            <p className="border-b border-border bg-bg-subtle px-4 py-1.5 text-xs text-fg-muted" role="status">
+            <p
+              className="apta-scan border-b border-border bg-bg-subtle px-4 py-1.5 text-xs text-fg-muted"
+              role="status"
+            >
+              <Spinner className="mr-2" />
               Generating a new revision… it opens here, with a diff, when it&apos;s ready.
             </p>
           )}

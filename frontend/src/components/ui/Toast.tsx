@@ -5,7 +5,7 @@ import { createContext, useCallback, useContext, useMemo, useRef, useState, type
 import { cn } from "./cn";
 
 type Tone = "info" | "ok" | "error";
-type Toast = { id: number; message: string; tone: Tone };
+type Toast = { id: number; message: string; tone: Tone; at: string };
 type ToastFn = (message: string, tone?: Tone) => void;
 
 const ToastContext = createContext<ToastFn | null>(null);
@@ -25,7 +25,8 @@ export function ToastProvider({ children }: { children: ReactNode }) {
   const toast = useCallback<ToastFn>(
     (message, tone = "info") => {
       const id = ++next.current;
-      setToasts((ts) => [...ts.slice(-3), { id, message, tone }]);
+      const at = new Date().toLocaleTimeString(undefined, { hour12: false });
+      setToasts((ts) => [...ts.slice(-3), { id, message, tone, at }]);
       setTimeout(() => dismiss(id), tone === "error" ? 8000 : 4000);
     },
     [dismiss],
@@ -43,9 +44,13 @@ export function ToastProvider({ children }: { children: ReactNode }) {
             role={t.tone === "error" ? "alert" : "status"}
             className={cn(
               "pointer-events-auto flex max-w-sm items-start gap-3 rounded-md border bg-bg px-3 py-2 shadow-lg",
+              "animate-[apta-toast-in_160ms_ease-out]",
               tones[t.tone],
             )}
           >
+            <span aria-hidden className="pt-px font-mono text-[11px] text-fg-muted tabular-nums">
+              {t.at}
+            </span>
             <span className="flex-1">{t.message}</span>
             <button
               type="button"

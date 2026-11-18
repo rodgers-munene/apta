@@ -32,7 +32,7 @@ export function JobTable({ jobs, selectedId, onSelect, onOpen, sort, order, onSo
         type="button"
         onClick={() => onSort(key)}
         onMouseDown={(e) => e.preventDefault()} // don't take focus from the keyboard shortcuts
-        className={cn("inline-flex items-center gap-1 hover:text-fg", sort === key && "text-fg")}
+        className={cn("inline-flex items-center gap-1 uppercase hover:text-fg", sort === key && "text-fg")}
       >
         {label}
         <span aria-hidden className={cn("w-2", sort !== key && "invisible")}>
@@ -77,10 +77,18 @@ export function JobTable({ jobs, selectedId, onSelect, onOpen, sort, order, onSo
               <Td title={job.status === "failed" && job.error ? job.error : undefined}>
                 <StatusBadge status={job.status} />
               </Td>
-              <Td className="text-right text-fg-muted" title={scoreReasons(job)} data-testid="prefilter-score">
+              <Td
+                className="text-right font-mono text-xs text-fg-muted"
+                title={scoreReasons(job)}
+                data-testid="prefilter-score"
+              >
                 {score(job.prefilter_score)}
               </Td>
-              <Td className="text-right">{score(job.match_score)}</Td>
+              <Td className="text-right font-mono text-xs">
+                <span key={job.match_score ?? "none"} className={cn(job.match_score != null && "apta-tick")}>
+                  {score(job.match_score)}
+                </span>
+              </Td>
               <Td className="max-w-0" title={job.title}>
                 <div className="flex items-baseline">
                   <span className="truncate">{job.title}</span>
@@ -107,11 +115,15 @@ export function JobTable({ jobs, selectedId, onSelect, onOpen, sort, order, onSo
               <Td className="max-w-32 truncate text-fg-muted" title={job.source}>
                 {sourceLabel(job.source)}
               </Td>
-              <Td className="whitespace-nowrap text-fg-muted" title={posted.title} data-testid="posted">
+              <Td
+                className="font-mono text-xs whitespace-nowrap text-fg-muted"
+                title={posted.title}
+                data-testid="posted"
+              >
                 {posted.text}
               </Td>
-              <Td className="text-fg-muted">{job.fetched_on}</Td>
-              <Td className="text-right text-fg-muted">{job.revision_count}</Td>
+              <Td className="font-mono text-xs text-fg-muted">{job.fetched_on}</Td>
+              <Td className="text-right font-mono text-xs text-fg-muted">{job.revision_count}</Td>
             </Tr>
           );
         })}

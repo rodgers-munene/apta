@@ -4,7 +4,7 @@ import { useQueryClient } from "@tanstack/react-query";
 import Link from "next/link";
 import { useEffect, useRef } from "react";
 
-import { Button, cn, StatePanel, Table, TBody, Td, Th, THead, Tr, useToast } from "@/components/ui";
+import { Button, cn, Spinner, StatePanel, Table, TBody, Td, Th, THead, Tr, useToast } from "@/components/ui";
 import { isUnreachable } from "@/lib/api";
 import { postedLabel, scoreReasons, sourceLabel } from "@/lib/jobLabels";
 import { keys, useIngestNow, useIngestRuns, useIngestSources, useJobs, useSetJobStatus } from "@/lib/queries";
@@ -63,6 +63,7 @@ export function IngestView() {
             onClick={() => ingest.mutate(undefined)}
             title={scheduled.length ? "Run every scheduled source now" : "No sources scheduled"}
           >
+            {running && <Spinner className="text-white" />}
             {running ? "Running…" : "Ingest now"}
           </Button>
         </div>
@@ -110,7 +111,7 @@ export function IngestView() {
                 const r = latest.get(s.name);
                 return (
                   <Tr key={s.name} data-source={s.name}>
-                    <Td className="max-w-0" title={s.description}>
+                    <Td className={cn("max-w-0", r && !r.finished_at && "apta-scan text-accent")} title={s.description}>
                       <div className="truncate">
                         {sourceLabel(s.name)}
                         {s.scheduled && <span className="ml-2 text-xs text-fg-muted">scheduled</span>}
@@ -121,7 +122,8 @@ export function IngestView() {
                         </div>
                       )}
                     </Td>
-                    <Td className="whitespace-nowrap text-fg-muted">
+                    <Td className="font-mono text-xs whitespace-nowrap text-fg-muted">
+                      {r && !r.finished_at && <Spinner className="mr-1.5" />}
                       {!r ? "never" : !r.finished_at ? "running…" : `${time(r.started_at)} · ${r.trigger}`}
                     </Td>
                     <Num v={r?.fetched} />
@@ -154,7 +156,13 @@ export function IngestView() {
 }
 
 function Num({ v, bad }: { v?: number; bad?: boolean }) {
-  return <Td className={cn("text-right tabular-nums", bad ? "text-danger" : "text-fg-muted")}>{v ?? "–"}</Td>;
+  return (
+    <Td className={cn("text-right font-mono text-xs tabular-nums", bad ? "text-danger" : "text-fg-muted")}>
+      <span key={v ?? "none"} className={cn(v != null && "apta-tick")}>
+        {v ?? "–"}
+      </span>
+    </Td>
+  );
 }
 
 /** Jobs the pre-filter stored as rejected in the last 24 hours, best score first. */
@@ -203,7 +211,7 @@ function RejectedToday() {
           <TBody>
             {items.map((j) => (
               <Tr key={j.id} data-job-id={j.id}>
-                <Td className="text-right tabular-nums" title={scoreReasons(j)}>
+                <Td className="text-right font-mono text-xs tabular-nums" title={scoreReasons(j)}>
                   {j.prefilter_score ?? "–"}
                 </Td>
                 <Td className="max-w-0" title={j.title}>

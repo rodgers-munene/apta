@@ -24,8 +24,10 @@ export const Tr = forwardRef<HTMLTableRowElement, HTMLAttributes<HTMLTableRowEle
         ref={ref}
         aria-selected={selected}
         className={cn(
-          "h-7 border-b border-border",
-          selected ? "bg-accent/10 shadow-[inset_2px_0_0_var(--accent)]" : "hover:bg-bg-subtle",
+          "h-7 border-b border-border transition-[background-color,box-shadow] duration-150 ease-out",
+          selected
+            ? "bg-accent/10 shadow-[inset_2px_0_0_var(--accent)]"
+            : "shadow-[inset_0_0_0_var(--accent)] hover:bg-bg-subtle",
           className,
         )}
         {...props}
@@ -37,7 +39,10 @@ export const Tr = forwardRef<HTMLTableRowElement, HTMLAttributes<HTMLTableRowEle
 export function Th({ className, ...props }: ThHTMLAttributes<HTMLTableCellElement>) {
   return (
     <th
-      className={cn("h-7 border-b border-border px-2 text-xs font-medium whitespace-nowrap text-fg-muted", className)}
+      className={cn(
+        "h-7 border-b border-border px-2 font-mono text-[10.5px] font-medium tracking-wider whitespace-nowrap text-fg-muted uppercase",
+        className,
+      )}
       {...props}
     />
   );
