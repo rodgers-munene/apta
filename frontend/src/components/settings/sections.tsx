@@ -122,7 +122,31 @@ export function ScheduleSection() {
       </div>
 
       <SourceToggles />
+
+      <RecordToggle />
     </Section>
+  );
+}
+
+function RecordToggle() {
+  const f = useField<boolean>("schedule.record_postings");
+  return (
+    <div className="py-2" data-field="schedule.record_postings">
+      <Checkbox
+        id="record-postings"
+        checked={!!f.value}
+        onChange={f.set}
+        label={
+          <span className="flex items-center gap-2">
+            <span className="font-medium">Record postings</span>
+            {f.changed && <span className="h-1.5 w-1.5 rounded-full bg-accent" aria-hidden />}
+          </span>
+        }
+      />
+      <p className="mt-0.5 text-xs text-fg-muted">
+        Each scheduled run also appends what it fetched to data/eval/postings/&lt;date&gt;.jsonl, for tuning the score.
+      </p>
+    </div>
   );
 }
 

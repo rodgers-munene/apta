@@ -53,6 +53,9 @@ class ScheduleSettings(_Group):
     first_hour: int = Field(ge=0, le=23, description="Local hour of the first run of the day (INGEST_FIRST_HOUR).")
     every_hours: int = Field(ge=1, le=24, description="Hours between runs (INGEST_EVERY_HOURS).")
     utc_offset_hours: int = Field(ge=-12, le=14, description="Local time = UTC + this (INGEST_UTC_OFFSET_HOURS).")
+    record_postings: bool = Field(
+        description="Save each scheduled run's postings to data/eval/postings for tuning (INGEST_RECORD_POSTINGS)."
+    )
 
 
 class IngestionSettings(_Group):
@@ -102,6 +105,7 @@ ENV_FIELDS: dict[str, dict[str, str]] = {
     "schedule": {
         "sources": "ingest_sources", "first_hour": "ingest_first_hour",
         "every_hours": "ingest_every_hours", "utc_offset_hours": "ingest_utc_offset_hours",
+        "record_postings": "ingest_record_postings",
     },
     "ingestion": {
         "max_age_days": "ingest_max_age_days", "dedupe_days": "ingest_dedupe_days",

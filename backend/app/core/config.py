@@ -36,6 +36,8 @@ class Settings(BaseSettings):
     ingest_first_hour: int = 6
     ingest_every_hours: int = 6
     ingest_utc_offset_hours: int = 3
+    # Append each scheduled run's postings to data/eval/postings/<date>.jsonl, for scripts.score_check.
+    ingest_record_postings: bool = False
     ingest_max_age_days: int = 30  # postings older than this are skipped (filtered)
     ingest_dedupe_days: int = 30  # same company + title within this window = duplicate
     ingest_http_timeout_s: float = 30.0

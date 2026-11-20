@@ -322,3 +322,27 @@ async def test_company_check(client: AsyncClient, board_http) -> None:
     assert body["ok"] is False and "zz-missing" in body["detail"]
     r = await client.post("/settings/companies/check", json={"platform": "bamboo", "slug": "x"})
     assert r.status_code == 422
+
+
+async def test_record_postings_round_trips(client: AsyncClient) -> None:
+    r = await client.patch("/settings", json={"schedule": {"record_postings": True}})
+    assert r.status_code == 200, r.text
+    assert r.json()["values"]["schedule"]["record_postings"] is True
+    assert r.json()["fallback"]["schedule"]["record_postings"] is False
+    assert get_settings().ingest_record_postings is True
+    r = await client.patch("/settings", json={"schedule": {"record_postings": None}})
+    assert r.json()["values"]["schedule"]["record_postings"] is False
+    assert get_settings().ingest_record_postings is False
+
+
+def test_save_postings_appends_new_and_rejected_only(tmp_path) -> None:
+    from app.ingest.runner import PostingResult, SourceReport
+    from scripts.ingest import save_postings
+
+    rep = SourceReport("sample")
+    rep.results = [PostingResult("A", "ZZ Co", "u1", "new", values={"title": "A"}),
+                   PostingResult("B", "ZZ Co", "u2", "duplicate")]
+    path = save_postings([rep], tmp_path)
+    save_postings([rep], tmp_path)
+    lines = [json.loads(x) for x in path.read_text().splitlines()]
+    assert [x["values"]["title"] for x in lines] == ["A", "A"] and "seen_at" in lines[0]

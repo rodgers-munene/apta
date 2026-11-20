@@ -134,6 +134,7 @@ async def load_saved_settings() -> None:
 
 
 CHECK_EVERY_S = 60  # how often the worker re-reads the settings
+RECORD_DIR = Path("data/eval/postings")  # where the worker records postings when that setting is on
 
 
 def _schedule(s) -> dict:
@@ -143,7 +144,9 @@ def _schedule(s) -> dict:
 
 def _describe(s) -> str:
     hours = ", ".join(f"{h:02d}:00" for h in run_hours(s.ingest_first_hour, s.ingest_every_hours))
-    return f"runs at {hours} (UTC{s.ingest_utc_offset_hours:+d}); sources: {', '.join(s.ingest_source_list) or 'none'}"
+    record = f"; recording to {RECORD_DIR}" if s.ingest_record_postings else ""
+    return (f"runs at {hours} (UTC{s.ingest_utc_offset_hours:+d}); "
+            f"sources: {', '.join(s.ingest_source_list) or 'none'}{record}")
 
 
 async def loop() -> None:
@@ -177,9 +180,15 @@ async def loop() -> None:
             log.info("no sources scheduled (turn one on in Settings); skipping")
             continue
         try:
-            await runner.run(SessionLocal, [get_source(n) for n in names], trigger="schedule")
+            reports = await runner.run(SessionLocal, [get_source(n) for n in names], trigger="schedule")
         except Exception:  # keep the worker alive; the next slot tries again
             log.exception("scheduled run failed")
+        else:
+            if s.ingest_record_postings:
+                try:
+                    log.info("recorded postings to %s", save_postings(reports, RECORD_DIR))
+                except OSError:
+                    log.exception("recording postings failed")
         try:
             if tailored := await auto_tailor(SessionLocal, GroqClient):
                 log.info("auto-tailored %d job(s)", len(tailored))

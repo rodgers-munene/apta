@@ -56,7 +56,7 @@ function v2data(): MasterCVData {
 
 const settings: SettingsRead = {
   values: {
-    schedule: { sources: [], first_hour: 6, every_hours: 6, utc_offset_hours: 3 },
+    schedule: { sources: [], first_hour: 6, every_hours: 6, utc_offset_hours: 3, record_postings: false },
     ingestion: { max_age_days: 14, dedupe_days: 30, title_keywords: [], search_terms: [], jobindex_max_details: 40 },
     search: {
       threshold: 40,

@@ -1693,6 +1693,11 @@ export interface components {
              * @description Local time = UTC + this (INGEST_UTC_OFFSET_HOURS).
              */
             utc_offset_hours?: number | null;
+            /**
+             * Record Postings
+             * @description Save each scheduled run's postings to data/eval/postings for tuning (INGEST_RECORD_POSTINGS).
+             */
+            record_postings?: boolean | null;
         };
         /** ScheduleRead */
         ScheduleRead: {
@@ -1733,6 +1738,11 @@ export interface components {
              * @description Local time = UTC + this (INGEST_UTC_OFFSET_HOURS).
              */
             utc_offset_hours: number;
+            /**
+             * Record Postings
+             * @description Save each scheduled run's postings to data/eval/postings for tuning (INGEST_RECORD_POSTINGS).
+             */
+            record_postings: boolean;
         };
         /** ScheduledRun */
         ScheduledRun: {

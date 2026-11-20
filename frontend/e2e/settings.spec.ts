@@ -9,7 +9,7 @@ import { detail, mockApi, type Reply } from "./mock";
  */
 
 const fallback: SettingsValues = {
-  schedule: { sources: [], first_hour: 6, every_hours: 6, utc_offset_hours: 3 },
+  schedule: { sources: [], first_hour: 6, every_hours: 6, utc_offset_hours: 3, record_postings: false },
   ingestion: {
     max_age_days: 14,
     dedupe_days: 30,
@@ -171,6 +171,7 @@ test.describe("settings", () => {
     await box(page, "Every").fill("8");
     await expect(strip.locator("li[data-on]")).toHaveText(["07", "15", "23"]);
     await page.getByLabel("Run JobIndex on the schedule").check();
+    await page.getByLabel("Record postings").check();
     await expect(page.locator('a[data-section="schedule"] [data-testid="dirty"]')).toBeVisible();
     await expect(page.getByTestId("save-state")).toHaveText("Unsaved changes: Schedule");
 
@@ -178,7 +179,9 @@ test.describe("settings", () => {
     await box(page, "First run").focus();
     await save(page);
     await saved(page);
-    expect(m.patches).toEqual([{ schedule: { sources: ["remotive", "jobindex"], first_hour: 7, every_hours: 8 } }]);
+    expect(m.patches).toEqual([
+      { schedule: { sources: ["remotive", "jobindex"], first_hour: 7, every_hours: 8, record_postings: true } },
+    ]);
     await expect(page.locator('a[data-section="schedule"] [data-testid="dirty"]')).toHaveCount(0);
   });
 

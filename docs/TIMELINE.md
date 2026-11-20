@@ -448,12 +448,17 @@ Goal: the interface feels like a machine at work, while keeping every button, sh
   - Import reads `master_cv.json` (or a saved version's `{data: …}`), fills in missing lists, and opens it in the editor with a list of its changes against the active version. Nothing is saved until you press Save. Export downloads a version's body as `master_cv.json`, the format `scripts.seed_cv` reads.
 - Verified: backend 317 passed, 1 skipped (4 new in `test_cv.py`: draft counts, `master_content`, preview and PDF of a version, preview of an unsaved body). Mocked e2e: 6 new in `e2e/cv.spec.ts`, all passing; `settings.spec.ts` 14 of 14 (one timed out on the first run while the dev server compiled, then passed); `states.spec.ts` 18 of 18. Live and read-only: `/cv/versions` lists the real version with its 9 drafts, and its preview (2 pages) and PDF (1.5 s) render.
 
-### Day 25: Go live (from the Settings page)
+### Day 25: Go live (from the Settings page) (in progress)
 - Turn the sources on and add real companies, from Settings.
 - Replace the Glassdoor alerts with Nairobi and worldwide-remote ones. Set up LinkedIn, BrighterMonday, Fuzu and MyJobMag alerts.
 - Daily `--save data/eval/postings` recordings start, for Day 28.
 - Parsers for each new alert sender once its sample email arrives (scrubbed fixtures, as for Glassdoor).
 - **Week 5 exit:** every setting the app needs is changed from the browser, except the two secrets, and the queue fills on schedule.
+- Done so far (2026-11-20):
+  - The daily recordings are a setting, not a cron job: Settings → Schedule → "Record postings" (`INGEST_RECORD_POSTINGS`, off by default). When it's on, the worker appends each scheduled run's new and rejected postings to `data/eval/postings/<date>.jsonl`, the same file `--save` writes. A failed write is logged and doesn't stop the worker.
+  - Dry run of every free source (nothing written): arbeitnow 6 new, hn_hiring 0, jobindex 1, jobindex_kenya 40, remoteok 8, remotive 1, weworkremotely 25, workingnomads 5, alerts (Glassdoor) 2. No fetch errors.
+  - Still to do: turn the sources and "Record postings" on and add real companies in Settings, set up the new alerts, and write a parser for each new sender once its sample is in `data/alert_samples/` (only `glassdoor.eml` so far).
+- Verified so far: backend 319 passed, 1 skipped (2 new in `test_settings.py`). Mocked e2e: `settings.spec.ts` 14 of 14 (the schedule test now ticks "Record postings"), `cv.spec.ts` 6 of 6. Lint and typecheck clean. The restarted worker started cleanly.
 
 ---
 
