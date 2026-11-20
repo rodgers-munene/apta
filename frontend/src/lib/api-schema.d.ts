@@ -549,6 +549,48 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/settings/search/preview": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Preview Search
+         * @description Rescore the last `days` of ingested jobs with these (unsaved) preferences.
+         *
+         *     Each job is scored as of when it was ingested, so freshness matches what the run saw.
+         */
+        post: operations["preview_search_settings_search_preview_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/settings/companies/check": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Check Company
+         * @description Fetch one company's board once: does the slug exist, and how many jobs are on it?
+         */
+        post: operations["check_company_settings_companies_check_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
 }
 export type webhooks = Record<string, never>;
 export interface components {
@@ -674,6 +716,33 @@ export interface components {
              * @description Empty = made from the slug.
              */
             name?: string | null;
+        };
+        /** CompanyCheck */
+        CompanyCheck: {
+            /** Ok */
+            ok: boolean;
+            /**
+             * Jobs
+             * @description Postings on the board now.
+             */
+            jobs: number;
+            /**
+             * Company
+             * @description The company name the board gives, if any.
+             */
+            company: string | null;
+            /** Detail */
+            detail: string;
+        };
+        /** CompanyCheckRequest */
+        CompanyCheckRequest: {
+            /**
+             * Platform
+             * @enum {string}
+             */
+            platform: "greenhouse" | "lever" | "ashby" | "workable";
+            /** Slug */
+            slug: string;
         };
         /** ConnectionTest */
         ConnectionTest: {
@@ -1662,6 +1731,29 @@ export interface components {
              */
             ignore_skills?: string[];
             weights?: components["schemas"]["Weights"];
+        };
+        /**
+         * SearchPreview
+         * @description The last `days` of ingested jobs, rescored with the search preferences sent.
+         */
+        SearchPreview: {
+            /** Days */
+            days: number;
+            /**
+             * Jobs
+             * @description Ingested jobs in the window (manual ones aren't counted).
+             */
+            jobs: number;
+            /**
+             * Hard Filtered
+             * @description Rejected by a hard filter whatever the threshold.
+             */
+            hard_filtered: number;
+            /**
+             * Scores
+             * @description Scores of the rest, highest first: queued = those >= threshold.
+             */
+            scores: number[];
         };
         /** SecretStatus */
         SecretStatus: {
@@ -2733,6 +2825,74 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["ScheduleRead"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    preview_search_settings_search_preview_post: {
+        parameters: {
+            query?: {
+                days?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SearchPrefs"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SearchPreview"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    check_company_settings_companies_check_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CompanyCheckRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CompanyCheck"];
                 };
             };
             /** @description Validation Error */

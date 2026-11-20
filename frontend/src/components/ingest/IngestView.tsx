@@ -52,7 +52,7 @@ export function IngestView() {
         <span className="text-fg-muted">
           {scheduled.length
             ? `${scheduled.length} scheduled: ${scheduled.map((s) => s.name).join(", ")}`
-            : "No sources scheduled (set INGEST_SOURCES)"}
+            : "No sources scheduled (turn some on in Settings)"}
         </span>
         <div className="ml-auto flex items-center gap-2">
           {ingest.isError && <span className="text-xs text-danger">{ingest.error.message}</span>}
@@ -185,7 +185,11 @@ function RejectedToday() {
         Filtered out in the last 24 hours {jobs.data && `(${items.length})`}
       </h2>
       <p className="px-4 pb-2 text-xs text-fg-muted">
-        Restore one if the filter got it wrong, then adjust <code>backend/data/search.json</code>.
+        Restore one if the filter got it wrong, then adjust the{" "}
+        <Link href="/settings#search" className="underline hover:text-fg">
+          search preferences
+        </Link>
+        .
       </p>
       {jobs.isPending ? (
         <StatePanel loading title="Loading…" />

@@ -242,7 +242,7 @@ python -m scripts.ingest                             # run the INGEST_SOURCES on
 
 - **API:** `GET /ingest/sources`, `GET /ingest/runs?source=&limit=`, and `POST /ingest/run` (`{"sources": [...]}`, or empty for the scheduled ones). It returns 202 and runs in the background, or 409 while another run is going.
 - **Schedule:** the `worker` compose service (`python -m scripts.ingest --loop`) runs the scheduled sources at 06:00 EAT and then every 6 hours. With no source on, it only logs that nothing is scheduled. It re-reads the settings every minute, so changes need no restart.
-- **Settings:** the values the Settings page edits (schedule, ingestion limits, search preferences, companies, auto-tailor, alert emails, resume output) are saved in the `settings` table through `GET`/`PATCH /settings`. Each value is the saved one, else `.env` (see `.env.example`), else the default. `null` resets a value. Secrets (`GROQ_API_KEY`, the IMAP login) stay in `.env`: the API only says whether each is set, and `POST /settings/test/groq` and `/settings/test/imap` check them.
+- **Settings:** the Settings page (`/settings`, `mod+s` to save) edits the schedule, ingestion limits, search preferences (with a live count of how many of the last 7 days' jobs a threshold would queue), companies (with a Check that fetches the board once), auto-tailor, alert emails and resume output. These values are saved in the `settings` table through `GET`/`PATCH /settings`. Each value is the saved one, else `.env` (see `.env.example`), else the default. `null` resets a value. Secrets (`GROQ_API_KEY`, the IMAP login) stay in `.env`: the API only says whether each is set, and `POST /settings/test/groq` and `/settings/test/imap` check them.
 - **Dashboard:** the queue has Source and Pre (pre-filter score) columns. Hover the score for the reasons. There is also a source filter and a "new since yesterday" view (`?new=1`). The review header shows the source, remote scope, the score and a link to the original posting. **Ingestion** (`/ingest`) shows the last run per source with its counts and errors, "Ingest now" (and Run per source), and the jobs filtered out in the last 24 hours, with a Restore button each.
 - **Backups:** before a schema change, `docker compose exec -T db pg_dump -U apta -Fc apta > backups/apta-$(date +%F).dump`. `backups/` is gitignored, because the dump holds your CV and jobs.
 
@@ -266,7 +266,7 @@ python -m scripts.score_check data/eval/postings/*.jsonl --labels data/eval/labe
 
 ### Adding a company
 
-Find the company's careers page. If its URL is `boards.greenhouse.io/<slug>`, `jobs.lever.co/<slug>`, `jobs.ashbyhq.com/<slug>` or `apply.workable.com/<slug>`, add the slug to that list in `companies.json` (or `{"slug": ..., "name": ...}` when the board doesn't give the name). Then check it with `python -m scripts.ingest --source greenhouse --dry-run --all`, and add the source to `INGEST_SOURCES` to schedule it.
+Find the company's careers page. If its URL is `boards.greenhouse.io/<slug>`, `jobs.lever.co/<slug>`, `jobs.ashbyhq.com/<slug>` or `apply.workable.com/<slug>`, add the slug to that list in `companies.json` (or `{"slug": ..., "name": ...}` when the board doesn't give the name). Or add it in Settings → Companies and press Check. Then check it with `python -m scripts.ingest --source greenhouse --dry-run --all`, and turn the source on in Settings → Schedule (or `INGEST_SOURCES`).
 
 ### Adding a source
 

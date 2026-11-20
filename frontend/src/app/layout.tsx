@@ -31,6 +31,9 @@ export default function RootLayout({ children }: Readonly<{ children: React.Reac
               <Link href="/ingest" className="hover:text-fg">
                 Ingestion
               </Link>
+              <Link href="/settings" className="hover:text-fg">
+                Settings
+              </Link>
             </nav>
             <SystemStatus />
             <ShortcutsButton />

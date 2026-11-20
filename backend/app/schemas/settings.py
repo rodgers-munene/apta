@@ -198,3 +198,24 @@ class ScheduleRead(BaseModel):
     run_hours: list[int] = Field(description="Local hours of the day the worker runs at.")
     utc_offset_hours: int
     next_runs: list[ScheduledRun] = Field(description="Empty when no source is scheduled.")
+
+
+class SearchPreview(BaseModel):
+    """The last `days` of ingested jobs, rescored with the search preferences sent."""
+
+    days: int
+    jobs: int = Field(description="Ingested jobs in the window (manual ones aren't counted).")
+    hard_filtered: int = Field(description="Rejected by a hard filter whatever the threshold.")
+    scores: list[int] = Field(description="Scores of the rest, highest first: queued = those >= threshold.")
+
+
+class CompanyCheckRequest(BaseModel):
+    platform: Literal["greenhouse", "lever", "ashby", "workable"]
+    slug: str = Field(min_length=1, max_length=200, pattern=r"^[A-Za-z0-9._-]+$")
+
+
+class CompanyCheck(BaseModel):
+    ok: bool
+    jobs: int = Field(description="Postings on the board now.")
+    company: str | None = Field(description="The company name the board gives, if any.")
+    detail: str

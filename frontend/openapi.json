@@ -1329,6 +1329,104 @@
           }
         }
       }
+    },
+    "/settings/search/preview": {
+      "post": {
+        "tags": [
+          "settings"
+        ],
+        "summary": "Preview Search",
+        "description": "Rescore the last `days` of ingested jobs with these (unsaved) preferences.\n\nEach job is scored as of when it was ingested, so freshness matches what the run saw.",
+        "operationId": "preview_search_settings_search_preview_post",
+        "parameters": [
+          {
+            "name": "days",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "maximum": 60,
+              "minimum": 1,
+              "default": 7,
+              "title": "Days"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SearchPrefs"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SearchPreview"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/settings/companies/check": {
+      "post": {
+        "tags": [
+          "settings"
+        ],
+        "summary": "Check Company",
+        "description": "Fetch one company's board once: does the slug exist, and how many jobs are on it?",
+        "operationId": "check_company_settings_companies_check_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CompanyCheckRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CompanyCheck"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
     }
   },
   "components": {
@@ -1671,6 +1769,70 @@
           "slug"
         ],
         "title": "CompanyBoard"
+      },
+      "CompanyCheck": {
+        "properties": {
+          "ok": {
+            "type": "boolean",
+            "title": "Ok"
+          },
+          "jobs": {
+            "type": "integer",
+            "title": "Jobs",
+            "description": "Postings on the board now."
+          },
+          "company": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Company",
+            "description": "The company name the board gives, if any."
+          },
+          "detail": {
+            "type": "string",
+            "title": "Detail"
+          }
+        },
+        "type": "object",
+        "required": [
+          "ok",
+          "jobs",
+          "company",
+          "detail"
+        ],
+        "title": "CompanyCheck"
+      },
+      "CompanyCheckRequest": {
+        "properties": {
+          "platform": {
+            "type": "string",
+            "enum": [
+              "greenhouse",
+              "lever",
+              "ashby",
+              "workable"
+            ],
+            "title": "Platform"
+          },
+          "slug": {
+            "type": "string",
+            "maxLength": 200,
+            "minLength": 1,
+            "pattern": "^[A-Za-z0-9._-]+$",
+            "title": "Slug"
+          }
+        },
+        "type": "object",
+        "required": [
+          "platform",
+          "slug"
+        ],
+        "title": "CompanyCheckRequest"
       },
       "ConnectionTest": {
         "properties": {
@@ -4067,6 +4229,41 @@
         "type": "object",
         "title": "SearchPrefs",
         "description": "data/search.json. Keys starting with \"_\" are comments."
+      },
+      "SearchPreview": {
+        "properties": {
+          "days": {
+            "type": "integer",
+            "title": "Days"
+          },
+          "jobs": {
+            "type": "integer",
+            "title": "Jobs",
+            "description": "Ingested jobs in the window (manual ones aren't counted)."
+          },
+          "hard_filtered": {
+            "type": "integer",
+            "title": "Hard Filtered",
+            "description": "Rejected by a hard filter whatever the threshold."
+          },
+          "scores": {
+            "items": {
+              "type": "integer"
+            },
+            "type": "array",
+            "title": "Scores",
+            "description": "Scores of the rest, highest first: queued = those >= threshold."
+          }
+        },
+        "type": "object",
+        "required": [
+          "days",
+          "jobs",
+          "hard_filtered",
+          "scores"
+        ],
+        "title": "SearchPreview",
+        "description": "The last `days` of ingested jobs, rescored with the search preferences sent."
       },
       "SecretStatus": {
         "properties": {

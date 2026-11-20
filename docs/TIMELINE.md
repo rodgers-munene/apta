@@ -415,13 +415,23 @@ Goal: the interface feels like a machine at work, while keeping every button, sh
   - First start imported `search.json` (threshold 55). A `_imported.<name>` marker keeps a reset from importing it again. An invalid file isn't imported, and the import is retried once it's fixed.
 - Verified: 311 passed, 1 skipped (25 new in `test_settings.py`). Live: the worker picked up a first-hour change within a minute, the reset restored it, the IMAP check connected, and the Groq check connected (one transient failure on the first try, then 3 of 3).
 
-### Day 23: Settings page
+### Day 23: Settings page (done, 2026-11-20)
 - `/settings` in the top nav, with sections on the left (Schedule, Sources, Search preferences, Companies, Auto-tailor, Alert emails, Resume output, Connections) and the form on the right. Same look, keys and density as the rest of the app.
 - **Schedule:** the run hours as a clock strip, the next runs, and per-source toggles with each source's description and last-run counts.
 - **Search preferences:** threshold and weights, with a live preview: how many of the last 7 days' ingested jobs would be queued at the new threshold.
 - **Companies:** an editable table (company, ATS, slug), with a check that fetches the board once.
 - Save with `mod+s`; a dirty-state marker and a guard before leaving unsaved changes; "reset to default" per field.
 - Mocked Playwright tests for each section's save, validation error and reset.
+- Done (2026-11-20):
+  - `/settings` (`components/settings/`): one draft covers every section, so switching sections keeps edits. The section is in the URL hash. `j`/`k` move between sections and `mod+s` saves from anywhere, inputs included.
+  - Save sends only what changed. A value set back to its fallback is sent as `null`, so it follows `.env` or the file again rather than being pinned. Each field shows where its value comes from (saved, .env, file, default) and a Reset when it differs from the fallback.
+  - Bounds are checked in the browser first (they mirror the backend's), so a bad value never reaches the API. A 422 from the API lands on its field, and the section gets a "!" in the nav. Unsaved sections get a dot, and the header lists them; Discard drops them. Leaving the page (an in-app link or closing the tab) asks first.
+  - Schedule: a 24-hour strip with the run hours in the schedule's time zone, the next four runs computed from the unsaved values, and the source table with on/off, description and last-run counts.
+  - Search preferences: the threshold as a number and a slider. `POST /settings/search/preview` rescores the last 7 days of ingested jobs with the unsaved preferences (debounced 400 ms; threshold sent as 0). The page counts the scores at or above the threshold itself, so dragging the slider costs nothing. A strip shows every score against the threshold. Weights show their share of the score.
+  - Companies: one table across the four platforms (platform, slug, name), with add, remove and Check. `POST /settings/companies/check` fetches the board once and offers the name the board gives.
+  - Connections: which secrets are set, and Test buttons for Groq and the alerts mailbox.
+  - The Ingestion page points at Settings instead of `INGEST_SOURCES` and `search.json`.
+- Verified: backend 313 passed, 1 skipped (2 new). Mocked e2e: 14 new in `e2e/settings.spec.ts`, all passing; `states.spec.ts` 18 of 18 (three timed out on the first run while the dev server compiled, then passed). `mockApi` moved to `e2e/mock.ts` so both specs share it. Live and read-only: the page loads the real settings, and the preview rescored 47 jobs in about 2 s.
 
 ### Day 24: Reference resume
 - A Resume section in Settings for the master CV that every draft is tailored from.

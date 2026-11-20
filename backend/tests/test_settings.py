@@ -264,3 +264,61 @@ def test_mailbox_check_opens_the_label_read_only() -> None:
     fake = FakeIMAP({"1": b"", "2": b"", "3": b""})
     assert Mailbox("h", "u", "right", "apta-alerts", connect=lambda h, p: fake).check() == 3
     assert ("select", '"apta-alerts"', True) in fake.calls and fake.calls[-1] == ("logout",)
+
+
+# --- previews and checks for the Settings page -----------------------------------------------
+
+
+async def test_search_preview_rescores_recent_ingested_jobs(client: AsyncClient, session) -> None:
+    from app.models import Job
+
+    session.add_all([
+        Job(title="ZZ Senior Python Engineer", company="ZZ Preview A", description="Python, Django, PostgreSQL",
+            source="sample", source_url="https://zz.example/preview-a", ingest_meta={"remote_eligible": True}),
+        Job(title="ZZ Sales Engineer", company="ZZ Preview B", description="Sell things",
+            source="sample", source_url="https://zz.example/preview-b", ingest_meta={}),
+        Job(title="ZZ Manual Python Engineer", company="ZZ Preview C", description="Python",
+            source="manual", source_url="https://zz.example/preview-c"),
+    ])
+    await session.flush()
+    r = await client.post("/settings/search/preview", json={"threshold": 50})
+    assert r.status_code == 200, r.text
+    body = r.json()
+    assert body["days"] == 7 and body["jobs"] >= 2 and body["hard_filtered"] == 0
+    assert len(body["scores"]) == body["jobs"] and body["scores"] == sorted(body["scores"], reverse=True)
+
+    body = (await client.post("/settings/search/preview", json={"blocked_titles": ["sales"]})).json()
+    assert body["hard_filtered"] >= 1 and len(body["scores"]) == body["jobs"] - body["hard_filtered"]
+    assert (await client.post("/settings/search/preview", json={"threshold": 300})).status_code == 422
+
+
+@pytest.fixture
+def board_http():
+    import httpx
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        if "zz-missing" in request.url.path:
+            return httpx.Response(404)
+        return httpx.Response(200, json={"jobs": [
+            {"id": 1, "title": "ZZ Engineer", "company_name": "ZZ Board Co", "absolute_url": "https://zz.example/1",
+             "content": "", "updated_at": "2026-11-19T10:00:00Z", "location": {"name": "Remote"}},
+        ]})
+
+    async def override():
+        async with httpx.AsyncClient(transport=httpx.MockTransport(handler)) as http:
+            yield http
+
+    from app.main import app
+
+    app.dependency_overrides[routes.get_http] = override
+    yield
+    app.dependency_overrides.pop(routes.get_http, None)
+
+
+async def test_company_check(client: AsyncClient, board_http) -> None:
+    body = (await client.post("/settings/companies/check", json={"platform": "greenhouse", "slug": "zz-co"})).json()
+    assert body == {"ok": True, "jobs": 1, "company": "ZZ Board Co", "detail": "Found the board: 1 job(s) listed."}
+    body = (await client.post("/settings/companies/check", json={"platform": "greenhouse", "slug": "zz-missing"})).json()
+    assert body["ok"] is False and "zz-missing" in body["detail"]
+    r = await client.post("/settings/companies/check", json={"platform": "bamboo", "slug": "x"})
+    assert r.status_code == 422

@@ -1,6 +1,7 @@
-import { expect, test, type Page, type Route } from "@playwright/test";
+import { expect, test, type Page } from "@playwright/test";
 
-import { API, CV_ID, cv, draft, DRAFT_ID, job, JOB_ID, listItem, summary } from "./fixtures";
+import { CV_ID, cv, draft, DRAFT_ID, job, JOB_ID, listItem, summary } from "./fixtures";
+import { detail, mockApi, type Handler, type Reply } from "./mock";
 
 /**
  * Empty, loading and error states of the queue and review screens.
@@ -8,36 +9,6 @@ import { API, CV_ID, cv, draft, DRAFT_ID, job, JOB_ID, listItem, summary } from 
  * Every API request is answered here (page.route), so these tests need no backend
  * data, make no LLM calls and write nothing. Only the web app has to be running.
  */
-
-type Reply = { status?: number; json?: unknown; body?: string; abort?: boolean; delayMs?: number };
-type Handler = (route: Route) => Reply | undefined;
-
-const detail = (msg: string) => ({ detail: msg });
-
-/** Answer API calls from `routes` ("GET /jobs/{id}" → reply); anything else 404s. */
-async function mockApi(page: Page, routes: Record<string, Reply | Handler>) {
-  const origin = new URL(API).origin;
-  await page.route(
-    (url) => url.origin === origin,
-    async (route) => {
-      const req = route.request();
-      const key = `${req.method()} ${new URL(req.url()).pathname}`;
-      const r = routes[key];
-      const reply: Reply = (typeof r === "function" ? r(route) : r) ?? {
-        status: 404,
-        json: detail(`${key} not mocked`),
-      };
-      if (reply.delayMs) await new Promise((res) => setTimeout(res, reply.delayMs));
-      if (reply.abort) return route.abort("connectionrefused");
-      await route.fulfill({
-        status: reply.status ?? 200,
-        contentType: reply.body !== undefined ? "text/html" : "application/json",
-        headers: { "access-control-allow-origin": "*" },
-        body: reply.body ?? JSON.stringify(reply.json ?? null),
-      });
-    },
-  );
-}
 
 const page1 = (items: unknown[]) => ({ json: { items, total: items.length, limit: 100, offset: 0 } });
 const activeCv = { json: cv };

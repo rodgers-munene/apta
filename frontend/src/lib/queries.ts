@@ -5,7 +5,17 @@
 import { keepPreviousData, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 
 import { client, isNotFound, unwrap } from "./api";
-import type { JobCreate, JobListItem, JobPage, JobStatus, operations, TailoredContentInput } from "./types";
+import type {
+  CompanyCheckRequest,
+  JobCreate,
+  JobListItem,
+  JobPage,
+  JobStatus,
+  operations,
+  SearchPrefs,
+  SettingsPatch,
+  TailoredContentInput,
+} from "./types";
 
 export type JobsParams = NonNullable<operations["list_jobs_jobs_get"]["parameters"]["query"]>;
 
@@ -23,6 +33,9 @@ export const keys = {
   jobSources: ["jobs", "sources"] as const,
   ingestRuns: ["ingest", "runs"] as const,
   ingestSources: ["ingest", "sources"] as const,
+  settings: ["settings"] as const,
+  secrets: ["settings", "secrets"] as const,
+  searchPreview: (prefs: SearchPrefs | undefined) => ["settings", "search-preview", prefs] as const,
 };
 
 const isBusy = (status: JobStatus | undefined) => status === "analyzing";
@@ -124,6 +137,33 @@ export function useIngestRuns(limit = 100) {
   });
 }
 
+/** Every setting the Settings page edits, with where each value comes from. */
+export function useSettings() {
+  return useQuery({
+    queryKey: keys.settings,
+    queryFn: ({ signal }) => unwrap(client.GET("/settings", { signal })),
+    staleTime: Infinity,
+  });
+}
+
+export function useSecrets() {
+  return useQuery({
+    queryKey: keys.secrets,
+    queryFn: ({ signal }) => unwrap(client.GET("/settings/secrets", { signal })),
+  });
+}
+
+/** The last 7 days of ingested jobs rescored with unsaved preferences. */
+export function useSearchPreview(prefs: SearchPrefs | undefined) {
+  return useQuery({
+    enabled: !!prefs,
+    queryKey: keys.searchPreview(prefs),
+    queryFn: ({ signal }) => unwrap(client.POST("/settings/search/preview", { body: prefs!, signal })),
+    placeholderData: keepPreviousData,
+    staleTime: 60_000,
+  });
+}
+
 // --- writes --------------------------------------------------------------------------
 
 /** Resolves to the job and whether it is new (false: its source URL was already known). */
@@ -203,5 +243,36 @@ export function useIngestNow() {
       unwrap(client.POST("/ingest/run", { body: sources?.length ? { sources } : undefined })),
     meta: { inlineError: true },
     onSuccess: () => qc.invalidateQueries({ queryKey: keys.ingestRuns }),
+  });
+}
+
+/** Save only what changed; `null` resets a field or a whole document. */
+export function useSaveSettings() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: (patch: SettingsPatch) => unwrap(client.PATCH("/settings", { body: patch })),
+    // The Settings page shows errors next to the fields.
+    meta: { inlineError: true },
+    onSuccess: (data) => {
+      qc.setQueryData(keys.settings, data);
+      void qc.invalidateQueries({ queryKey: ["settings", "search-preview"] });
+      return qc.invalidateQueries({ queryKey: keys.ingestSources });
+    },
+  });
+}
+
+export function useTestConnection() {
+  return useMutation({
+    mutationFn: (which: "groq" | "imap") =>
+      unwrap(client.POST(which === "groq" ? "/settings/test/groq" : "/settings/test/imap")),
+    meta: { inlineError: true },
+  });
+}
+
+/** Fetch one company board once to check the slug. */
+export function useCheckCompany() {
+  return useMutation({
+    mutationFn: (body: CompanyCheckRequest) => unwrap(client.POST("/settings/companies/check", { body })),
+    meta: { inlineError: true },
   });
 }

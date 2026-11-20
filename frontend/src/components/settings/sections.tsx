@@ -1,0 +1,755 @@
+"use client";
+
+import { useEffect, useState } from "react";
+
+import { Button, cn, Spinner, Table, TBody, Td, Th, THead, Tr } from "@/components/ui";
+import { sourceLabel } from "@/lib/jobLabels";
+import {
+  useCheckCompany,
+  useIngestRuns,
+  useIngestSources,
+  useSearchPreview,
+  useSecrets,
+  useTestConnection,
+} from "@/lib/queries";
+import type { CompanyBoard, CompanyCheck, components, ConnectionTest, SearchPrefs } from "@/lib/types";
+
+import { Checkbox, Field, inputCls, ListInput, NumberInput, Section, TextInput, useField, useForm } from "./form";
+
+type Run = components["schemas"]["IngestRunRead"];
+
+// --- schedule ------------------------------------------------------------------------
+
+/** Local hours of the day the worker runs at (backend: schedule.run_hours). */
+export function runHours(first: number, every: number): number[] {
+  if (!Number.isFinite(first) || !Number.isFinite(every)) return [];
+  const e = Math.max(1, Math.min(Math.trunc(every), 24));
+  const n = Math.ceil(24 / e);
+  return [...new Set(Array.from({ length: n }, (_, i) => (((first + i * e) % 24) + 24) % 24))].sort((a, b) => a - b);
+}
+
+/** The next `n` run times after `now`, as UTC instants. */
+export function nextRuns(now: Date, n: number, first: number, every: number, offset: number): Date[] {
+  const hours = runHours(first, every);
+  if (!hours.length || !Number.isFinite(offset)) return [];
+  const shift = offset * 3_600_000;
+  const local = new Date(now.getTime() + shift);
+  const out: Date[] = [];
+  for (let day = 0; day < 3 && out.length < n; day++) {
+    for (const h of hours) {
+      const t = Date.UTC(local.getUTCFullYear(), local.getUTCMonth(), local.getUTCDate() + day, h) - shift;
+      if (t > now.getTime() && out.length < n) out.push(new Date(t));
+    }
+  }
+  return out;
+}
+
+const tzLabel = (offset: number) => `UTC${offset >= 0 ? "+" : "−"}${Math.abs(offset)}`;
+
+/** A run time shown in the schedule's own time zone, not the browser's. */
+function localTime(at: Date, offset: number) {
+  return new Date(at.getTime() + offset * 3_600_000).toLocaleString(undefined, {
+    timeZone: "UTC",
+    weekday: "short",
+    day: "numeric",
+    month: "short",
+    hour: "2-digit",
+    minute: "2-digit",
+    hour12: false,
+  });
+}
+
+const runTime = (iso: string) =>
+  new Date(iso).toLocaleString(undefined, { month: "short", day: "numeric", hour: "2-digit", minute: "2-digit" });
+
+export function ScheduleSection() {
+  const { draft, errors } = useForm();
+  const { first_hour, every_hours, utc_offset_hours, sources } = draft.schedule;
+  const [now, setNow] = useState<Date | null>(null);
+  useEffect(() => {
+    setNow(new Date());
+    const t = setInterval(() => setNow(new Date()), 60_000);
+    return () => clearInterval(t);
+  }, []);
+  const invalid = ["first_hour", "every_hours", "utc_offset_hours"].some((f) => errors[`schedule.${f}`]);
+  const hours = invalid ? [] : runHours(first_hour, every_hours);
+  const upcoming = now && sources.length && !invalid ? nextRuns(now, 4, first_hour, every_hours, utc_offset_hours) : [];
+
+  return (
+    <Section
+      title="Schedule"
+      intro="When the worker fetches, and from which sources. The worker picks changes up within a minute of saving."
+    >
+      <div className="py-2">
+        <div className="mb-1 flex items-baseline justify-between text-xs text-fg-muted">
+          <span>Runs at (local time, {Number.isFinite(utc_offset_hours) ? tzLabel(utc_offset_hours) : "?"})</span>
+          <span>{hours.length} a day</span>
+        </div>
+        <ol className="grid grid-cols-24 overflow-hidden rounded border border-border" data-testid="clock-strip">
+          {Array.from({ length: 24 }, (_, h) => (
+            <li
+              key={h}
+              data-on={hours.includes(h) || undefined}
+              title={`${String(h).padStart(2, "0")}:00${hours.includes(h) ? " · run" : ""}`}
+              className={cn(
+                "border-r border-border py-1 text-center font-mono text-[10px] tabular-nums last:border-r-0",
+                hours.includes(h) ? (sources.length ? "bg-accent text-white" : "bg-border/60") : "text-fg-muted",
+              )}
+            >
+              {String(h).padStart(2, "0")}
+            </li>
+          ))}
+        </ol>
+        <p className="mt-1.5 text-xs text-fg-muted" data-testid="next-runs">
+          {!sources.length
+            ? "No source is on, so the worker doesn't run."
+            : !upcoming.length
+              ? "Next runs: fix the fields below."
+              : `Next runs: ${upcoming.map((d) => localTime(d, utc_offset_hours)).join(" · ")}`}
+        </p>
+      </div>
+
+      <div className="flex flex-wrap gap-x-8">
+        <Field path="schedule.first_hour" label="First run" hint="Local hour, 0–23.">
+          {(id) => <NumberInput path="schedule.first_hour" id={id} />}
+        </Field>
+        <Field path="schedule.every_hours" label="Every" hint="Hours between runs, 1–24.">
+          {(id) => <NumberInput path="schedule.every_hours" id={id} />}
+        </Field>
+        <Field path="schedule.utc_offset_hours" label="UTC offset" hint="Kenya is +3.">
+          {(id) => <NumberInput path="schedule.utc_offset_hours" id={id} />}
+        </Field>
+      </div>
+
+      <SourceToggles />
+    </Section>
+  );
+}
+
+function SourceToggles() {
+  const f = useField<string[]>("schedule.sources");
+  const sources = useIngestSources();
+  const runs = useIngestRuns();
+  const latest = new Map<string, Run>();
+  for (const r of runs.data ?? []) if (!latest.has(r.source)) latest.set(r.source, r);
+  const on = new Set(f.value);
+  const toggle = (name: string, v: boolean) =>
+    f.set((sources.data ?? []).map((s) => s.name).filter((n) => (n === name ? v : on.has(n))));
+
+  return (
+    <Field path="schedule.sources" label="Sources" hint="Only the ones turned on run on the schedule.">
+      {() =>
+        sources.isPending ? (
+          <p className="text-xs text-fg-muted">
+            <Spinner className="mr-1.5" />
+            Loading sources…
+          </p>
+        ) : sources.isError ? (
+          <p className="text-xs text-danger">Couldn&apos;t load sources: {sources.error.message}</p>
+        ) : (
+          <Table>
+            <THead>
+              <tr>
+                <Th>On</Th>
+                <Th className="w-full">Source</Th>
+                <Th>Last run</Th>
+                <Th className="text-right" title="Stored as queued">
+                  New
+                </Th>
+                <Th className="text-right" title="Stored as rejected by the pre-filter">
+                  Rej.
+                </Th>
+                <Th className="text-right">Err.</Th>
+              </tr>
+            </THead>
+            <TBody>
+              {(sources.data ?? []).map((s) => {
+                const r = latest.get(s.name);
+                return (
+                  <Tr key={s.name} data-source={s.name}>
+                    <Td>
+                      <input
+                        type="checkbox"
+                        checked={on.has(s.name)}
+                        onChange={(e) => toggle(s.name, e.target.checked)}
+                        aria-label={`Run ${sourceLabel(s.name)} on the schedule`}
+                      />
+                    </Td>
+                    <Td className="max-w-0">
+                      <div className="truncate">{sourceLabel(s.name)}</div>
+                      <div className="truncate text-xs text-fg-muted" title={s.description}>
+                        {s.description}
+                      </div>
+                    </Td>
+                    <Td className="font-mono text-xs whitespace-nowrap text-fg-muted">
+                      {!r ? "never" : !r.finished_at ? "running…" : runTime(r.started_at)}
+                    </Td>
+                    <Td className="text-right font-mono text-xs text-fg-muted tabular-nums">{r?.new ?? "–"}</Td>
+                    <Td className="text-right font-mono text-xs text-fg-muted tabular-nums">{r?.rejected ?? "–"}</Td>
+                    <Td
+                      className={cn(
+                        "text-right font-mono text-xs tabular-nums",
+                        r && (!r.ok || r.errors > 0) ? "text-danger" : "text-fg-muted",
+                      )}
+                    >
+                      {r?.errors ?? "–"}
+                    </Td>
+                  </Tr>
+                );
+              })}
+            </TBody>
+          </Table>
+        )
+      }
+    </Field>
+  );
+}
+
+// --- sources -------------------------------------------------------------------------
+
+export function SourcesSection() {
+  return (
+    <Section title="Sources" intro="What every source keeps before scoring. Applies to the next run.">
+      <div className="flex flex-wrap gap-x-8">
+        <Field path="ingestion.max_age_days" label="Oldest posting" hint="Days. Older postings are dropped.">
+          {(id) => <NumberInput path="ingestion.max_age_days" id={id} />}
+        </Field>
+        <Field path="ingestion.dedupe_days" label="Duplicate window" hint="Days. Same company and title = duplicate.">
+          {(id) => <NumberInput path="ingestion.dedupe_days" id={id} />}
+        </Field>
+        <Field path="ingestion.jobindex_max_details" label="JobIndex descriptions" hint="Fetched per run, 0–200.">
+          {(id) => <NumberInput path="ingestion.jobindex_max_details" id={id} />}
+        </Field>
+      </div>
+      <Field
+        path="ingestion.title_keywords"
+        label="Title keywords"
+        hint="Keep a posting only if its title has one of these. Empty keeps all."
+      >
+        {(id) => <ListInput path="ingestion.title_keywords" id={id} />}
+      </Field>
+      <Field path="ingestion.search_terms" label="Search terms" hint="Run by sources that take a query.">
+        {(id) => <ListInput path="ingestion.search_terms" id={id} />}
+      </Field>
+    </Section>
+  );
+}
+
+// --- search preferences --------------------------------------------------------------
+
+const WEIGHTS = ["skills", "title", "seniority", "freshness", "remote"] as const;
+const LEVELS = ["intern", "junior", "mid", "senior", "lead"] as const;
+const EMPLOYMENT = [
+  ["full_time", "Full-time"],
+  ["part_time", "Part-time"],
+  ["contract", "Contract"],
+  ["internship", "Internship"],
+] as const;
+
+function useDebounced<T>(value: T, ms: number): T {
+  const [v, setV] = useState(value);
+  useEffect(() => {
+    const t = setTimeout(() => setV(value), ms);
+    return () => clearTimeout(t);
+  }, [value, ms]);
+  return v;
+}
+
+export function SearchSection() {
+  const { draft, saved, errors } = useForm();
+  const search = draft.search;
+  const weights: Partial<Record<(typeof WEIGHTS)[number], number>> = search.weights ?? {};
+  const totalW = WEIGHTS.reduce((s, k) => s + (Number(weights[k]) || 0), 0);
+
+  // The threshold doesn't change scores, so moving it doesn't refetch. Nothing is sent
+  // while a field is invalid.
+  const valid = !Object.keys(errors).some((k) => k.startsWith("search."));
+  const prefs: SearchPrefs | undefined = valid ? { ...search, threshold: 0 } : undefined;
+  const preview = useSearchPreview(useDebounced(prefs, 400));
+
+  return (
+    <Section
+      title="Search preferences"
+      intro="How the pre-filter scores postings (0–100). Below the threshold, a posting is stored as rejected."
+    >
+      <Field path="search.threshold" label="Threshold" hint={null}>
+        {(id) => (
+          <div className="flex items-center gap-3">
+            <NumberInput path="search.threshold" id={id} />
+            <ThresholdSlider />
+          </div>
+        )}
+      </Field>
+      <PreviewLine
+        preview={preview.data}
+        loading={preview.isFetching}
+        error={preview.error?.message}
+        threshold={search.threshold ?? 0}
+        savedThreshold={saved.values.search.threshold ?? 0}
+      />
+
+      <div className="py-2">
+        <p className="font-medium">Weights</p>
+        <div className="mt-1 flex flex-wrap gap-x-6">
+          {WEIGHTS.map((k) => (
+            <Field
+              key={k}
+              path={`search.weights.${k}`}
+              label={k[0].toUpperCase() + k.slice(1)}
+              showSource={false}
+              hint={totalW > 0 ? `${Math.round((100 * (Number(weights[k]) || 0)) / totalW)}% of the score` : "—"}
+            >
+              {(id) => <NumberInput path={`search.weights.${k}`} id={id} className="w-16" />}
+            </Field>
+          ))}
+        </div>
+      </div>
+
+      <Field path="search.levels" label="Levels" hint="Titles at these levels score full marks for seniority.">
+        {() => <MultiCheck path="search.levels" options={LEVELS.map((l) => [l, l[0].toUpperCase() + l.slice(1)])} />}
+      </Field>
+      <div className="flex flex-wrap gap-x-8">
+        <Field path="search.years_experience" label="Years of experience" hint="Empty = counted from the CV.">
+          {(id) => <NumberInput path="search.years_experience" id={id} placeholder="from CV" />}
+        </Field>
+        <Field path="search.max_age_days" label="Oldest posting" hint="Days; a hard filter. Empty = no limit.">
+          {(id) => <NumberInput path="search.max_age_days" id={id} placeholder="none" />}
+        </Field>
+      </div>
+      <Field path="search.employment_types" label="Employment types" hint="Others are rejected.">
+        {() => <EmploymentChecks />}
+      </Field>
+      <Field path="search.target_titles" label="Target titles" hint="Empty = the job titles in your CV.">
+        {(id) => <ListInput path="search.target_titles" id={id} />}
+      </Field>
+      <Field path="search.blocked_titles" label="Blocked titles" hint="A title with one of these is rejected.">
+        {(id) => <ListInput path="search.blocked_titles" id={id} />}
+      </Field>
+      <Field path="search.blocked_keywords" label="Blocked keywords" hint="A posting with one of these is rejected.">
+        {(id) => <ListInput path="search.blocked_keywords" id={id} />}
+      </Field>
+      <Field path="search.skip_companies" label="Companies to skip">
+        {(id) => <ListInput path="search.skip_companies" id={id} />}
+      </Field>
+      <Field path="search.extra_skills" label="Extra skills" hint="Counted as if they were in the CV.">
+        {(id) => <ListInput path="search.extra_skills" id={id} />}
+      </Field>
+      <Field path="search.ignore_skills" label="Ignored skills" hint="CV skills not to count.">
+        {(id) => <ListInput path="search.ignore_skills" id={id} />}
+      </Field>
+    </Section>
+  );
+}
+
+function ThresholdSlider() {
+  const f = useField<number>("search.threshold");
+  return (
+    <input
+      type="range"
+      min={0}
+      max={100}
+      value={Number.isFinite(f.value) ? f.value : 0}
+      onChange={(e) => f.set(Number(e.target.value))}
+      aria-label="Threshold slider"
+      className="w-64 accent-accent"
+    />
+  );
+}
+
+function PreviewLine({
+  preview,
+  loading,
+  error,
+  threshold,
+  savedThreshold,
+}: {
+  preview?: components["schemas"]["SearchPreview"];
+  loading: boolean;
+  error?: string;
+  threshold: number;
+  savedThreshold: number;
+}) {
+  if (error) return <p className="pb-2 text-xs text-danger">Couldn&apos;t preview: {error}</p>;
+  if (!preview)
+    return (
+      <p className="pb-2 text-xs text-fg-muted">
+        <Spinner className="mr-1.5" />
+        Rescoring the last 7 days…
+      </p>
+    );
+  const t = Number.isFinite(threshold) ? threshold : 0;
+  const queued = preview.scores.filter((s) => s >= t).length;
+  const before = preview.scores.filter((s) => s >= savedThreshold).length;
+  // A strip of every score, so the gap the threshold falls in is visible.
+  return (
+    <div className="pb-2" data-testid="threshold-preview">
+      <p className="text-xs">
+        <strong className="font-mono tabular-nums">{queued}</strong> of {preview.jobs} jobs ingested in the last{" "}
+        {preview.days} days would be queued at {t}
+        {t !== savedThreshold && (
+          <span className="text-fg-muted">
+            {" "}
+            ({before} at the saved {savedThreshold})
+          </span>
+        )}
+        .{" "}
+        <span className="text-fg-muted">
+          {preview.hard_filtered} rejected by hard filters whatever the threshold.
+          {loading && <Spinner className="ml-1.5" />}
+        </span>
+      </p>
+      {preview.scores.length > 0 && (
+        <div className="relative mt-1 h-3 w-full max-w-md rounded bg-bg-subtle" aria-hidden>
+          {preview.scores.map((s, i) => (
+            <span
+              key={i}
+              className={cn("absolute top-0 h-3 w-px", s >= t ? "bg-accent" : "bg-fg-muted/40")}
+              style={{ left: `${s}%` }}
+            />
+          ))}
+          <span className="absolute -top-0.5 h-4 w-0.5 bg-fg" style={{ left: `${t}%` }} />
+        </div>
+      )}
+    </div>
+  );
+}
+
+function MultiCheck({ path, options }: { path: string; options: (readonly [string, string])[] }) {
+  const f = useField<string[]>(path);
+  const on = new Set(f.value ?? []);
+  return (
+    <div className="flex flex-wrap gap-4">
+      {options.map(([v, label]) => (
+        <Checkbox
+          key={v}
+          label={label}
+          checked={on.has(v)}
+          onChange={(c) => f.set(options.map(([o]) => o).filter((o) => (o === v ? c : on.has(o))))}
+        />
+      ))}
+    </div>
+  );
+}
+
+function EmploymentChecks() {
+  const f = useField<Record<string, boolean>>("search.employment_types");
+  return (
+    <div className="flex flex-wrap gap-4">
+      {EMPLOYMENT.map(([k, label]) => (
+        <Checkbox
+          key={k}
+          label={label}
+          checked={f.value?.[k] ?? true}
+          onChange={(c) => f.set({ ...f.value, [k]: c })}
+        />
+      ))}
+    </div>
+  );
+}
+
+// --- companies -----------------------------------------------------------------------
+
+const PLATFORMS = ["greenhouse", "lever", "ashby", "workable"] as const;
+type Platform = (typeof PLATFORMS)[number];
+type Row = CompanyBoard & { platform: Platform; index: number };
+
+export function CompaniesSection() {
+  const f = useField<Record<Platform, CompanyBoard[] | undefined>>("companies");
+  const rows: Row[] = PLATFORMS.flatMap((p) => (f.value[p] ?? []).map((b, index) => ({ ...b, platform: p, index })));
+  const boards = (p: Platform) => [...(f.value[p] ?? [])];
+
+  const update = (row: Row, patch: Partial<CompanyBoard>) => {
+    const list = boards(row.platform);
+    list[row.index] = { ...list[row.index], ...patch };
+    f.set({ ...f.value, [row.platform]: list });
+  };
+  const remove = (row: Row) =>
+    f.set({ ...f.value, [row.platform]: boards(row.platform).filter((_, i) => i !== row.index) });
+  const move = (row: Row, platform: Platform) => {
+    const from = boards(row.platform).filter((_, i) => i !== row.index);
+    const { slug, name } = row;
+    const next = { ...f.value, [row.platform]: from };
+    f.set({ ...next, [platform]: [...(next[platform] ?? []), { slug, name }] });
+  };
+  const add = () => f.set({ ...f.value, greenhouse: [...boards("greenhouse"), { slug: "", name: null }] });
+
+  return (
+    <Section
+      title="Companies"
+      intro="Company job boards the greenhouse, lever, ashby and workable sources watch. The slug is the part of the board URL after the platform's domain."
+    >
+      <Field path="companies" label={`Boards (${rows.length})`} hint="Check fetches the board once.">
+        {() => (
+          <div>
+            {rows.length > 0 && (
+              <Table>
+                <THead>
+                  <tr>
+                    <Th>Platform</Th>
+                    <Th>Slug</Th>
+                    <Th className="w-full">Company</Th>
+                    <Th />
+                  </tr>
+                </THead>
+                <TBody>
+                  {rows.map((r) => (
+                    <CompanyRow
+                      key={`${r.platform}-${r.index}`}
+                      row={r}
+                      onChange={(p) => update(r, p)}
+                      onMove={(p) => move(r, p)}
+                      onRemove={() => remove(r)}
+                    />
+                  ))}
+                </TBody>
+              </Table>
+            )}
+            <Button size="sm" className="mt-2" onClick={add}>
+              Add company
+            </Button>
+          </div>
+        )}
+      </Field>
+    </Section>
+  );
+}
+
+function CompanyRow({
+  row,
+  onChange,
+  onMove,
+  onRemove,
+}: {
+  row: Row;
+  onChange: (p: Partial<CompanyBoard>) => void;
+  onMove: (p: Platform) => void;
+  onRemove: () => void;
+}) {
+  const { errors } = useForm();
+  const check = useCheckCompany();
+  const [result, setResult] = useState<{ slug: string; platform: string; r: CompanyCheck } | null>(null);
+  const error =
+    errors[`companies.${row.platform}.${row.index}.slug`] ?? errors[`companies.${row.platform}.${row.index}`];
+  // A result is about the slug it was run on.
+  const shown = result && result.slug === row.slug && result.platform === row.platform ? result.r : null;
+  const label = row.name || row.slug || "new company";
+
+  return (
+    <Tr data-company={row.slug}>
+      <Td>
+        <select
+          className={cn(inputCls, "font-sans")}
+          value={row.platform}
+          onChange={(e) => onMove(e.target.value as Platform)}
+          aria-label={`Platform for ${label}`}
+        >
+          {PLATFORMS.map((p) => (
+            <option key={p} value={p}>
+              {sourceLabel(p)}
+            </option>
+          ))}
+        </select>
+      </Td>
+      <Td>
+        <input
+          className={cn(inputCls, "w-40")}
+          value={row.slug}
+          onChange={(e) => onChange({ slug: e.target.value.trim() })}
+          aria-label={`Slug for ${label}`}
+          aria-invalid={!!error || undefined}
+        />
+        {error && (
+          <p role="alert" className="text-xs text-danger">
+            {error}
+          </p>
+        )}
+      </Td>
+      <Td className="max-w-0">
+        <input
+          className={cn(inputCls, "w-full font-sans")}
+          value={row.name ?? ""}
+          placeholder={row.slug || "Name"}
+          onChange={(e) => onChange({ name: e.target.value || null })}
+          aria-label={`Company name for ${label}`}
+        />
+        {check.isError && <p className="text-xs text-danger">{check.error.message}</p>}
+        {shown && (
+          <p className={cn("text-xs", shown.ok ? "text-ok" : "text-danger")} data-testid="company-check">
+            {shown.detail}
+            {shown.ok && shown.company && !row.name && (
+              <button className="ml-2 underline" onClick={() => onChange({ name: shown.company })}>
+                Use &ldquo;{shown.company}&rdquo;
+              </button>
+            )}
+          </p>
+        )}
+      </Td>
+      <Td className="whitespace-nowrap">
+        <Button
+          size="sm"
+          variant="ghost"
+          disabled={!row.slug || !!error || check.isPending}
+          onClick={() =>
+            check.mutate(
+              { platform: row.platform, slug: row.slug },
+              { onSuccess: (r) => setResult({ slug: row.slug, platform: row.platform, r }) },
+            )
+          }
+        >
+          {check.isPending && <Spinner className="mr-1" />}
+          Check
+        </Button>
+        <Button size="sm" variant="ghost" className="text-fg-muted" onClick={onRemove} aria-label={`Remove ${label}`}>
+          ✕
+        </Button>
+      </Td>
+    </Tr>
+  );
+}
+
+// --- auto-tailor, alerts, resume -----------------------------------------------------
+
+export function AutoTailorSection() {
+  return (
+    <Section
+      title="Auto-tailor"
+      intro="After each scheduled run, the best new queued jobs are tailored with Groq so they're ready to review."
+    >
+      <Field path="auto_tailor.top_n" label="Jobs per day" hint="0 turns auto-tailoring off.">
+        {(id) => <NumberInput path="auto_tailor.top_n" id={id} />}
+      </Field>
+      <Field
+        path="auto_tailor.daily_token_limit"
+        label="Daily token limit"
+        hint="Stop tailoring automatically before Groq's daily limit. 0 = no check."
+      >
+        {(id) => <NumberInput path="auto_tailor.daily_token_limit" id={id} className="w-32" />}
+      </Field>
+    </Section>
+  );
+}
+
+export function AlertsSection() {
+  return (
+    <Section
+      title="Alert emails"
+      intro="The alerts source reads job alert emails from one mailbox label, read-only. The login is in .env (see Connections)."
+    >
+      <Field path="alerts.label" label="Label" hint="The IMAP folder or Gmail label the alerts are filed under.">
+        {(id) => <TextInput path="alerts.label" id={id} />}
+      </Field>
+      <div className="flex flex-wrap gap-x-8">
+        <Field path="alerts.lookback_days" label="Look back" hint="Days of mail read each run.">
+          {(id) => <NumberInput path="alerts.lookback_days" id={id} />}
+        </Field>
+        <Field path="alerts.max_descriptions" label="Posting pages" hint="Fetched per run, for full descriptions.">
+          {(id) => <NumberInput path="alerts.max_descriptions" id={id} />}
+        </Field>
+      </div>
+    </Section>
+  );
+}
+
+export function ResumeSection() {
+  const f = useField<string>("resume.page_size");
+  return (
+    <Section title="Resume output" intro="How tailored resumes are rendered to PDF. Applies to the next render.">
+      <div className="flex flex-wrap gap-x-8">
+        <Field path="resume.page_size" label="Page size">
+          {(id) => (
+            <select
+              id={id}
+              className={cn(inputCls, "font-sans")}
+              value={f.value}
+              onChange={(e) => f.set(e.target.value)}
+            >
+              <option value="A4">A4</option>
+              <option value="Letter">Letter</option>
+            </select>
+          )}
+        </Field>
+        <Field path="resume.max_pages" label="Page limit" hint="Longer PDFs get a warning.">
+          {(id) => <NumberInput path="resume.max_pages" id={id} />}
+        </Field>
+      </div>
+      <Field
+        path="resume.omit_skill_groups"
+        label="Skill groups to leave out"
+        hint="CV skill categories, one per line."
+      >
+        {(id) => <ListInput path="resume.omit_skill_groups" id={id} />}
+      </Field>
+    </Section>
+  );
+}
+
+// --- connections ---------------------------------------------------------------------
+
+export function ConnectionsSection() {
+  const secrets = useSecrets();
+  return (
+    <Section
+      title="Connections"
+      intro="Secrets live in .env only and are never shown here. Change them there and restart the containers."
+    >
+      <div className="py-2">
+        {secrets.isPending ? (
+          <p className="text-xs text-fg-muted">
+            <Spinner className="mr-1.5" />
+            Loading…
+          </p>
+        ) : secrets.isError ? (
+          <p className="text-xs text-danger">Couldn&apos;t load: {secrets.error.message}</p>
+        ) : (
+          <Table>
+            <THead>
+              <tr>
+                <Th>Variable</Th>
+                <Th>Status</Th>
+                <Th className="w-full">Used for</Th>
+              </tr>
+            </THead>
+            <TBody>
+              {secrets.data.map((s) => (
+                <Tr key={s.name} data-secret={s.name}>
+                  <Td className="font-mono text-xs">{s.name}</Td>
+                  <Td className={cn("text-xs whitespace-nowrap", s.set ? "text-ok" : "text-danger")}>
+                    {s.set ? "set" : "not set"}
+                  </Td>
+                  <Td className="text-xs text-fg-muted">{s.used_for}</Td>
+                </Tr>
+              ))}
+            </TBody>
+          </Table>
+        )}
+      </div>
+      <ConnectionTestRow which="groq" label="Groq" hint="Looks the model up with GROQ_API_KEY. Uses no tokens." />
+      <ConnectionTestRow which="imap" label="Alerts mailbox" hint="Logs in and opens the label, read-only." />
+    </Section>
+  );
+}
+
+function ConnectionTestRow({ which, label, hint }: { which: "groq" | "imap"; label: string; hint: string }) {
+  const test = useTestConnection();
+  const r: ConnectionTest | undefined = test.data;
+  return (
+    <div className="flex items-start gap-3 py-2" data-testid={`test-${which}`}>
+      <div className="w-40">
+        <p className="font-medium">{label}</p>
+        <p className="text-xs text-fg-muted">{hint}</p>
+      </div>
+      <Button size="sm" disabled={test.isPending} onClick={() => test.mutate(which)}>
+        {test.isPending && <Spinner className="mr-1" />}
+        Test {label}
+      </Button>
+      {test.isError && <p className="text-xs text-danger">{test.error.message}</p>}
+      {r && !test.isPending && (
+        <p role="status" className={cn("text-xs", r.ok ? "text-ok" : "text-danger")}>
+          {r.ok ? "✓ " : "✕ "}
+          {r.detail}
+          {r.latency_ms > 0 && <span className="ml-1 text-fg-muted">({r.latency_ms} ms)</span>}
+        </p>
+      )}
+    </div>
+  );
+}

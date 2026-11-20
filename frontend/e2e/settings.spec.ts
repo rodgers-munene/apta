@@ -1,0 +1,395 @@
+import { expect, test, type Page } from "@playwright/test";
+
+import type { SettingsPatch, SettingsRead, SettingsValues } from "../src/lib/types";
+import { detail, mockApi, type Reply } from "./mock";
+
+/**
+ * The Settings page: each section's save, a validation error and a reset.
+ * Every API call is mocked, so nothing is saved for real.
+ */
+
+const fallback: SettingsValues = {
+  schedule: { sources: [], first_hour: 6, every_hours: 6, utc_offset_hours: 3 },
+  ingestion: {
+    max_age_days: 14,
+    dedupe_days: 30,
+    title_keywords: [],
+    search_terms: ["ZZ python"],
+    jobindex_max_details: 40,
+  },
+  search: {
+    threshold: 40,
+    target_titles: [],
+    levels: ["mid", "senior"],
+    years_experience: null,
+    blocked_titles: ["ZZ intern", "ZZ sales"],
+    blocked_keywords: [],
+    skip_companies: [],
+    max_age_days: null,
+    employment_types: { full_time: true, part_time: true, contract: true, internship: true },
+    extra_skills: [],
+    ignore_skills: [],
+    weights: { skills: 40, title: 25, seniority: 15, freshness: 10, remote: 10 },
+  },
+  companies: { greenhouse: [], lever: [], ashby: [], workable: [] },
+  auto_tailor: { top_n: 0, daily_token_limit: 0 },
+  alerts: { label: "ZZ-alerts", lookback_days: 3, max_descriptions: 30 },
+  resume: { page_size: "A4", max_pages: 2, omit_skill_groups: [] },
+};
+
+const GROUPS = ["schedule", "ingestion", "auto_tailor", "alerts", "resume"] as const;
+
+function initial(): SettingsRead {
+  const values: SettingsValues = structuredClone(fallback);
+  values.schedule.sources = ["remotive"];
+  values.search.threshold = 50;
+  values.search.blocked_titles = ["ZZ intern"];
+  values.companies.greenhouse = [{ slug: "zzfixture", name: null }];
+  const source: Record<string, "saved" | "env" | "default" | "file"> = {};
+  for (const g of GROUPS) for (const f of Object.keys(fallback[g])) source[`${g}.${f}`] = "default";
+  source["schedule.sources"] = "saved";
+  source["alerts.label"] = "env";
+  source.search = "saved";
+  source.companies = "saved";
+  return { values, fallback: structuredClone(fallback), source, updated_at: {}, warnings: [] };
+}
+
+/** What the backend does with a PATCH: null goes back to the fallback. */
+function apply(s: SettingsRead, patch: SettingsPatch): SettingsRead {
+  const next = structuredClone(s);
+  const v = next.values as unknown as Record<string, Record<string, unknown>>;
+  const fb = next.fallback as unknown as Record<string, Record<string, unknown>>;
+  for (const g of GROUPS) {
+    const p = (patch as Record<string, Record<string, unknown> | null | undefined>)[g];
+    if (p === undefined) continue;
+    for (const f of Object.keys(fb[g])) {
+      if (p !== null && !(f in p)) continue;
+      const val = p === null ? null : p[f];
+      v[g][f] = val === null ? fb[g][f] : val;
+      next.source[`${g}.${f}`] = val === null ? "default" : "saved";
+    }
+  }
+  for (const d of ["search", "companies"] as const) {
+    if (!(d in patch)) continue;
+    const val = patch[d];
+    (next.values as unknown as Record<string, unknown>)[d] = val ?? structuredClone(next.fallback[d]);
+    next.source[d] = val ? "saved" : "default";
+  }
+  return next;
+}
+
+type Mock = { patches: SettingsPatch[]; previews: unknown[]; checks: unknown[] };
+
+async function settingsApi(page: Page, extra: Record<string, Reply | ((r: never) => Reply)> = {}): Promise<Mock> {
+  let state = initial();
+  const m: Mock = { patches: [], previews: [], checks: [] };
+  await mockApi(page, {
+    "GET /settings": () => ({ json: state }),
+    "PATCH /settings": (route) => {
+      const body = route.request().postDataJSON() as SettingsPatch;
+      m.patches.push(body);
+      state = apply(state, body);
+      return { json: state };
+    },
+    "GET /ingest/sources": {
+      json: [
+        { name: "remotive", description: "ZZ fixture remote jobs.", scheduled: true },
+        { name: "jobindex", description: "ZZ fixture Danish jobs.", scheduled: false },
+      ],
+    },
+    "GET /ingest/runs": {
+      json: [
+        {
+          id: "00000000-0000-4000-8000-0000000a0001",
+          source: "remotive",
+          trigger: "schedule",
+          started_at: "2026-01-01T09:00:00Z",
+          finished_at: "2026-01-01T09:01:00Z",
+          ok: true,
+          fetched: 20,
+          new: 7,
+          rejected: 3,
+          duplicate: 9,
+          filtered: 1,
+          errors: 0,
+          error: null,
+        },
+      ],
+    },
+    "POST /settings/search/preview": (route) => {
+      m.previews.push(route.request().postDataJSON());
+      return { json: { days: 7, jobs: 6, hard_filtered: 2, scores: [80, 60, 55, 40] } };
+    },
+    "POST /settings/companies/check": (route) => {
+      m.checks.push(route.request().postDataJSON());
+      return { json: { ok: true, jobs: 12, company: "ZZ Fixture Corp", detail: "Found the board: 12 job(s) listed." } };
+    },
+    "GET /settings/secrets": {
+      json: [
+        { name: "GROQ_API_KEY", set: true, used_for: "Tailoring with Groq" },
+        { name: "ALERTS_IMAP_PASSWORD", set: false, used_for: "Alert emails" },
+      ],
+    },
+    "POST /settings/test/groq": {
+      json: { ok: true, detail: "Connected. Model zz-model is available.", latency_ms: 120 },
+    },
+    "POST /settings/test/imap": {
+      json: { ok: false, detail: "Alerts aren't configured: set ALERTS_IMAP_PASSWORD.", latency_ms: 0 },
+    },
+    ...(extra as Record<string, Reply>),
+  });
+  return m;
+}
+
+async function open(page: Page, section = "schedule") {
+  await page.goto(`/settings#${section}`);
+  await page.waitForSelector(`a[data-section="${section}"][aria-current="page"]`);
+  await page.waitForTimeout(800); // hydrated
+}
+
+const box = (page: Page, name: string) => page.getByRole("textbox", { name, exact: true });
+const save = (page: Page) => page.keyboard.press("ControlOrMeta+s");
+const saved = (page: Page) => expect(page.getByTestId("save-state")).toHaveText("All changes saved");
+
+// Never press keys in some other app that happens to hold the port.
+test.afterEach(async ({ page }, info) => {
+  if (info.status !== info.expectedStatus) return;
+  await expect(page).toHaveTitle("Apta");
+});
+
+test.describe("settings", () => {
+  test("schedule: clock strip, source toggles, save with mod+s", async ({ page }) => {
+    const m = await settingsApi(page);
+    await open(page);
+    const strip = page.getByTestId("clock-strip");
+    await expect(strip.locator("li[data-on]")).toHaveText(["00", "06", "12", "18"]);
+    await expect(page.locator('tr[data-source="remotive"]')).toContainText("ZZ fixture remote jobs.");
+    await expect(page.locator('tr[data-source="remotive"] td').nth(3)).toHaveText("7");
+    await expect(page.getByTestId("next-runs")).toContainText("Next runs:");
+
+    await box(page, "First run").fill("7");
+    await box(page, "Every").fill("8");
+    await expect(strip.locator("li[data-on]")).toHaveText(["07", "15", "23"]);
+    await page.getByLabel("Run JobIndex on the schedule").check();
+    await expect(page.locator('a[data-section="schedule"] [data-testid="dirty"]')).toBeVisible();
+    await expect(page.getByTestId("save-state")).toHaveText("Unsaved changes: Schedule");
+
+    // Saves from inside an input too.
+    await box(page, "First run").focus();
+    await save(page);
+    await saved(page);
+    expect(m.patches).toEqual([{ schedule: { sources: ["remotive", "jobindex"], first_hour: 7, every_hours: 8 } }]);
+    await expect(page.locator('a[data-section="schedule"] [data-testid="dirty"]')).toHaveCount(0);
+  });
+
+  test("schedule: an out-of-range hour isn't sent", async ({ page }) => {
+    const m = await settingsApi(page);
+    await open(page);
+    await box(page, "First run").fill("25");
+    await expect(page.locator('[data-field="schedule.first_hour"] [role=alert]')).toHaveText("Between 0 and 23.");
+    await expect(page.getByTestId("next-runs")).toContainText("fix the fields");
+    await save(page);
+    await expect(page.getByText(/Not saved: 1 field needs fixing/)).toBeVisible();
+    expect(m.patches).toEqual([]);
+    await box(page, "First run").fill("5");
+    await expect(page.locator('[data-field="schedule.first_hour"] [role=alert]')).toHaveCount(0);
+  });
+
+  test("schedule: reset sources to the default sends null", async ({ page }) => {
+    const m = await settingsApi(page);
+    await open(page);
+    const field = page.locator('[data-field="schedule.sources"]');
+    await expect(field.getByTestId("source")).toHaveText("saved");
+    await page.getByRole("button", { name: "Reset Sources" }).click();
+    await expect(page.getByLabel("Run Remotive on the schedule")).not.toBeChecked();
+    await expect(page.getByTestId("next-runs")).toHaveText("No source is on, so the worker doesn't run.");
+    await page.getByRole("button", { name: /^Save/ }).click();
+    await saved(page);
+    expect(m.patches).toEqual([{ schedule: { sources: null } }]);
+    await expect(field.getByTestId("source")).toHaveText("default");
+    await expect(page.getByRole("button", { name: "Reset Sources" })).toHaveCount(0);
+  });
+
+  test("search: threshold preview, save, a server error and reset", async ({ page }) => {
+    const m = await settingsApi(page);
+    await open(page, "search");
+    const preview = page.getByTestId("threshold-preview");
+    await expect(preview).toContainText("3 of 6 jobs ingested in the last 7 days would be queued at 50");
+    await expect(preview).toContainText("2 rejected by hard filters");
+
+    // Moving the threshold recounts without asking the API again.
+    const calls = m.previews.length;
+    await box(page, "Threshold").fill("70");
+    await expect(preview).toContainText(
+      "1 of 6 jobs ingested in the last 7 days would be queued at 70 (3 at the saved 50)",
+    );
+    expect(m.previews.length).toBe(calls);
+    expect((m.previews[0] as { threshold: number }).threshold).toBe(0);
+
+    // A weight change rescores.
+    await box(page, "Skills").fill("60");
+    await expect.poll(() => m.previews.length).toBeGreaterThan(calls);
+    await expect(page.locator('[data-field="search.weights.skills"]')).toContainText("50% of the score");
+
+    await save(page);
+    await saved(page);
+    const sent = m.patches[0].search!;
+    expect(sent.threshold).toBe(70);
+    expect(sent.weights?.skills).toBe(60);
+    expect(Object.keys(m.patches[0])).toEqual(["search"]);
+
+    // Reset one list back to search.json's.
+    await page.getByRole("button", { name: "Reset Blocked titles" }).click();
+    await expect(box(page, "Blocked titles")).toHaveValue("ZZ intern\nZZ sales");
+    await save(page);
+    await saved(page);
+    expect(m.patches[1].search?.blocked_titles).toEqual(["ZZ intern", "ZZ sales"]);
+  });
+
+  test("search: a 422 from the API shows on its field", async ({ page }) => {
+    await settingsApi(page, {
+      "PATCH /settings": {
+        status: 422,
+        json: {
+          detail: [{ loc: ["body", "search", "blocked_keywords", 0], msg: "Value error, ZZ fixture: no commas" }],
+        },
+      },
+    });
+    await open(page, "search");
+    await box(page, "Blocked keywords").fill("a, b");
+    await save(page);
+    await expect(page.locator('[data-field="search.blocked_keywords"]').getByRole("alert")).toHaveText(
+      "ZZ fixture: no commas",
+    );
+    await expect(page.locator('a[data-section="search"]')).toContainText("!");
+    await expect(page.getByTestId("save-state")).toContainText("Unsaved changes: Search preferences");
+    await box(page, "Blocked keywords").fill("a");
+    await expect(page.locator('[data-field="search.blocked_keywords"]').getByRole("alert")).toHaveCount(0);
+  });
+
+  test("companies: add, check, validate, save and reset", async ({ page }) => {
+    const m = await settingsApi(page);
+    await open(page, "companies");
+    await expect(page.locator('tr[data-company="zzfixture"]')).toBeVisible();
+
+    await page.getByRole("button", { name: "Add company" }).click();
+    const slug = page.getByLabel("Slug for new company");
+    await slug.fill("zz bad");
+    await expect(page.getByText("Letters, digits, '.', '_' and '-' only.")).toBeVisible();
+    await save(page);
+    expect(m.patches).toEqual([]);
+
+    await page.getByLabel("Slug for zz bad", { exact: true }).fill("zzother");
+    const row = page.locator('tr[data-company="zzother"]');
+    await row.getByLabel("Platform for zzother").selectOption("lever");
+    await row.getByRole("button", { name: "Check" }).click();
+    await expect(row.getByTestId("company-check")).toContainText("Found the board: 12 job(s) listed.");
+    expect(m.checks).toEqual([{ platform: "lever", slug: "zzother" }]);
+    await row.getByRole("button", { name: /Use .ZZ Fixture Corp./ }).click();
+    await expect(row.getByRole("textbox", { name: "Company name for ZZ Fixture Corp" })).toHaveValue("ZZ Fixture Corp");
+
+    await save(page);
+    await saved(page);
+    expect(m.patches[0].companies).toEqual({
+      greenhouse: [{ slug: "zzfixture", name: null }],
+      lever: [{ slug: "zzother", name: "ZZ Fixture Corp" }],
+      ashby: [],
+      workable: [],
+    });
+
+    await page.getByRole("button", { name: "Reset Boards (2)" }).click();
+    await expect(page.locator("tr[data-company]")).toHaveCount(0);
+    await save(page);
+    await saved(page);
+    expect(m.patches[1]).toEqual({ companies: null });
+  });
+
+  // The field groups saved field by field: one edit, one bad value, one reset each.
+  for (const c of [
+    { section: "sources", path: "ingestion", field: "dedupe_days", label: "Duplicate window", bad: "-1", good: "7" },
+    { section: "auto-tailor", path: "auto_tailor", field: "top_n", label: "Jobs per day", bad: "51", good: "5" },
+    { section: "alerts", path: "alerts", field: "lookback_days", label: "Look back", bad: "0", good: "10" },
+    { section: "resume", path: "resume", field: "max_pages", label: "Page limit", bad: "x", good: "1" },
+  ]) {
+    test(`${c.section}: save, validation error and reset`, async ({ page }) => {
+      const m = await settingsApi(page);
+      await open(page, c.section);
+      const input = box(page, c.label);
+      const field = page.locator(`[data-field="${c.path}.${c.field}"]`);
+
+      await input.fill(c.bad);
+      await expect(field.getByRole("alert")).toBeVisible();
+      await save(page);
+      expect(m.patches).toEqual([]);
+
+      await input.fill(c.good);
+      await expect(field.getByRole("alert")).toHaveCount(0);
+      await save(page);
+      await saved(page);
+      expect(m.patches).toEqual([{ [c.path]: { [c.field]: Number(c.good) } }]);
+      await expect(field.getByTestId("source")).toHaveText("saved");
+
+      await page.getByRole("button", { name: `Reset ${c.label}` }).click();
+      await save(page);
+      await saved(page);
+      expect(m.patches[1]).toEqual({ [c.path]: { [c.field]: null } });
+      await expect(field.getByTestId("source")).toHaveText("default");
+    });
+  }
+
+  test("alerts: the label can't be empty", async ({ page }) => {
+    const m = await settingsApi(page);
+    await open(page, "alerts");
+    await expect(page.locator('[data-field="alerts.label"]').getByTestId("source")).toHaveText(".env");
+    await box(page, "Label").fill("");
+    await expect(page.locator('[data-field="alerts.label"]').getByRole("alert")).toHaveText("Required.");
+    await save(page);
+    expect(m.patches).toEqual([]);
+  });
+
+  test("unsaved changes: discard, and the guard before leaving", async ({ page }) => {
+    await settingsApi(page);
+    await open(page, "auto-tailor");
+    await box(page, "Jobs per day").fill("3");
+    // Switching sections keeps the edit.
+    await page.locator('a[data-section="schedule"]').click();
+    await page.locator('a[data-section="auto-tailor"]').click();
+    await expect(box(page, "Jobs per day")).toHaveValue("3");
+
+    page.once("dialog", (d) => void d.dismiss());
+    await page.getByRole("link", { name: "Queue" }).click();
+    await expect(page).toHaveURL(/\/settings/);
+
+    await page.getByRole("button", { name: "Discard" }).click();
+    await expect(box(page, "Jobs per day")).toHaveValue("0");
+    await saved(page);
+
+    let asked = false;
+    page.once("dialog", (d) => {
+      asked = true;
+      void d.accept();
+    });
+    await box(page, "Jobs per day").fill("4");
+    await page.getByRole("link", { name: "Ingestion" }).click();
+    await expect(page).toHaveURL(/\/ingest$/, { timeout: 60_000 }); // the dev server may compile it first
+    expect(asked).toBe(true);
+  });
+
+  test("connections: secret status and tests", async ({ page }) => {
+    await settingsApi(page);
+    await open(page, "connections");
+    await expect(page.locator('tr[data-secret="GROQ_API_KEY"]')).toContainText("set");
+    await expect(page.locator('tr[data-secret="ALERTS_IMAP_PASSWORD"]')).toContainText("not set");
+    await page.getByRole("button", { name: "Test Groq" }).click();
+    await expect(page.getByTestId("test-groq").getByRole("status")).toContainText("Model zz-model is available");
+    await page.getByRole("button", { name: "Test Alerts mailbox" }).click();
+    await expect(page.getByTestId("test-imap").getByRole("status")).toContainText("set ALERTS_IMAP_PASSWORD");
+  });
+
+  test("settings fail to load", async ({ page }) => {
+    await mockApi(page, { "GET /settings": { status: 500, json: detail("ZZ fixture: boom") } });
+    await page.goto("/settings");
+    await expect(page.getByText("Couldn't load settings.")).toBeVisible();
+    await expect(page.getByText("ZZ fixture: boom")).toBeVisible();
+  });
+});

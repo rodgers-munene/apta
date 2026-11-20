@@ -47,5 +47,17 @@ export type Experience = Schemas["Experience-Output"];
 export type Project = Schemas["Project-Output"];
 export type Highlight = Schemas["Highlight"];
 
+// Settings
+export type SettingsRead = Schemas["SettingsRead"];
+export type SettingsValues = Schemas["SettingsValues"];
+export type SettingsPatch = Schemas["SettingsPatch"];
+export type SettingSource = SettingsRead["source"][string];
+export type SearchPrefs = Schemas["SearchPrefs"];
+export type Companies = Schemas["Companies"];
+export type CompanyBoard = Schemas["CompanyBoard"];
+export type CompanyCheck = Schemas["CompanyCheck"];
+export type CompanyCheckRequest = Schemas["CompanyCheckRequest"];
+export type ConnectionTest = Schemas["ConnectionTest"];
+
 // Errors
 export type HTTPValidationError = Schemas["HTTPValidationError"];

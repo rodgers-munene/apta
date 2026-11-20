@@ -2,22 +2,35 @@ import asyncio
 import time
 from datetime import datetime, timedelta, timezone
 
+from collections.abc import AsyncIterator
+
 import groq
+import httpx
 from fastapi import APIRouter, Depends, Query
+from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.config import get_settings
 from app.db.session import get_session
 from app.ingest.alerts.source import AlertsNotConfigured, mailbox_from_settings
+from app.ingest.runner import USER_AGENT
 from app.ingest.schedule import next_runs, run_hours
+from app.ingest.scoring import Scorer, SearchPrefs
+from app.ingest.sources import get_source
+from app.models import Job
+from app.schemas.master_cv import MasterCVData
 from app.schemas.settings import (
+    CompanyCheck,
+    CompanyCheckRequest,
     ConnectionTest,
     ScheduledRun,
     ScheduleRead,
+    SearchPreview,
     SecretStatus,
     SettingsPatch,
     SettingsRead,
 )
+from app.services import master_cv as cv_service
 from app.services import settings_store
 
 router = APIRouter(prefix="/settings", tags=["settings"])
@@ -117,3 +130,52 @@ async def read_schedule(n: int = Query(6, ge=1, le=48), session: AsyncSession = 
         utc_offset_hours=s.ingest_utc_offset_hours,
         next_runs=[ScheduledRun(at=at, local=at.astimezone(tz).strftime("%Y-%m-%d %H:%M")) for at in runs],
     )
+
+
+@router.post("/search/preview", response_model=SearchPreview)
+async def preview_search(
+    prefs: SearchPrefs, days: int = Query(7, ge=1, le=60), session: AsyncSession = Depends(get_session)
+) -> SearchPreview:
+    """Rescore the last `days` of ingested jobs with these (unsaved) preferences.
+
+    Each job is scored as of when it was ingested, so freshness matches what the run saw.
+    """
+    row = await cv_service.get_active(session)
+    scorer = Scorer(prefs, MasterCVData.model_validate(row.data) if row else None)
+    since = datetime.now(timezone.utc) - timedelta(days=days)
+    jobs = (await session.scalars(select(Job).where(Job.source != "manual", Job.created_at >= since))).all()
+    hard, scores = 0, []
+    for job in jobs:
+        values = {
+            "title": job.title, "description": job.description, "company": job.company,
+            "employment_type": job.employment_type, "posted_at": job.posted_at, "ingest_meta": job.ingest_meta or {},
+        }
+        if scorer.hard_reasons(values, job.created_at):
+            hard += 1
+        else:
+            scores.append(scorer.score(values, job.created_at).total)
+    return SearchPreview(days=days, jobs=len(jobs), hard_filtered=hard, scores=sorted(scores, reverse=True))
+
+
+async def get_http() -> AsyncIterator[httpx.AsyncClient]:
+    async with httpx.AsyncClient(timeout=20, follow_redirects=True, headers={"User-Agent": USER_AGENT}) as http:
+        yield http
+
+
+@router.post("/companies/check", response_model=CompanyCheck)
+async def check_company(payload: CompanyCheckRequest, http: httpx.AsyncClient = Depends(get_http)) -> CompanyCheck:
+    """Fetch one company's board once: does the slug exist, and how many jobs are on it?"""
+    src = get_source(payload.platform)
+    try:
+        r = await http.get(src.board_url(payload.slug))  # type: ignore[attr-defined]
+        if r.status_code == 404:
+            return CompanyCheck(ok=False, jobs=0, company=None,
+                                detail=f"No {payload.platform} board called {payload.slug!r}.")
+        r.raise_for_status()
+        postings = src.parse(r.json(), {"slug": payload.slug, "name": payload.slug})  # type: ignore[attr-defined]
+    except Exception as e:
+        return CompanyCheck(ok=False, jobs=0, company=None, detail=f"{type(e).__name__}: {e}"[:300])
+    names = {p.company for p in postings if p.company and p.company != payload.slug}
+    company = next(iter(names)) if len(names) == 1 else None
+    return CompanyCheck(ok=True, jobs=len(postings), company=company,
+                        detail=f"Found the board: {len(postings)} job(s) listed.")
