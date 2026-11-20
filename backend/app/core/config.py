@@ -1,5 +1,4 @@
-from functools import lru_cache
-from typing import Literal
+from typing import Any, Literal
 
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
@@ -92,6 +91,44 @@ class Settings(BaseSettings):
         return [o.strip() for o in self.cors_origins.split(",") if o.strip()]
 
 
-@lru_cache
-def get_settings() -> Settings:
-    return Settings()
+class _SettingsGetter:
+    """`get_settings()`: the .env settings with the ones saved on the Settings page laid over them.
+
+    The saved values live in the `settings` table; app.services.settings_store reads them and calls
+    `apply` (at startup, after each change, before each ingest run and every minute in the worker),
+    so the many sync callers of get_settings() see them without touching the database.
+    `cache_clear()` re-reads .env and keeps the saved values.
+    """
+
+    def __init__(self) -> None:
+        self._env: Settings | None = None
+        self._effective: Settings | None = None
+        self._fields: dict[str, Any] = {}
+        self._documents: dict[str, Any] = {}
+
+    def __call__(self) -> Settings:
+        if self._effective is None:
+            env = self.env()
+            self._effective = env.model_copy(update=self._fields) if self._fields else env
+        return self._effective
+
+    def env(self) -> Settings:
+        """.env (and defaults) only, without saved values: what a reset field falls back to."""
+        if self._env is None:
+            self._env = Settings()
+        return self._env
+
+    def cache_clear(self) -> None:
+        self._env = self._effective = None
+
+    def apply(self, fields: dict[str, Any], documents: dict[str, Any]) -> None:
+        """Replace the saved values: Settings field name -> value, and whole documents (search, companies)."""
+        self._fields, self._documents = dict(fields), dict(documents)
+        self._effective = None
+
+    def document(self, name: str) -> Any | None:
+        """A saved document (`search` or `companies`) as JSON, or None when it isn't saved."""
+        return self._documents.get(name)
+
+
+get_settings = _SettingsGetter()

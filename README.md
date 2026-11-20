@@ -241,13 +241,14 @@ python -m scripts.ingest                             # run the INGEST_SOURCES on
 ```
 
 - **API:** `GET /ingest/sources`, `GET /ingest/runs?source=&limit=`, and `POST /ingest/run` (`{"sources": [...]}`, or empty for the scheduled ones). It returns 202 and runs in the background, or 409 while another run is going.
-- **Schedule:** the `worker` compose service (`python -m scripts.ingest --loop`) runs `INGEST_SOURCES` at 06:00 EAT and then every 6 hours. The settings are in `.env.example`. With `INGEST_SOURCES` empty it only logs that nothing is scheduled.
+- **Schedule:** the `worker` compose service (`python -m scripts.ingest --loop`) runs the scheduled sources at 06:00 EAT and then every 6 hours. With no source on, it only logs that nothing is scheduled. It re-reads the settings every minute, so changes need no restart.
+- **Settings:** the values the Settings page edits (schedule, ingestion limits, search preferences, companies, auto-tailor, alert emails, resume output) are saved in the `settings` table through `GET`/`PATCH /settings`. Each value is the saved one, else `.env` (see `.env.example`), else the default. `null` resets a value. Secrets (`GROQ_API_KEY`, the IMAP login) stay in `.env`: the API only says whether each is set, and `POST /settings/test/groq` and `/settings/test/imap` check them.
 - **Dashboard:** the queue has Source and Pre (pre-filter score) columns. Hover the score for the reasons. There is also a source filter and a "new since yesterday" view (`?new=1`). The review header shows the source, remote scope, the score and a link to the original posting. **Ingestion** (`/ingest`) shows the last run per source with its counts and errors, "Ingest now" (and Run per source), and the jobs filtered out in the last 24 hours, with a Restore button each.
 - **Backups:** before a schema change, `docker compose exec -T db pg_dump -U apta -Fc apta > backups/apta-$(date +%F).dump`. `backups/` is gitignored, because the dump holds your CV and jobs.
 
 ### Preference files
 
-All three are gitignored, since they say what you're looking for and who you're watching. Copy the `.example.json` next to each to start. Keys starting with `_` are comments.
+All three are gitignored, since they say what you're looking for and who you're watching. Copy the `.example.json` next to each to start. Keys starting with `_` are comments. On first start, `search.json` and `companies.json` are imported into the settings table, once. After that, the saved copy wins and the file is only what a reset falls back to, so later edits to the file have no effect until you reset.
 
 | File | What it sets | Without it |
 |---|---|---|

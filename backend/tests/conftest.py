@@ -103,5 +103,7 @@ def no_search_file(monkeypatch, tmp_path):
     """Your data/search.json never reaches tests; a test that wants one writes its own."""
     monkeypatch.setenv("INGEST_SEARCH_FILE", str(tmp_path / "no-search.json"))
     get_settings.cache_clear()
+    get_settings.apply({}, {})  # nor do settings saved by another test
     yield
+    get_settings.apply({}, {})
     get_settings.cache_clear()

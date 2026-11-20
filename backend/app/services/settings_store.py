@@ -1,0 +1,233 @@
+"""Settings saved on the Settings page, in the `settings` table.
+
+Each value is the saved one, else .env, else the default; search preferences and companies are
+the saved document, else search.json / companies.json, else empty. Resetting deletes the saved
+row. Secrets (GROQ_API_KEY, the IMAP login) stay in .env and are never stored or returned.
+
+`refresh` reads the table and lays the saved values over get_settings(). The API refreshes at
+startup and after each change, ingest runs refresh before they start, and the worker every
+minute, so nothing needs a restart.
+"""
+
+import logging
+from datetime import datetime
+from typing import Any
+
+from pydantic import BaseModel, ValidationError
+from sqlalchemy import delete, func, select
+from sqlalchemy.dialects.postgresql import insert
+from sqlalchemy.ext.asyncio import AsyncSession
+
+from app.core.config import get_settings
+from app.ingest.scoring import SearchFileError, SearchPrefs, load_prefs, search_file
+from app.ingest.sources.companies import Companies, CompaniesFileError, companies_file, read_companies_file
+from app.models import AppSetting
+from app.schemas.settings import (
+    DOCUMENTS,
+    ENV_FIELDS,
+    GROUPS,
+    PATCH_MODELS,
+    SettingSource,
+    SettingsPatch,
+    SettingsRead,
+    SettingsValues,
+)
+from app.services.pipeline import SessionFactory
+
+log = logging.getLogger(__name__)
+
+class Saved(BaseModel):
+    """The usable rows of the settings table."""
+
+    values: dict[str, Any]  # key -> JSON value
+    updated_at: dict[str, datetime]
+    warnings: list[str]
+
+
+def _is_list(model: type[BaseModel], field: str) -> bool:
+    return getattr(model.model_fields[field].annotation, "__origin__", None) is list
+
+
+def _from_env(group: str, field: str, value: Any) -> Any:
+    """A Settings (.env) value in the API's shape: comma-separated strings become lists."""
+    if _is_list(GROUPS[group], field) and isinstance(value, str):
+        return [v.strip() for v in value.split(",") if v.strip()]
+    return value
+
+
+def _to_env(group: str, field: str, value: Any) -> Any:
+    return ",".join(value) if _is_list(GROUPS[group], field) else value
+
+
+def _validate(key: str, value: Any) -> Any:
+    """A saved value checked against today's rules (a source may have been removed since)."""
+    if key in DOCUMENTS:
+        return DOCUMENTS[key].model_validate(value).model_dump(mode="json")
+    group, _, field = key.partition(".")
+    if group not in GROUPS or field not in ENV_FIELDS[group]:
+        raise ValueError("not a setting")
+    return getattr(PATCH_MODELS[group].model_validate({field: value}), field)
+
+
+async def load(session: AsyncSession) -> Saved:
+    rows = (await session.scalars(select(AppSetting).where(~AppSetting.key.startswith("_", autoescape=True)))).all()
+    saved = Saved(values={}, updated_at={}, warnings=[])
+    for row in rows:
+        try:
+            saved.values[row.key] = _validate(row.key, row.value)
+            saved.updated_at[row.key] = row.updated_at
+        except (ValidationError, ValueError) as e:
+            msg = f"saved {row.key} is ignored: {e}".splitlines()[0]
+            log.warning("settings: %s", msg)
+            saved.warnings.append(msg)
+    return saved
+
+
+def apply(saved: Saved) -> None:
+    fields: dict[str, Any] = {}
+    docs: dict[str, Any] = {}
+    for key, value in saved.values.items():
+        if key in DOCUMENTS:
+            docs[key] = value
+        else:
+            group, _, field = key.partition(".")
+            fields[ENV_FIELDS[group][field]] = _to_env(group, field, value)
+    get_settings.apply(fields, docs)
+
+
+async def refresh(session: AsyncSession) -> Saved:
+    saved = await load(session)
+    apply(saved)
+    return saved
+
+
+async def refresh_with(session_factory: SessionFactory) -> bool:
+    """`refresh` in its own session. On failure (table missing, DB down) keep the last values."""
+    try:
+        async with session_factory() as session:
+            await refresh(session)
+        return True
+    except Exception as e:
+        log.warning("settings: couldn't read the settings table (%s); keeping the last values", e)
+        return False
+
+
+def _file_document(name: str) -> tuple[Any, SettingSource, str | None]:
+    """A document's fallback: the file, else the defaults. Returns (JSON, source, warning)."""
+    try:
+        if name == "search":
+            path = search_file()
+            return load_prefs(path).model_dump(mode="json"), ("file" if path.exists() else "default"), None
+        doc = read_companies_file()
+        return (doc or Companies()).model_dump(mode="json"), ("file" if doc else "default"), None
+    except (SearchFileError, CompaniesFileError) as e:
+        empty = SearchPrefs() if name == "search" else Companies()
+        return empty.model_dump(mode="json"), "default", str(e).splitlines()[0]
+
+
+def resolve(saved: Saved) -> SettingsRead:
+    env = get_settings.env()
+    values: dict[str, dict[str, Any]] = {}
+    fallback: dict[str, Any] = {}
+    source: dict[str, SettingSource] = {}
+    warnings = list(saved.warnings)
+    for group, fields in ENV_FIELDS.items():
+        values[group], fallback[group] = {}, {}
+        for field, attr in fields.items():
+            key = f"{group}.{field}"
+            fallback[group][field] = _from_env(group, field, getattr(env, attr))
+            if key in saved.values:
+                values[group][field], source[key] = saved.values[key], "saved"
+            else:
+                values[group][field] = fallback[group][field]
+                source[key] = "env" if attr in env.model_fields_set else "default"
+    for name in DOCUMENTS:
+        fallback[name], file_source, warning = _file_document(name)
+        if name in saved.values:
+            values[name], source[name] = saved.values[name], "saved"
+        else:
+            values[name], source[name] = fallback[name], file_source
+            if warning:
+                warnings.append(warning)
+    return SettingsRead(
+        values=SettingsValues.model_validate(values),
+        fallback=SettingsValues.model_validate(fallback),
+        source=source,
+        updated_at=saved.updated_at,
+        warnings=warnings,
+    )
+
+
+async def _put(session: AsyncSession, key: str, value: Any) -> None:
+    stmt = insert(AppSetting).values(key=key, value=value)
+    await session.execute(
+        stmt.on_conflict_do_update(index_elements=[AppSetting.key], set_={"value": value, "updated_at": func.now()})
+    )
+
+
+async def update(session: AsyncSession, patch: SettingsPatch) -> SettingsRead:
+    """Save what the patch sets, reset what it nulls, then refresh and return everything."""
+    reset: list[str] = []
+    for group in GROUPS:
+        if group not in patch.model_fields_set:
+            continue
+        part = getattr(patch, group)
+        if part is None:
+            reset += [f"{group}.{f}" for f in ENV_FIELDS[group]]
+            continue
+        for field in part.model_fields_set:
+            value = getattr(part, field)
+            if value is None:
+                reset.append(f"{group}.{field}")
+            else:
+                await _put(session, f"{group}.{field}", value)
+    for name in DOCUMENTS:
+        if name not in patch.model_fields_set:
+            continue
+        doc = getattr(patch, name)
+        if doc is None:
+            reset.append(name)
+        else:
+            await _put(session, name, doc.model_dump(mode="json"))
+    if reset:
+        await session.execute(delete(AppSetting).where(AppSetting.key.in_(reset)))
+    await session.commit()
+    return resolve(await refresh(session))
+
+
+async def import_files(session: AsyncSession) -> list[str]:
+    """First start: copy search.json and companies.json into the table, once each.
+
+    A marker row (`_imported.<name>`) keeps a later reset from importing the file again; the
+    files stay as the fallback. An invalid file isn't imported (or marked), so it is retried
+    after it's fixed. Returns the documents imported.
+    """
+    done: list[str] = []
+    for name, path_of in (("search", search_file), ("companies", companies_file)):
+        marker = f"_imported.{name}"
+        if await session.get(AppSetting, marker) is not None:
+            continue
+        path = path_of()
+        if await session.get(AppSetting, name) is None:
+            if not path.exists():
+                continue
+            value, _, warning = _file_document(name)
+            if warning:
+                log.warning("settings: %s not imported: %s", path.name, warning)
+                continue
+            await _put(session, name, value)
+            done.append(name)
+            log.info("settings: imported %s", path.name)
+        await _put(session, marker, {"file": path.name})
+    await session.commit()
+    return done
+
+
+async def startup(session_factory: SessionFactory) -> None:
+    """Import the files on first start, then load the saved values. Never raises."""
+    try:
+        async with session_factory() as session:
+            await import_files(session)
+    except Exception as e:
+        log.warning("settings: import skipped (%s)", e)
+    await refresh_with(session_factory)

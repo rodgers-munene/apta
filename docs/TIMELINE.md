@@ -390,7 +390,7 @@ Goal: the interface feels like a machine at work, while keeping every button, sh
   - Also: the posted date and an original-posting link on each line of the CLI report (`--no-links` to hide them), and Posted and ↗ columns in the queue and the rejected list.
 - Verified: typecheck and lint clean; mocked Playwright 18 passed (one cold-compile timeout passed on rerun); screenshots checked in light and dark.
 
-### Day 22: Settings store (backend)
+### Day 22: Settings store (backend) (done, 2026-11-20)
 - **Where settings live:** a `settings` table holds what the Settings page edits. Each value is read as: the saved value, else `.env`, else the default. Every field can be reset to its default.
 - **Editable groups:**
   - **Schedule:** sources on or off, first hour, every N hours, UTC offset.
@@ -404,6 +404,16 @@ Goal: the interface feels like a machine at work, while keeping every button, sh
 - **API:** `GET /settings`, `PATCH /settings` (validated per group, with a clear error per field), `GET /settings/secrets` (set or not set), `POST /settings/test/groq`, `POST /settings/test/imap`.
 - **No restarts:** the worker re-reads the schedule at least once a minute, so a change takes effect at the next slot. `GET /settings/schedule` returns the next few run times.
 - **Migration:** on first start, the existing `search.json` and `companies.json` are imported into the table. The files stay as a fallback and an export format.
+- Done (2026-11-20):
+  - `settings` table (key → JSONB; migration `f5a2c8e1b937`). Keys are `group.field`, or `search` and `companies` for the two whole documents.
+  - `get_settings()` is now the `.env` settings with the saved values laid over them in memory, so every existing caller sees them unchanged. `app/services/settings_store.py` refreshes that overlay at API start, after each PATCH, before each ingest run, and every minute in the worker. A failed refresh keeps the last values.
+  - `GET /settings` returns `values`, `fallback` (what a reset gives), `source` per key (saved, env, file or default), `updated_at` and `warnings`. `PATCH /settings` saves only what's sent, `null` resets a field or a whole group, and a 422 names the field (`body.schedule.first_hour`). Source names are checked against the registry, and list items can't contain commas (`.env` keeps lists comma-separated).
+  - Saved values are re-validated on each read. One that no longer fits (a removed source, for example) is ignored with a warning.
+  - `GET /settings/secrets` reports set or not set only. `POST /settings/test/groq` looks the model up (no tokens). `POST /settings/test/imap` logs in and opens the label read-only. Both strip the secret from any error text.
+  - `GET /settings/schedule?n=6`: the run hours and the next runs (empty when no source is on). `/ingest/sources` and `/ingest/run` use the saved sources.
+  - Worker: re-reads the settings every minute and fires a slot only if it falls since the last check, so a schedule change never runs a slot from hours ago. It logs "settings changed" when the schedule does.
+  - First start imported `search.json` (threshold 55). A `_imported.<name>` marker keeps a reset from importing it again. An invalid file isn't imported, and the import is retried once it's fixed.
+- Verified: 311 passed, 1 skipped (25 new in `test_settings.py`). Live: the worker picked up a first-hour change within a minute, the reset restored it, the IMAP check connected, and the Groq check connected (one transient failure on the first try, then 3 of 3).
 
 ### Day 23: Settings page
 - `/settings` in the top nav, with sections on the left (Schedule, Sources, Search preferences, Companies, Auto-tailor, Alert emails, Resume output, Connections) and the form on the right. Same look, keys and density as the rest of the app.

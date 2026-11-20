@@ -443,10 +443,178 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/settings": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Read Settings
+         * @description Every setting the Settings page edits: its value, where it comes from, and what a reset gives.
+         */
+        get: operations["read_settings_settings_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        /**
+         * Update Settings
+         * @description Save only what's sent. `null` resets a field (or a whole group) to .env or the default.
+         *
+         *     Takes effect at once: the worker picks schedule changes up within a minute.
+         */
+        patch: operations["update_settings_settings_patch"];
+        trace?: never;
+    };
+    "/settings/secrets": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Read Secrets
+         * @description Which secrets are set in .env. Never their values; they are changed in .env only.
+         */
+        get: operations["read_secrets_settings_secrets_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/settings/test/groq": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Test Groq
+         * @description Check GROQ_API_KEY and GROQ_MODEL by looking the model up (uses no tokens).
+         */
+        post: operations["test_groq_settings_test_groq_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/settings/test/imap": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Test Imap
+         * @description Log in to the alerts mailbox and open its label, read-only.
+         */
+        post: operations["test_imap_settings_test_imap_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/settings/schedule": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Read Schedule
+         * @description The worker's next runs under the current settings.
+         */
+        get: operations["read_schedule_settings_schedule_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
 }
 export type webhooks = Record<string, never>;
 export interface components {
     schemas: {
+        /** AlertPatch */
+        AlertPatch: {
+            /**
+             * Label
+             * @description IMAP label holding the alerts (ALERTS_IMAP_LABEL).
+             */
+            label?: string | null;
+            /**
+             * Lookback Days
+             * @description Only mail this recent is read (ALERTS_LOOKBACK_DAYS).
+             */
+            lookback_days?: number | null;
+            /**
+             * Max Descriptions
+             * @description Posting pages fetched per run (ALERTS_MAX_DESCRIPTIONS).
+             */
+            max_descriptions?: number | null;
+        };
+        /** AlertSettings */
+        AlertSettings: {
+            /**
+             * Label
+             * @description IMAP label holding the alerts (ALERTS_IMAP_LABEL).
+             */
+            label: string;
+            /**
+             * Lookback Days
+             * @description Only mail this recent is read (ALERTS_LOOKBACK_DAYS).
+             */
+            lookback_days: number;
+            /**
+             * Max Descriptions
+             * @description Posting pages fetched per run (ALERTS_MAX_DESCRIPTIONS).
+             */
+            max_descriptions: number;
+        };
+        /** AutoTailorPatch */
+        AutoTailorPatch: {
+            /**
+             * Top N
+             * @description Best new jobs tailored a day; 0 = off (AUTO_TAILOR_TOP_N).
+             */
+            top_n?: number | null;
+            /**
+             * Daily Token Limit
+             * @description Groq tokens per day to stay under; 0 = no check (GROQ_DAILY_TOKEN_LIMIT).
+             */
+            daily_token_limit?: number | null;
+        };
+        /** AutoTailorSettings */
+        AutoTailorSettings: {
+            /**
+             * Top N
+             * @description Best new jobs tailored a day; 0 = off (AUTO_TAILOR_TOP_N).
+             */
+            top_n: number;
+            /**
+             * Daily Token Limit
+             * @description Groq tokens per day to stay under; 0 = no check (GROQ_DAILY_TOKEN_LIMIT).
+             */
+            daily_token_limit: number;
+        };
         /** Basics */
         Basics: {
             /** Name */
@@ -479,6 +647,42 @@ export interface components {
             date?: string | null;
             /** Url */
             url?: string | null;
+        };
+        /**
+         * Companies
+         * @description The company boards to watch, per platform (companies.json, or saved on the Settings page).
+         */
+        Companies: {
+            /** Greenhouse */
+            greenhouse?: components["schemas"]["CompanyBoard"][];
+            /** Lever */
+            lever?: components["schemas"]["CompanyBoard"][];
+            /** Ashby */
+            ashby?: components["schemas"]["CompanyBoard"][];
+            /** Workable */
+            workable?: components["schemas"]["CompanyBoard"][];
+        };
+        /** CompanyBoard */
+        CompanyBoard: {
+            /**
+             * Slug
+             * @description The part of the board URL after the platform's domain.
+             */
+            slug: string;
+            /**
+             * Name
+             * @description Empty = made from the slug.
+             */
+            name?: string | null;
+        };
+        /** ConnectionTest */
+        ConnectionTest: {
+            /** Ok */
+            ok: boolean;
+            /** Detail */
+            detail: string;
+            /** Latency Ms */
+            latency_ms: number;
         };
         /**
          * DraftChecks
@@ -622,6 +826,29 @@ export interface components {
              * @default []
              */
             details: string[];
+        };
+        /** EmploymentTypes */
+        EmploymentTypes: {
+            /**
+             * Full Time
+             * @default true
+             */
+            full_time: boolean;
+            /**
+             * Part Time
+             * @default true
+             */
+            part_time: boolean;
+            /**
+             * Contract
+             * @default true
+             */
+            contract: boolean;
+            /**
+             * Internship
+             * @default true
+             */
+            internship: boolean;
         };
         /** Experience */
         "Experience-Input": {
@@ -776,6 +1003,62 @@ export interface components {
             sources: string[];
             /** Run Ids */
             run_ids: string[];
+        };
+        /** IngestionPatch */
+        IngestionPatch: {
+            /**
+             * Max Age Days
+             * @description Skip postings older than this (INGEST_MAX_AGE_DAYS).
+             */
+            max_age_days?: number | null;
+            /**
+             * Dedupe Days
+             * @description Same company and title within this many days is a duplicate (INGEST_DEDUPE_DAYS).
+             */
+            dedupe_days?: number | null;
+            /**
+             * Title Keywords
+             * @description Keep a posting only if its title has one of these; empty keeps all (INGEST_TITLE_KEYWORDS).
+             */
+            title_keywords?: string[] | null;
+            /**
+             * Search Terms
+             * @description Searches run by sources that take a query (INGEST_SEARCH_TERMS).
+             */
+            search_terms?: string[] | null;
+            /**
+             * Jobindex Max Details
+             * @description JobIndex descriptions fetched per run (JOBINDEX_MAX_DETAILS).
+             */
+            jobindex_max_details?: number | null;
+        };
+        /** IngestionSettings */
+        IngestionSettings: {
+            /**
+             * Max Age Days
+             * @description Skip postings older than this (INGEST_MAX_AGE_DAYS).
+             */
+            max_age_days: number;
+            /**
+             * Dedupe Days
+             * @description Same company and title within this many days is a duplicate (INGEST_DEDUPE_DAYS).
+             */
+            dedupe_days: number;
+            /**
+             * Title Keywords
+             * @description Keep a posting only if its title has one of these; empty keeps all (INGEST_TITLE_KEYWORDS).
+             */
+            title_keywords: string[];
+            /**
+             * Search Terms
+             * @description Searches run by sources that take a query (INGEST_SEARCH_TERMS).
+             */
+            search_terms: string[];
+            /**
+             * Jobindex Max Details
+             * @description JobIndex descriptions fetched per run (JOBINDEX_MAX_DETAILS).
+             */
+            jobindex_max_details: number;
         };
         /** JobBulkCreate */
         JobBulkCreate: {
@@ -1216,6 +1499,233 @@ export interface components {
          * @enum {string}
          */
         RemoteScope: "worldwide" | "region" | "country" | "onsite" | "unknown";
+        /** ResumePatch */
+        ResumePatch: {
+            /**
+             * Page Size
+             * @description RESUME_PAGE_SIZE
+             */
+            page_size?: ("A4" | "Letter") | null;
+            /**
+             * Max Pages
+             * @description Longer PDFs get a warning (RESUME_MAX_PAGES).
+             */
+            max_pages?: number | null;
+            /**
+             * Omit Skill Groups
+             * @description CV skill groups left off resumes (RESUME_OMIT_SKILL_GROUPS).
+             */
+            omit_skill_groups?: string[] | null;
+        };
+        /** ResumeSettings */
+        ResumeSettings: {
+            /**
+             * Page Size
+             * @description RESUME_PAGE_SIZE
+             * @enum {string}
+             */
+            page_size: "A4" | "Letter";
+            /**
+             * Max Pages
+             * @description Longer PDFs get a warning (RESUME_MAX_PAGES).
+             */
+            max_pages: number;
+            /**
+             * Omit Skill Groups
+             * @description CV skill groups left off resumes (RESUME_OMIT_SKILL_GROUPS).
+             */
+            omit_skill_groups: string[];
+        };
+        /** SchedulePatch */
+        SchedulePatch: {
+            /**
+             * Sources
+             * @description Sources the worker runs on the schedule (INGEST_SOURCES).
+             */
+            sources?: string[] | null;
+            /**
+             * First Hour
+             * @description Local hour of the first run of the day (INGEST_FIRST_HOUR).
+             */
+            first_hour?: number | null;
+            /**
+             * Every Hours
+             * @description Hours between runs (INGEST_EVERY_HOURS).
+             */
+            every_hours?: number | null;
+            /**
+             * Utc Offset Hours
+             * @description Local time = UTC + this (INGEST_UTC_OFFSET_HOURS).
+             */
+            utc_offset_hours?: number | null;
+        };
+        /** ScheduleRead */
+        ScheduleRead: {
+            /** Sources */
+            sources: string[];
+            /**
+             * Run Hours
+             * @description Local hours of the day the worker runs at.
+             */
+            run_hours: number[];
+            /** Utc Offset Hours */
+            utc_offset_hours: number;
+            /**
+             * Next Runs
+             * @description Empty when no source is scheduled.
+             */
+            next_runs: components["schemas"]["ScheduledRun"][];
+        };
+        /** ScheduleSettings */
+        ScheduleSettings: {
+            /**
+             * Sources
+             * @description Sources the worker runs on the schedule (INGEST_SOURCES).
+             */
+            sources: string[];
+            /**
+             * First Hour
+             * @description Local hour of the first run of the day (INGEST_FIRST_HOUR).
+             */
+            first_hour: number;
+            /**
+             * Every Hours
+             * @description Hours between runs (INGEST_EVERY_HOURS).
+             */
+            every_hours: number;
+            /**
+             * Utc Offset Hours
+             * @description Local time = UTC + this (INGEST_UTC_OFFSET_HOURS).
+             */
+            utc_offset_hours: number;
+        };
+        /** ScheduledRun */
+        ScheduledRun: {
+            /**
+             * At
+             * Format: date-time
+             * @description UTC.
+             */
+            at: string;
+            /**
+             * Local
+             * @description Local time, "2026-11-20 18:00".
+             */
+            local: string;
+        };
+        /**
+         * SearchPrefs
+         * @description data/search.json. Keys starting with "_" are comments.
+         */
+        SearchPrefs: {
+            /**
+             * Threshold
+             * @description Postings scoring below this are rejected.
+             * @default 0
+             */
+            threshold: number;
+            /**
+             * Target Titles
+             * @description Empty = the CV's own job titles.
+             */
+            target_titles?: string[];
+            /** Levels */
+            levels?: ("intern" | "junior" | "mid" | "senior" | "lead")[];
+            /**
+             * Years Experience
+             * @description None = counted from the CV's dates.
+             */
+            years_experience?: number | null;
+            /**
+             * Blocked Titles
+             * @description Phrases that reject a title.
+             */
+            blocked_titles?: string[];
+            /**
+             * Blocked Keywords
+             * @description Words that reject a posting.
+             */
+            blocked_keywords?: string[];
+            /** Skip Companies */
+            skip_companies?: string[];
+            /** Max Age Days */
+            max_age_days?: number | null;
+            employment_types?: components["schemas"]["EmploymentTypes"];
+            /**
+             * Extra Skills
+             * @description Count as CV skills.
+             */
+            extra_skills?: string[];
+            /**
+             * Ignore Skills
+             * @description CV skills not to count.
+             */
+            ignore_skills?: string[];
+            weights?: components["schemas"]["Weights"];
+        };
+        /** SecretStatus */
+        SecretStatus: {
+            /**
+             * Name
+             * @description The .env variable.
+             */
+            name: string;
+            /** Set */
+            set: boolean;
+            /** Used For */
+            used_for: string;
+        };
+        /**
+         * SettingsPatch
+         * @description Only what changed. A field set to null, or a whole group set to null, is reset.
+         */
+        SettingsPatch: {
+            schedule?: components["schemas"]["SchedulePatch"] | null;
+            ingestion?: components["schemas"]["IngestionPatch"] | null;
+            /** @description Replaces the whole document; null = back to search.json. */
+            search?: components["schemas"]["SearchPrefs"] | null;
+            /** @description Replaces the whole list; null = back to companies.json. */
+            companies?: components["schemas"]["Companies"] | null;
+            auto_tailor?: components["schemas"]["AutoTailorPatch"] | null;
+            alerts?: components["schemas"]["AlertPatch"] | null;
+            resume?: components["schemas"]["ResumePatch"] | null;
+        };
+        /** SettingsRead */
+        SettingsRead: {
+            /** @description What Apta uses now. */
+            values: components["schemas"]["SettingsValues"];
+            /** @description What each field goes back to when reset (.env, file or default). */
+            fallback: components["schemas"]["SettingsValues"];
+            /**
+             * Source
+             * @description Where each value comes from, keyed "schedule.first_hour", ..., "search", "companies".
+             */
+            source: {
+                [key: string]: "saved" | "env" | "file" | "default";
+            };
+            /**
+             * Updated At
+             * @description When each saved value was last changed (same keys).
+             */
+            updated_at: {
+                [key: string]: string;
+            };
+            /**
+             * Warnings
+             * @description Files or saved values that couldn't be used.
+             */
+            warnings: string[];
+        };
+        /** SettingsValues */
+        SettingsValues: {
+            schedule: components["schemas"]["ScheduleSettings"];
+            ingestion: components["schemas"]["IngestionSettings"];
+            search: components["schemas"]["SearchPrefs"];
+            companies: components["schemas"]["Companies"];
+            auto_tailor: components["schemas"]["AutoTailorSettings"];
+            alerts: components["schemas"]["AlertSettings"];
+            resume: components["schemas"]["ResumeSettings"];
+        };
         /** SkillGroup */
         SkillGroup: {
             /** Category */
@@ -1319,6 +1829,34 @@ export interface components {
             msg: string;
             /** Error Type */
             type: string;
+        };
+        /** Weights */
+        Weights: {
+            /**
+             * Skills
+             * @default 40
+             */
+            skills: number;
+            /**
+             * Title
+             * @default 25
+             */
+            title: number;
+            /**
+             * Seniority
+             * @default 15
+             */
+            seniority: number;
+            /**
+             * Freshness
+             * @default 10
+             */
+            freshness: number;
+            /**
+             * Remote
+             * @default 10
+             */
+            remote: number;
         };
     };
     responses: never;
@@ -2063,6 +2601,148 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content?: never;
+            };
+        };
+    };
+    read_settings_settings_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SettingsRead"];
+                };
+            };
+        };
+    };
+    update_settings_settings_patch: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SettingsPatch"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SettingsRead"];
+                };
+            };
+            /** @description A value out of range or unknown; `loc` names the field. */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    read_secrets_settings_secrets_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SecretStatus"][];
+                };
+            };
+        };
+    };
+    test_groq_settings_test_groq_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ConnectionTest"];
+                };
+            };
+        };
+    };
+    test_imap_settings_test_imap_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ConnectionTest"];
+                };
+            };
+        };
+    };
+    read_schedule_settings_schedule_get: {
+        parameters: {
+            query?: {
+                n?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ScheduleRead"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
             };
         };
     };

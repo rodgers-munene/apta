@@ -1,6 +1,6 @@
 """Fetch jobs from the ingestion sources.
 
-    python -m scripts.ingest                     # run the scheduled sources (INGEST_SOURCES) once
+    python -m scripts.ingest                     # run the scheduled sources (Settings, else INGEST_SOURCES) once
     python -m scripts.ingest --source sample     # run one source (repeatable)
     python -m scripts.ingest --dry-run           # show what would be added; writes nothing
     python -m scripts.ingest --dry-run --all     # ...including each filtered-out posting and why
@@ -22,7 +22,7 @@ from pathlib import Path
 
 from app.core.config import get_settings
 from app.ingest import runner
-from app.ingest.schedule import next_run_after, run_hours
+from app.ingest.schedule import due_slot, next_run_after, run_hours
 from app.ingest.sources import REGISTRY, UnknownSource, get_source
 
 log = logging.getLogger("apta.worker")
@@ -122,26 +122,59 @@ async def run_once(
     return 0
 
 
+async def load_saved_settings() -> None:
+    """Lay the Settings page's saved values over .env for this process."""
+    from app.db.session import SessionLocal, engine
+    from app.services import settings_store
+
+    try:
+        await settings_store.refresh_with(SessionLocal)
+    finally:
+        await engine.dispose()
+
+
+CHECK_EVERY_S = 60  # how often the worker re-reads the settings
+
+
+def _schedule(s) -> dict:
+    return dict(first_hour=s.ingest_first_hour, every_hours=s.ingest_every_hours,
+                utc_offset_hours=s.ingest_utc_offset_hours)
+
+
+def _describe(s) -> str:
+    hours = ", ".join(f"{h:02d}:00" for h in run_hours(s.ingest_first_hour, s.ingest_every_hours))
+    return f"runs at {hours} (UTC{s.ingest_utc_offset_hours:+d}); sources: {', '.join(s.ingest_source_list) or 'none'}"
+
+
 async def loop() -> None:
+    """Re-read the settings every minute and run each slot as it comes; changes need no restart."""
     from app.db.session import SessionLocal
     from app.ingest.auto_tailor import auto_tailor
+    from app.services import settings_store
     from app.services.groq_client import GroqClient
 
-    s = get_settings()
-    log.info(
-        "worker started: runs at %s (UTC%+d); sources: %s",
-        ", ".join(f"{h:02d}:00" for h in run_hours(s.ingest_first_hour, s.ingest_every_hours)),
-        s.ingest_utc_offset_hours, ", ".join(s.ingest_source_list) or "none (set INGEST_SOURCES)",
-    )
+    await settings_store.startup(SessionLocal)
+    described, announced = "", None
+    prev = datetime.now(timezone.utc)
     while True:
+        await settings_store.refresh_with(SessionLocal)
+        s = get_settings()
+        if (d := _describe(s)) != described:
+            log.info("worker %s: %s", "settings changed" if described else "started", d)
+            described = d
         now = datetime.now(timezone.utc)
-        nxt = next_run_after(now, first_hour=s.ingest_first_hour, every_hours=s.ingest_every_hours,
-                             utc_offset_hours=s.ingest_utc_offset_hours)
-        log.info("next run at %s UTC", nxt.strftime("%Y-%m-%d %H:%M"))
-        await asyncio.sleep((nxt - now).total_seconds())
-        names = get_settings().ingest_source_list
+        slot = due_slot(prev, now, **_schedule(s))
+        prev = now
+        if slot is None:
+            nxt = next_run_after(now, **_schedule(s))
+            if nxt != announced:
+                log.info("next run at %s UTC", nxt.strftime("%Y-%m-%d %H:%M"))
+                announced = nxt
+            await asyncio.sleep(min(CHECK_EVERY_S, max(0.0, (nxt - now).total_seconds())))
+            continue
+        names = s.ingest_source_list
         if not names:
-            log.info("no sources scheduled (INGEST_SOURCES is empty); skipping")
+            log.info("no sources scheduled (turn one on in Settings); skipping")
             continue
         try:
             await runner.run(SessionLocal, [get_source(n) for n in names], trigger="schedule")
@@ -152,11 +185,12 @@ async def loop() -> None:
                 log.info("auto-tailored %d job(s)", len(tailored))
         except Exception:
             log.exception("auto-tailor failed")
+        prev = datetime.now(timezone.utc)  # a long run doesn't make up the slots it overlapped
 
 
 def main() -> int:
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    ap.add_argument("--source", action="append", help="source name (repeatable); default: INGEST_SOURCES")
+    ap.add_argument("--source", action="append", help="source name (repeatable); default: the scheduled ones")
     ap.add_argument("--dry-run", action="store_true", help="show what would be added; write nothing")
     ap.add_argument("--list", action="store_true", help="list the sources and exit")
     ap.add_argument("--loop", action="store_true", help="run on the schedule forever (the worker)")
@@ -167,6 +201,9 @@ def main() -> int:
     s = get_settings()
     logging.basicConfig(level=s.log_level.upper(), format="%(asctime)s %(levelname)s %(name)s: %(message)s")
 
+    if not args.loop and (args.list or not args.source):
+        asyncio.run(load_saved_settings())
+        s = get_settings()
     if args.list:
         scheduled = set(s.ingest_source_list)
         for name, factory in sorted(REGISTRY.items()):
@@ -177,7 +214,7 @@ def main() -> int:
         return 0
     names = args.source or s.ingest_source_list
     if not names:
-        print("No sources: pass --source NAME or set INGEST_SOURCES. See --list.", file=sys.stderr)
+        print("No sources: pass --source NAME or turn one on in Settings. See --list.", file=sys.stderr)
         return 2
     return asyncio.run(run_once(names, dry_run=args.dry_run, trigger="cli", show_all=args.all, save=args.save,
                                  show_links=not args.no_links))

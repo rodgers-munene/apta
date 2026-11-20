@@ -7,10 +7,10 @@ from fastapi.responses import JSONResponse, RedirectResponse
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.staticfiles import StaticFiles
 
-from app.api.routes import cv, drafts, health, ingest, jobs
+from app.api.routes import cv, drafts, health, ingest, jobs, settings as settings_routes
 from app.core.config import get_settings
 from app.db.session import SessionLocal
-from app.services import pipeline
+from app.services import pipeline, settings_store
 from app.services.pdf import STATIC_DIR
 
 log = logging.getLogger("apta")
@@ -31,6 +31,7 @@ async def lifespan(_: FastAPI):
                 log.warning("marked %d interrupted tailoring job(s) as failed", n)
     except Exception:
         log.exception("startup recovery skipped")
+    await settings_store.startup(SessionLocal)
     yield
 
 
@@ -55,6 +56,7 @@ TAGS = [
     {"name": "jobs", "description": "The job queue: add postings, triage them and start tailoring."},
     {"name": "drafts", "description": "Tailored drafts: review, edit, approve, and download the resume PDF and cover letter."},
     {"name": "ingest", "description": "Automatic job ingestion: sources, runs, and fetching now."},
+    {"name": "settings", "description": "What the Settings page edits. Saved values override .env; secrets stay in .env."},
 ]
 
 app = FastAPI(
@@ -95,5 +97,6 @@ app.include_router(cv.router)
 app.include_router(jobs.router)
 app.include_router(drafts.router)
 app.include_router(ingest.router)
+app.include_router(settings_routes.router)
 # Fonts the resume HTML loads, so the browser preview matches the PDF.
 app.mount("/assets", StaticFiles(directory=STATIC_DIR), name="assets")

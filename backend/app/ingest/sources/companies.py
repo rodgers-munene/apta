@@ -1,7 +1,7 @@
 """Company job boards: Greenhouse, Lever, Ashby and Workable, from their public JSON feeds.
 
-The companies to watch are in INGEST_COMPANIES_FILE (default data/companies.json,
-gitignored; see data/companies.example.json):
+The companies to watch are saved on the Settings page, else read from INGEST_COMPANIES_FILE
+(default data/companies.json, gitignored; see data/companies.example.json):
 
     {"greenhouse": ["gitlab"], "lever": [{"slug": "acme", "name": "Acme"}], "ashby": [], "workable": []}
 
@@ -16,6 +16,7 @@ import logging
 from pathlib import Path
 
 import httpx
+from pydantic import BaseModel, ConfigDict, Field, ValidationError
 
 from app.core.config import get_settings
 from app.ingest.base import RawPosting, employment_type, parse_dt
@@ -24,18 +25,65 @@ log = logging.getLogger(__name__)
 BACKEND_DIR = Path(__file__).resolve().parents[3]
 
 
-def load_companies(platform: str) -> list[dict]:
+PLATFORMS = ("greenhouse", "lever", "ashby", "workable")
+
+
+class CompaniesFileError(Exception):
+    """data/companies.json exists but can't be used."""
+
+
+class CompanyBoard(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    slug: str = Field(min_length=1, max_length=200, pattern=r"^[A-Za-z0-9._-]+$",
+                      description="The part of the board URL after the platform's domain.")
+    name: str | None = Field(None, max_length=200, description="Empty = made from the slug.")
+
+
+class Companies(BaseModel):
+    """The company boards to watch, per platform (companies.json, or saved on the Settings page)."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    greenhouse: list[CompanyBoard] = Field(default_factory=list)
+    lever: list[CompanyBoard] = Field(default_factory=list)
+    ashby: list[CompanyBoard] = Field(default_factory=list)
+    workable: list[CompanyBoard] = Field(default_factory=list)
+
+
+def companies_file() -> Path:
     path = Path(get_settings().ingest_companies_file)
-    path = path if path.is_absolute() else BACKEND_DIR / path
+    return path if path.is_absolute() else BACKEND_DIR / path
+
+
+def read_companies_file(path: Path | None = None) -> Companies | None:
+    """companies.json as a Companies, or None when there is no file. Keys starting with "_" are comments."""
+    path = path or companies_file()
     if not path.exists():
+        return None
+    try:
+        raw = json.loads(path.read_text())
+        if not isinstance(raw, dict):
+            raise CompaniesFileError(f"{path.name}: expected a JSON object")
+        data = {
+            k: [{"slug": e} if isinstance(e, str) else e for e in v] if isinstance(v, list) else v
+            for k, v in raw.items() if not k.startswith("_")
+        }
+        return Companies.model_validate(data)
+    except (json.JSONDecodeError, ValidationError) as e:
+        raise CompaniesFileError(f"{path.name} is invalid: {e}") from e
+
+
+def load_companies(platform: str) -> list[dict]:
+    """The saved companies (Settings page), else companies.json: [{"slug", "name"}] for one platform."""
+    saved = get_settings.document("companies")
+    companies = Companies.model_validate(saved) if saved is not None else read_companies_file()
+    if companies is None or platform not in PLATFORMS:
         return []
-    entries = json.loads(path.read_text()).get(platform, [])
-    out = []
-    for e in entries:
-        e = {"slug": e} if isinstance(e, str) else dict(e)
-        e.setdefault("name", e["slug"].replace("-", " ").replace("_", " ").title())
-        out.append(e)
-    return out
+    return [
+        {"slug": b.slug, "name": b.name or b.slug.replace("-", " ").replace("_", " ").title()}
+        for b in getattr(companies, platform)
+    ]
 
 
 class _CompanyBoards:
@@ -45,7 +93,7 @@ class _CompanyBoards:
     async def fetch(self, http: httpx.AsyncClient) -> list[RawPosting]:
         companies = load_companies(self.name)
         if not companies:
-            log.info("%s: no companies listed in %s", self.name, get_settings().ingest_companies_file)
+            log.info("%s: no companies listed (Settings, or %s)", self.name, get_settings().ingest_companies_file)
             return []
         out, failures = [], []
         for c in companies:

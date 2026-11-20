@@ -18,3 +18,25 @@ def next_run_after(now: datetime, *, first_hour: int, every_hours: int, utc_offs
             if candidate > local:
                 return candidate.astimezone(timezone.utc)
     raise AssertionError("unreachable: there is always a run within two days")
+
+
+def next_runs(now: datetime, n: int, *, first_hour: int, every_hours: int, utc_offset_hours: int) -> list[datetime]:
+    """The next `n` run times after `now`, in UTC."""
+    out: list[datetime] = []
+    at = now
+    for _ in range(n):
+        at = next_run_after(at, first_hour=first_hour, every_hours=every_hours, utc_offset_hours=utc_offset_hours)
+        out.append(at)
+    return out
+
+
+def due_slot(
+    prev: datetime, now: datetime, *, first_hour: int, every_hours: int, utc_offset_hours: int
+) -> datetime | None:
+    """The run slot in (prev, now], if there is one: the worker checks about once a minute.
+
+    `prev` is the previous check, so a schedule changed in between only fires a slot that
+    fell inside the last minute, never one from hours ago.
+    """
+    slot = next_run_after(prev, first_hour=first_hour, every_hours=every_hours, utc_offset_hours=utc_offset_hours)
+    return slot if slot <= now else None

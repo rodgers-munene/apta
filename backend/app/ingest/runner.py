@@ -350,6 +350,9 @@ async def process(
     http: httpx.AsyncClient | None = None,
 ) -> list[SourceReport]:
     """Run each source in turn. One source failing never stops the others."""
+    from app.services import settings_store  # imports the schemas, which import this package
+
+    await settings_store.refresh_with(session_factory)  # this run uses the latest saved settings
     settings = get_settings()
     own = http is None
     http = http or httpx.AsyncClient(

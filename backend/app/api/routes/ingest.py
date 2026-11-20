@@ -10,14 +10,16 @@ from app.ingest.base import Source
 from app.ingest.sources import REGISTRY, UnknownSource, get_source
 from app.models import IngestRun
 from app.schemas.ingest import IngestRunRead, IngestRunRequest, IngestSourceInfo, IngestStarted
+from app.services import settings_store
 from app.services.pipeline import SessionFactory
 
 router = APIRouter(prefix="/ingest", tags=["ingest"])
 
 
 @router.get("/sources", response_model=list[IngestSourceInfo])
-async def list_sources() -> list[IngestSourceInfo]:
+async def list_sources(session: AsyncSession = Depends(get_session)) -> list[IngestSourceInfo]:
     """Every source Apta can fetch from, and whether the schedule runs it."""
+    await settings_store.refresh(session)
     scheduled = set(get_settings().ingest_source_list)
     return [
         IngestSourceInfo(name=name, description=factory().description, scheduled=name in scheduled)
@@ -53,11 +55,12 @@ async def run_now(
     session_factory: SessionFactory = Depends(get_session_factory),
 ) -> IngestStarted:
     """Fetch now instead of waiting for the schedule. Returns at once; poll GET /ingest/runs."""
+    await settings_store.refresh_with(session_factory)
     names = (payload.sources if payload and payload.sources else None) or get_settings().ingest_source_list
     if not names:
         raise HTTPException(
             status.HTTP_422_UNPROCESSABLE_ENTITY,
-            "No sources given and none scheduled. Pass {\"sources\": [...]} or set INGEST_SOURCES.",
+            "No sources given and none scheduled. Pass {\"sources\": [...]} or turn a source on in Settings.",
         )
     try:
         sources: list[Source] = [get_source(n) for n in dict.fromkeys(names)]

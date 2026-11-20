@@ -1158,10 +1158,323 @@
           }
         }
       }
+    },
+    "/settings": {
+      "get": {
+        "tags": [
+          "settings"
+        ],
+        "summary": "Read Settings",
+        "description": "Every setting the Settings page edits: its value, where it comes from, and what a reset gives.",
+        "operationId": "read_settings_settings_get",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SettingsRead"
+                }
+              }
+            }
+          }
+        }
+      },
+      "patch": {
+        "tags": [
+          "settings"
+        ],
+        "summary": "Update Settings",
+        "description": "Save only what's sent. `null` resets a field (or a whole group) to .env or the default.\n\nTakes effect at once: the worker picks schedule changes up within a minute.",
+        "operationId": "update_settings_settings_patch",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SettingsPatch"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SettingsRead"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "A value out of range or unknown; `loc` names the field."
+          }
+        }
+      }
+    },
+    "/settings/secrets": {
+      "get": {
+        "tags": [
+          "settings"
+        ],
+        "summary": "Read Secrets",
+        "description": "Which secrets are set in .env. Never their values; they are changed in .env only.",
+        "operationId": "read_secrets_settings_secrets_get",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/SecretStatus"
+                  },
+                  "type": "array",
+                  "title": "Response Read Secrets Settings Secrets Get"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/settings/test/groq": {
+      "post": {
+        "tags": [
+          "settings"
+        ],
+        "summary": "Test Groq",
+        "description": "Check GROQ_API_KEY and GROQ_MODEL by looking the model up (uses no tokens).",
+        "operationId": "test_groq_settings_test_groq_post",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ConnectionTest"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/settings/test/imap": {
+      "post": {
+        "tags": [
+          "settings"
+        ],
+        "summary": "Test Imap",
+        "description": "Log in to the alerts mailbox and open its label, read-only.",
+        "operationId": "test_imap_settings_test_imap_post",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ConnectionTest"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/settings/schedule": {
+      "get": {
+        "tags": [
+          "settings"
+        ],
+        "summary": "Read Schedule",
+        "description": "The worker's next runs under the current settings.",
+        "operationId": "read_schedule_settings_schedule_get",
+        "parameters": [
+          {
+            "name": "n",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "maximum": 48,
+              "minimum": 1,
+              "default": 6,
+              "title": "N"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ScheduleRead"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
     }
   },
   "components": {
     "schemas": {
+      "AlertPatch": {
+        "properties": {
+          "label": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 200,
+                "minLength": 1
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Label",
+            "description": "IMAP label holding the alerts (ALERTS_IMAP_LABEL)."
+          },
+          "lookback_days": {
+            "anyOf": [
+              {
+                "type": "integer",
+                "maximum": 365.0,
+                "minimum": 1.0
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Lookback Days",
+            "description": "Only mail this recent is read (ALERTS_LOOKBACK_DAYS)."
+          },
+          "max_descriptions": {
+            "anyOf": [
+              {
+                "type": "integer",
+                "maximum": 500.0,
+                "minimum": 0.0
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Max Descriptions",
+            "description": "Posting pages fetched per run (ALERTS_MAX_DESCRIPTIONS)."
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "title": "AlertPatch"
+      },
+      "AlertSettings": {
+        "properties": {
+          "label": {
+            "type": "string",
+            "maxLength": 200,
+            "minLength": 1,
+            "title": "Label",
+            "description": "IMAP label holding the alerts (ALERTS_IMAP_LABEL)."
+          },
+          "lookback_days": {
+            "type": "integer",
+            "maximum": 365.0,
+            "minimum": 1.0,
+            "title": "Lookback Days",
+            "description": "Only mail this recent is read (ALERTS_LOOKBACK_DAYS)."
+          },
+          "max_descriptions": {
+            "type": "integer",
+            "maximum": 500.0,
+            "minimum": 0.0,
+            "title": "Max Descriptions",
+            "description": "Posting pages fetched per run (ALERTS_MAX_DESCRIPTIONS)."
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "label",
+          "lookback_days",
+          "max_descriptions"
+        ],
+        "title": "AlertSettings"
+      },
+      "AutoTailorPatch": {
+        "properties": {
+          "top_n": {
+            "anyOf": [
+              {
+                "type": "integer",
+                "maximum": 50.0,
+                "minimum": 0.0
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Top N",
+            "description": "Best new jobs tailored a day; 0 = off (AUTO_TAILOR_TOP_N)."
+          },
+          "daily_token_limit": {
+            "anyOf": [
+              {
+                "type": "integer",
+                "maximum": 100000000.0,
+                "minimum": 0.0
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Daily Token Limit",
+            "description": "Groq tokens per day to stay under; 0 = no check (GROQ_DAILY_TOKEN_LIMIT)."
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "title": "AutoTailorPatch"
+      },
+      "AutoTailorSettings": {
+        "properties": {
+          "top_n": {
+            "type": "integer",
+            "maximum": 50.0,
+            "minimum": 0.0,
+            "title": "Top N",
+            "description": "Best new jobs tailored a day; 0 = off (AUTO_TAILOR_TOP_N)."
+          },
+          "daily_token_limit": {
+            "type": "integer",
+            "maximum": 100000000.0,
+            "minimum": 0.0,
+            "title": "Daily Token Limit",
+            "description": "Groq tokens per day to stay under; 0 = no check (GROQ_DAILY_TOKEN_LIMIT)."
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "top_n",
+          "daily_token_limit"
+        ],
+        "title": "AutoTailorSettings"
+      },
       "Basics": {
         "properties": {
           "name": {
@@ -1291,6 +1604,96 @@
           "name"
         ],
         "title": "Certification"
+      },
+      "Companies": {
+        "properties": {
+          "greenhouse": {
+            "items": {
+              "$ref": "#/components/schemas/CompanyBoard"
+            },
+            "type": "array",
+            "title": "Greenhouse"
+          },
+          "lever": {
+            "items": {
+              "$ref": "#/components/schemas/CompanyBoard"
+            },
+            "type": "array",
+            "title": "Lever"
+          },
+          "ashby": {
+            "items": {
+              "$ref": "#/components/schemas/CompanyBoard"
+            },
+            "type": "array",
+            "title": "Ashby"
+          },
+          "workable": {
+            "items": {
+              "$ref": "#/components/schemas/CompanyBoard"
+            },
+            "type": "array",
+            "title": "Workable"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "title": "Companies",
+        "description": "The company boards to watch, per platform (companies.json, or saved on the Settings page)."
+      },
+      "CompanyBoard": {
+        "properties": {
+          "slug": {
+            "type": "string",
+            "maxLength": 200,
+            "minLength": 1,
+            "pattern": "^[A-Za-z0-9._-]+$",
+            "title": "Slug",
+            "description": "The part of the board URL after the platform's domain."
+          },
+          "name": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 200
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Name",
+            "description": "Empty = made from the slug."
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "slug"
+        ],
+        "title": "CompanyBoard"
+      },
+      "ConnectionTest": {
+        "properties": {
+          "ok": {
+            "type": "boolean",
+            "title": "Ok"
+          },
+          "detail": {
+            "type": "string",
+            "title": "Detail"
+          },
+          "latency_ms": {
+            "type": "integer",
+            "title": "Latency Ms"
+          }
+        },
+        "type": "object",
+        "required": [
+          "ok",
+          "detail",
+          "latency_ms"
+        ],
+        "title": "ConnectionTest"
       },
       "DraftChecks": {
         "properties": {
@@ -1613,6 +2016,33 @@
           "degree"
         ],
         "title": "Education"
+      },
+      "EmploymentTypes": {
+        "properties": {
+          "full_time": {
+            "type": "boolean",
+            "title": "Full Time",
+            "default": true
+          },
+          "part_time": {
+            "type": "boolean",
+            "title": "Part Time",
+            "default": true
+          },
+          "contract": {
+            "type": "boolean",
+            "title": "Contract",
+            "default": true
+          },
+          "internship": {
+            "type": "boolean",
+            "title": "Internship",
+            "default": true
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "title": "EmploymentTypes"
       },
       "Experience-Input": {
         "properties": {
@@ -2012,6 +2442,136 @@
           "run_ids"
         ],
         "title": "IngestStarted"
+      },
+      "IngestionPatch": {
+        "properties": {
+          "max_age_days": {
+            "anyOf": [
+              {
+                "type": "integer",
+                "maximum": 365.0,
+                "minimum": 1.0
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Max Age Days",
+            "description": "Skip postings older than this (INGEST_MAX_AGE_DAYS)."
+          },
+          "dedupe_days": {
+            "anyOf": [
+              {
+                "type": "integer",
+                "maximum": 365.0,
+                "minimum": 0.0
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Dedupe Days",
+            "description": "Same company and title within this many days is a duplicate (INGEST_DEDUPE_DAYS)."
+          },
+          "title_keywords": {
+            "anyOf": [
+              {
+                "items": {
+                  "type": "string"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Title Keywords",
+            "description": "Keep a posting only if its title has one of these; empty keeps all (INGEST_TITLE_KEYWORDS)."
+          },
+          "search_terms": {
+            "anyOf": [
+              {
+                "items": {
+                  "type": "string"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Search Terms",
+            "description": "Searches run by sources that take a query (INGEST_SEARCH_TERMS)."
+          },
+          "jobindex_max_details": {
+            "anyOf": [
+              {
+                "type": "integer",
+                "maximum": 200.0,
+                "minimum": 0.0
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Jobindex Max Details",
+            "description": "JobIndex descriptions fetched per run (JOBINDEX_MAX_DETAILS)."
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "title": "IngestionPatch"
+      },
+      "IngestionSettings": {
+        "properties": {
+          "max_age_days": {
+            "type": "integer",
+            "maximum": 365.0,
+            "minimum": 1.0,
+            "title": "Max Age Days",
+            "description": "Skip postings older than this (INGEST_MAX_AGE_DAYS)."
+          },
+          "dedupe_days": {
+            "type": "integer",
+            "maximum": 365.0,
+            "minimum": 0.0,
+            "title": "Dedupe Days",
+            "description": "Same company and title within this many days is a duplicate (INGEST_DEDUPE_DAYS)."
+          },
+          "title_keywords": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Title Keywords",
+            "description": "Keep a posting only if its title has one of these; empty keeps all (INGEST_TITLE_KEYWORDS)."
+          },
+          "search_terms": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Search Terms",
+            "description": "Searches run by sources that take a query (INGEST_SEARCH_TERMS)."
+          },
+          "jobindex_max_details": {
+            "type": "integer",
+            "maximum": 200.0,
+            "minimum": 0.0,
+            "title": "Jobindex Max Details",
+            "description": "JobIndex descriptions fetched per run (JOBINDEX_MAX_DETAILS)."
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "max_age_days",
+          "dedupe_days",
+          "title_keywords",
+          "search_terms",
+          "jobindex_max_details"
+        ],
+        "title": "IngestionSettings"
       },
       "JobBulkCreate": {
         "properties": {
@@ -3146,6 +3706,560 @@
         "title": "RemoteScope",
         "description": "Who can take the job, from where. Set by ingestion; null for jobs added by hand."
       },
+      "ResumePatch": {
+        "properties": {
+          "page_size": {
+            "anyOf": [
+              {
+                "type": "string",
+                "enum": [
+                  "A4",
+                  "Letter"
+                ]
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Page Size",
+            "description": "RESUME_PAGE_SIZE"
+          },
+          "max_pages": {
+            "anyOf": [
+              {
+                "type": "integer",
+                "maximum": 10.0,
+                "minimum": 1.0
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Max Pages",
+            "description": "Longer PDFs get a warning (RESUME_MAX_PAGES)."
+          },
+          "omit_skill_groups": {
+            "anyOf": [
+              {
+                "items": {
+                  "type": "string"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Omit Skill Groups",
+            "description": "CV skill groups left off resumes (RESUME_OMIT_SKILL_GROUPS)."
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "title": "ResumePatch"
+      },
+      "ResumeSettings": {
+        "properties": {
+          "page_size": {
+            "type": "string",
+            "enum": [
+              "A4",
+              "Letter"
+            ],
+            "title": "Page Size",
+            "description": "RESUME_PAGE_SIZE"
+          },
+          "max_pages": {
+            "type": "integer",
+            "maximum": 10.0,
+            "minimum": 1.0,
+            "title": "Max Pages",
+            "description": "Longer PDFs get a warning (RESUME_MAX_PAGES)."
+          },
+          "omit_skill_groups": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Omit Skill Groups",
+            "description": "CV skill groups left off resumes (RESUME_OMIT_SKILL_GROUPS)."
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "page_size",
+          "max_pages",
+          "omit_skill_groups"
+        ],
+        "title": "ResumeSettings"
+      },
+      "SchedulePatch": {
+        "properties": {
+          "sources": {
+            "anyOf": [
+              {
+                "items": {
+                  "type": "string"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Sources",
+            "description": "Sources the worker runs on the schedule (INGEST_SOURCES)."
+          },
+          "first_hour": {
+            "anyOf": [
+              {
+                "type": "integer",
+                "maximum": 23.0,
+                "minimum": 0.0
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "First Hour",
+            "description": "Local hour of the first run of the day (INGEST_FIRST_HOUR)."
+          },
+          "every_hours": {
+            "anyOf": [
+              {
+                "type": "integer",
+                "maximum": 24.0,
+                "minimum": 1.0
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Every Hours",
+            "description": "Hours between runs (INGEST_EVERY_HOURS)."
+          },
+          "utc_offset_hours": {
+            "anyOf": [
+              {
+                "type": "integer",
+                "maximum": 14.0,
+                "minimum": -12.0
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Utc Offset Hours",
+            "description": "Local time = UTC + this (INGEST_UTC_OFFSET_HOURS)."
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "title": "SchedulePatch"
+      },
+      "ScheduleRead": {
+        "properties": {
+          "sources": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Sources"
+          },
+          "run_hours": {
+            "items": {
+              "type": "integer"
+            },
+            "type": "array",
+            "title": "Run Hours",
+            "description": "Local hours of the day the worker runs at."
+          },
+          "utc_offset_hours": {
+            "type": "integer",
+            "title": "Utc Offset Hours"
+          },
+          "next_runs": {
+            "items": {
+              "$ref": "#/components/schemas/ScheduledRun"
+            },
+            "type": "array",
+            "title": "Next Runs",
+            "description": "Empty when no source is scheduled."
+          }
+        },
+        "type": "object",
+        "required": [
+          "sources",
+          "run_hours",
+          "utc_offset_hours",
+          "next_runs"
+        ],
+        "title": "ScheduleRead"
+      },
+      "ScheduleSettings": {
+        "properties": {
+          "sources": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Sources",
+            "description": "Sources the worker runs on the schedule (INGEST_SOURCES)."
+          },
+          "first_hour": {
+            "type": "integer",
+            "maximum": 23.0,
+            "minimum": 0.0,
+            "title": "First Hour",
+            "description": "Local hour of the first run of the day (INGEST_FIRST_HOUR)."
+          },
+          "every_hours": {
+            "type": "integer",
+            "maximum": 24.0,
+            "minimum": 1.0,
+            "title": "Every Hours",
+            "description": "Hours between runs (INGEST_EVERY_HOURS)."
+          },
+          "utc_offset_hours": {
+            "type": "integer",
+            "maximum": 14.0,
+            "minimum": -12.0,
+            "title": "Utc Offset Hours",
+            "description": "Local time = UTC + this (INGEST_UTC_OFFSET_HOURS)."
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "sources",
+          "first_hour",
+          "every_hours",
+          "utc_offset_hours"
+        ],
+        "title": "ScheduleSettings"
+      },
+      "ScheduledRun": {
+        "properties": {
+          "at": {
+            "type": "string",
+            "format": "date-time",
+            "title": "At",
+            "description": "UTC."
+          },
+          "local": {
+            "type": "string",
+            "title": "Local",
+            "description": "Local time, \"2026-11-20 18:00\"."
+          }
+        },
+        "type": "object",
+        "required": [
+          "at",
+          "local"
+        ],
+        "title": "ScheduledRun"
+      },
+      "SearchPrefs": {
+        "properties": {
+          "threshold": {
+            "type": "integer",
+            "maximum": 100.0,
+            "minimum": 0.0,
+            "title": "Threshold",
+            "description": "Postings scoring below this are rejected.",
+            "default": 0
+          },
+          "target_titles": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Target Titles",
+            "description": "Empty = the CV's own job titles."
+          },
+          "levels": {
+            "items": {
+              "type": "string",
+              "enum": [
+                "intern",
+                "junior",
+                "mid",
+                "senior",
+                "lead"
+              ]
+            },
+            "type": "array",
+            "title": "Levels"
+          },
+          "years_experience": {
+            "anyOf": [
+              {
+                "type": "number",
+                "minimum": 0.0
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Years Experience",
+            "description": "None = counted from the CV's dates."
+          },
+          "blocked_titles": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Blocked Titles",
+            "description": "Phrases that reject a title."
+          },
+          "blocked_keywords": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Blocked Keywords",
+            "description": "Words that reject a posting."
+          },
+          "skip_companies": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Skip Companies"
+          },
+          "max_age_days": {
+            "anyOf": [
+              {
+                "type": "integer",
+                "minimum": 1.0
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Max Age Days"
+          },
+          "employment_types": {
+            "$ref": "#/components/schemas/EmploymentTypes"
+          },
+          "extra_skills": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Extra Skills",
+            "description": "Count as CV skills."
+          },
+          "ignore_skills": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Ignore Skills",
+            "description": "CV skills not to count."
+          },
+          "weights": {
+            "$ref": "#/components/schemas/Weights"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "title": "SearchPrefs",
+        "description": "data/search.json. Keys starting with \"_\" are comments."
+      },
+      "SecretStatus": {
+        "properties": {
+          "name": {
+            "type": "string",
+            "title": "Name",
+            "description": "The .env variable."
+          },
+          "set": {
+            "type": "boolean",
+            "title": "Set"
+          },
+          "used_for": {
+            "type": "string",
+            "title": "Used For"
+          }
+        },
+        "type": "object",
+        "required": [
+          "name",
+          "set",
+          "used_for"
+        ],
+        "title": "SecretStatus"
+      },
+      "SettingsPatch": {
+        "properties": {
+          "schedule": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/SchedulePatch"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "ingestion": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/IngestionPatch"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "search": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/SearchPrefs"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Replaces the whole document; null = back to search.json."
+          },
+          "companies": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/Companies"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Replaces the whole list; null = back to companies.json."
+          },
+          "auto_tailor": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/AutoTailorPatch"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "alerts": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/AlertPatch"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "resume": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/ResumePatch"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "title": "SettingsPatch",
+        "description": "Only what changed. A field set to null, or a whole group set to null, is reset."
+      },
+      "SettingsRead": {
+        "properties": {
+          "values": {
+            "$ref": "#/components/schemas/SettingsValues",
+            "description": "What Apta uses now."
+          },
+          "fallback": {
+            "$ref": "#/components/schemas/SettingsValues",
+            "description": "What each field goes back to when reset (.env, file or default)."
+          },
+          "source": {
+            "additionalProperties": {
+              "type": "string",
+              "enum": [
+                "saved",
+                "env",
+                "file",
+                "default"
+              ]
+            },
+            "type": "object",
+            "title": "Source",
+            "description": "Where each value comes from, keyed \"schedule.first_hour\", ..., \"search\", \"companies\"."
+          },
+          "updated_at": {
+            "additionalProperties": {
+              "type": "string",
+              "format": "date-time"
+            },
+            "type": "object",
+            "title": "Updated At",
+            "description": "When each saved value was last changed (same keys)."
+          },
+          "warnings": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Warnings",
+            "description": "Files or saved values that couldn't be used."
+          }
+        },
+        "type": "object",
+        "required": [
+          "values",
+          "fallback",
+          "source",
+          "updated_at",
+          "warnings"
+        ],
+        "title": "SettingsRead"
+      },
+      "SettingsValues": {
+        "properties": {
+          "schedule": {
+            "$ref": "#/components/schemas/ScheduleSettings"
+          },
+          "ingestion": {
+            "$ref": "#/components/schemas/IngestionSettings"
+          },
+          "search": {
+            "$ref": "#/components/schemas/SearchPrefs"
+          },
+          "companies": {
+            "$ref": "#/components/schemas/Companies"
+          },
+          "auto_tailor": {
+            "$ref": "#/components/schemas/AutoTailorSettings"
+          },
+          "alerts": {
+            "$ref": "#/components/schemas/AlertSettings"
+          },
+          "resume": {
+            "$ref": "#/components/schemas/ResumeSettings"
+          }
+        },
+        "type": "object",
+        "required": [
+          "schedule",
+          "ingestion",
+          "search",
+          "companies",
+          "auto_tailor",
+          "alerts",
+          "resume"
+        ],
+        "title": "SettingsValues"
+      },
       "SkillGroup": {
         "properties": {
           "category": {
@@ -3408,6 +4522,43 @@
           "type"
         ],
         "title": "ValidationError"
+      },
+      "Weights": {
+        "properties": {
+          "skills": {
+            "type": "number",
+            "minimum": 0.0,
+            "title": "Skills",
+            "default": 40
+          },
+          "title": {
+            "type": "number",
+            "minimum": 0.0,
+            "title": "Title",
+            "default": 25
+          },
+          "seniority": {
+            "type": "number",
+            "minimum": 0.0,
+            "title": "Seniority",
+            "default": 15
+          },
+          "freshness": {
+            "type": "number",
+            "minimum": 0.0,
+            "title": "Freshness",
+            "default": 10
+          },
+          "remote": {
+            "type": "number",
+            "minimum": 0.0,
+            "title": "Remote",
+            "default": 10
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "title": "Weights"
       }
     }
   },
@@ -3431,6 +4582,10 @@
     {
       "name": "ingest",
       "description": "Automatic job ingestion: sources, runs, and fetching now."
+    },
+    {
+      "name": "settings",
+      "description": "What the Settings page edits. Saved values override .env; secrets stay in .env."
     }
   ]
 }

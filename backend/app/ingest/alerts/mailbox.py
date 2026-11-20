@@ -78,16 +78,36 @@ class Mailbox:
         self.host, self.port, self.user, self.password, self.label = host, port, user, password, label
         self._connect = connect or (lambda h, p: imaplib.IMAP4_SSL(h, p, timeout=60))
 
+    def check(self) -> int:
+        """Log in and open the label (read-only). Returns how many messages it holds."""
+        imap = self._connect(self.host, self.port)
+        try:
+            self._login(imap)
+            typ, data = imap.select('"' + self.label.replace('"', "") + '"', readonly=True)
+            _check(typ, data, f"opening label {self.label!r}")
+            try:
+                return int(data[0] or 0)
+            except (TypeError, ValueError):
+                return 0
+        finally:
+            try:
+                imap.logout()
+            except Exception:  # already closed; nothing to clean up
+                pass
+
+    def _login(self, imap: imaplib.IMAP4) -> None:
+        try:
+            imap.login(self.user, self.password)
+        except imaplib.IMAP4.error as e:
+            # The server's message, never the password.
+            raise MailboxError(f"IMAP login failed for the alerts mailbox: {e}") from None
+
     def read(self, since: date, known: Iterable[str]) -> list[Mail]:
         """Messages in the label received on or after `since`, minus the Message-IDs in `known`."""
         known = set(known)
         imap = self._connect(self.host, self.port)
         try:
-            try:
-                imap.login(self.user, self.password)
-            except imaplib.IMAP4.error as e:
-                # The server's message, never the password.
-                raise MailboxError(f"IMAP login failed for the alerts mailbox: {e}") from None
+            self._login(imap)
             typ, data = imap.select('"' + self.label.replace('"', "") + '"', readonly=True)
             _check(typ, data, f"opening label {self.label!r}")
             typ, data = imap.uid("SEARCH", None, "SINCE", imap_date(since))

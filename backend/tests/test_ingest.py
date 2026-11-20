@@ -374,7 +374,7 @@ async def test_api_rejects_unknown_or_missing_sources(client: AsyncClient, fake_
     r = await client.post("/ingest/run", json={"sources": ["nope"]})
     assert r.status_code == 422 and "Unknown source 'nope'" in r.json()["detail"]
     r = await client.post("/ingest/run")
-    assert r.status_code == 422 and "INGEST_SOURCES" in r.json()["detail"]
+    assert r.status_code == 422 and "Settings" in r.json()["detail"]
 
 
 async def test_api_refuses_a_second_run_while_one_is_going(client: AsyncClient, session, fake_registered) -> None:
