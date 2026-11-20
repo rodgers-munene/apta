@@ -40,12 +40,16 @@ export type TailoredBullet = Schemas["TailoredBullet"];
 
 // Master CV
 export type MasterCV = Schemas["MasterCVRead"];
-export type MasterCVSummary = Schemas["MasterCVSummary"];
+/** A row of GET /cv/versions: the summary plus how many drafts used it. */
+export type MasterCVVersion = Schemas["MasterCVVersion"];
 export type MasterCVData = Schemas["MasterCVData-Output"];
 export type MasterCVCreate = Schemas["MasterCVCreate"];
 export type Experience = Schemas["Experience-Output"];
 export type Project = Schemas["Project-Output"];
 export type Highlight = Schemas["Highlight"];
+export type Education = Schemas["Education"];
+export type SkillGroup = Schemas["SkillGroup"];
+export type CvLink = Schemas["Link"];
 
 // Settings
 export type SettingsRead = Schemas["SettingsRead"];

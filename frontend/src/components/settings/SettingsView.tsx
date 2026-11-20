@@ -8,6 +8,7 @@ import { useHotkeys } from "@/lib/hotkeys";
 import { useSaveSettings, useSettings } from "@/lib/queries";
 import type { SettingsRead, SettingsValues } from "@/lib/types";
 
+import { CvSection } from "./cv/CvSection";
 import { buildPatch, clone, FormProvider, same, serverErrors, setPath, validate, type Group } from "./form";
 import {
   AlertsSection,
@@ -27,6 +28,8 @@ const SECTIONS = [
   { id: "companies", label: "Companies", group: "companies", View: CompaniesSection },
   { id: "auto-tailor", label: "Auto-tailor", group: "auto_tailor", View: AutoTailorSection },
   { id: "alerts", label: "Alert emails", group: "alerts", View: AlertsSection },
+  // Rendered separately (always mounted, so edits survive switching sections).
+  { id: "cv", label: "Master CV", group: null, View: () => null },
   { id: "resume", label: "Resume output", group: "resume", View: ResumeSection },
   { id: "connections", label: "Connections", group: null, View: ConnectionsSection },
 ] as const satisfies readonly { id: string; label: string; group: Group | null; View: () => React.ReactNode }[];
@@ -64,6 +67,8 @@ function SettingsForm({ saved }: { saved: SettingsRead }) {
   const [server, setServer] = useState<Record<string, string>>({});
   const [section, setSection] = useState<SectionId>("schedule");
   const [tried, setTried] = useState(false);
+  const [cvDirty, setCvDirty] = useState(false);
+  const cvSave = useRef<(() => void) | null>(null);
 
   // The section in the URL hash, so a reload or a link lands on it.
   useEffect(() => {
@@ -134,7 +139,13 @@ function SettingsForm({ saved }: { saved: SettingsRead }) {
   const idx = SECTIONS.findIndex((s) => s.id === section);
   useHotkeys(
     [
-      { keys: "mod+s", description: "Save settings", group: "Settings", allowInInputs: true, handler: doSave },
+      {
+        keys: "mod+s",
+        description: "Save settings (or the CV edit)",
+        group: "Settings",
+        allowInInputs: true,
+        handler: () => (section === "cv" ? cvSave.current?.() : doSave()),
+      },
       {
         keys: "j",
         description: "Next section",
@@ -151,7 +162,7 @@ function SettingsForm({ saved }: { saved: SettingsRead }) {
     [],
   );
 
-  useLeaveGuard(dirty);
+  useLeaveGuard(dirty || cvDirty);
 
   const current = SECTIONS[idx] ?? SECTIONS[0];
   const View = current.View;
@@ -217,6 +228,13 @@ function SettingsForm({ saved }: { saved: SettingsRead }) {
                     )}
                   >
                     {s.label}
+                    {s.id === "cv" && cvDirty && (
+                      <span
+                        className="ml-auto h-1.5 w-1.5 rounded-full bg-accent"
+                        aria-label="unsaved changes"
+                        data-testid="dirty"
+                      />
+                    )}
                     {bad ? (
                       <span className="ml-auto text-xs text-danger" aria-label="has errors">
                         !
@@ -237,9 +255,14 @@ function SettingsForm({ saved }: { saved: SettingsRead }) {
           </ul>
         </nav>
         <div className="min-w-0 flex-1 overflow-auto">
-          <FormProvider value={{ draft, saved, errors: shownErrors, set }}>
-            <View />
-          </FormProvider>
+          {current.id !== "cv" && (
+            <FormProvider value={{ draft, saved, errors: shownErrors, set }}>
+              <View />
+            </FormProvider>
+          )}
+          <div hidden={current.id !== "cv"}>
+            <CvSection onDirty={setCvDirty} saveRef={cvSave} />
+          </div>
         </div>
       </div>
     </div>
@@ -274,7 +297,7 @@ function useLeaveGuard(dirty: boolean) {
       if (!(a instanceof HTMLAnchorElement) || a.target === "_blank") return;
       const url = new URL(a.href, window.location.href);
       if (url.origin !== window.location.origin || url.pathname === window.location.pathname) return;
-      if (!window.confirm("You have unsaved settings. Leave without saving?")) {
+      if (!window.confirm("You have unsaved changes. Leave without saving?")) {
         e.preventDefault();
         e.stopPropagation();
       }

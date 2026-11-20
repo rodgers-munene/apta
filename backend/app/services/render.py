@@ -20,7 +20,7 @@ from typing import Literal
 from jinja2 import Environment, FileSystemLoader, StrictUndefined, select_autoescape
 
 from app.schemas.master_cv import MasterCVData
-from app.schemas.tailoring import TailoredContent, TailoredSection
+from app.schemas.tailoring import TailoredBullet, TailoredContent, TailoredSection
 
 TEMPLATES_DIR = Path(__file__).resolve().parents[1] / "templates"
 
@@ -160,6 +160,28 @@ def build_view(
             {"name": c.name, "issuer": c.issuer, "date": format_month(c.date)} for c in cv.certifications
         ],
     }
+
+
+def master_content(cv: MasterCVData) -> TailoredContent:
+    """The whole CV as draft content: every role, project and highlight, untailored.
+
+    Used to preview the master CV with the same template the drafts use.
+    """
+
+    def section(item) -> TailoredSection:
+        return TailoredSection(
+            ref_id=item.id, bullets=[TailoredBullet(text=h.text, source_ids=[h.id]) for h in item.highlights]
+        )
+
+    return TailoredContent(
+        summary=cv.basics.summary or "",
+        experience=[section(e) for e in cv.experience],
+        projects=[section(p) for p in cv.projects],
+        matched_keywords=[],
+        missing_keywords=[],
+        match_score=0,
+        cover_letter="",
+    )
 
 
 # --- HTML ------------------------------------------------------------------------

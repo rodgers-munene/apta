@@ -40,16 +40,19 @@ export function PdfTab({ draft }: { draft: TailoredDraft }) {
         <PdfFrame key={pdf.rendered_at} draftId={draft.id} />
       ) : (
         // Reload when the content changes (a save bumps updated_at).
-        <ScaledPreview draftId={draft.id} version={draft.updated_at} />
+        <ScaledPreview
+          queryKey={["drafts", draft.id, "preview", draft.updated_at]}
+          load={(signal) => fetchOk(urls.draftPreview(draft.id), signal)}
+        />
       )}
     </div>
   );
 }
 
-async function fetchOk(url: string, signal: AbortSignal): Promise<Response> {
+export async function fetchOk(url: string, signal: AbortSignal, init?: RequestInit): Promise<Response> {
   let r: Response;
   try {
-    r = await fetch(url, { signal, cache: "no-store" });
+    r = await fetch(url, { signal, cache: "no-store", ...init });
   } catch (e) {
     throw toApiError(e);
   }
@@ -101,11 +104,17 @@ function PdfFrame({ draftId }: { draftId: string }) {
 const PAGE_PX = 840;
 
 /** The HTML preview at page width, scaled down to fit the pane like a PDF viewer would. */
-function ScaledPreview({ draftId, version }: { draftId: string; version: string }) {
+export function ScaledPreview({
+  queryKey,
+  load,
+}: {
+  queryKey: readonly unknown[];
+  load: (signal: AbortSignal) => Promise<Response>;
+}) {
   const q = useQuery({
-    queryKey: ["drafts", draftId, "preview", version],
+    queryKey,
     queryFn: async ({ signal }) => {
-      const html = await (await fetchOk(urls.draftPreview(draftId), signal)).text();
+      const html = await (await load(signal)).text();
       // The preview links its fonts from the API (/assets/…); resolve them there.
       return html.replace(/<head([^>]*)>/i, `<head$1><base href="${BASE_URL}/">`);
     },

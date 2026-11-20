@@ -53,11 +53,32 @@ export interface paths {
         };
         /**
          * List Cv Versions
-         * @description Every CV version, newest first (summary only, no CV body).
+         * @description Every CV version, newest first (summary only, no CV body), with how many drafts used it.
          */
         get: operations["list_cv_versions_cv_versions_get"];
         put?: never;
         post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/cv/preview": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Preview Unsaved Cv
+         * @description A CV body (e.g. unsaved edits) rendered with the resume template: every role,
+         *     project and highlight, untailored. Nothing is stored.
+         */
+        post: operations["preview_unsaved_cv_cv_preview_post"];
         delete?: never;
         options?: never;
         head?: never;
@@ -76,6 +97,46 @@ export interface paths {
          * @description One CV version, including the full CV.
          */
         get: operations["get_cv_cv__cv_id__get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/cv/{cv_id}/preview": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Preview Cv
+         * @description The whole CV version rendered with the resume template, untailored.
+         */
+        get: operations["preview_cv_cv__cv_id__preview_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/cv/{cv_id}/pdf": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Cv Pdf
+         * @description The whole CV version as a PDF, rendered on request and not stored.
+         */
+        get: operations["cv_pdf_cv__cv_id__pdf_get"];
         put?: never;
         post?: never;
         delete?: never;
@@ -1449,8 +1510,8 @@ export interface components {
             updated_at: string;
             data: components["schemas"]["MasterCVData-Output"];
         };
-        /** MasterCVSummary */
-        MasterCVSummary: {
+        /** MasterCVVersion */
+        MasterCVVersion: {
             /**
              * Id
              * Format: uuid
@@ -1467,6 +1528,11 @@ export interface components {
              * Format: date-time
              */
             created_at: string;
+            /**
+             * Drafts
+             * @description How many tailored drafts were made from this version.
+             */
+            drafts: number;
         };
         /**
          * Metric
@@ -2016,7 +2082,42 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["MasterCVSummary"][];
+                    "application/json": components["schemas"]["MasterCVVersion"][];
+                };
+            };
+        };
+    };
+    preview_unsaved_cv_cv_preview_post: {
+        parameters: {
+            query?: {
+                page_size?: ("A4" | "Letter") | null;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["MasterCVData-Input"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "text/html": string;
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
                 };
             };
         };
@@ -2039,6 +2140,74 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["MasterCVRead"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    preview_cv_cv__cv_id__preview_get: {
+        parameters: {
+            query?: {
+                page_size?: ("A4" | "Letter") | null;
+            };
+            header?: never;
+            path: {
+                cv_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "text/html": string;
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    cv_pdf_cv__cv_id__pdf_get: {
+        parameters: {
+            query?: {
+                page_size?: ("A4" | "Letter") | null;
+                /** @description Send as an attachment instead of inline. */
+                download?: boolean;
+            };
+            header?: never;
+            path: {
+                cv_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The CV version as a PDF. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/pdf": unknown;
                 };
             };
             /** @description Validation Error */

@@ -433,12 +433,20 @@ Goal: the interface feels like a machine at work, while keeping every button, sh
   - The Ingestion page points at Settings instead of `INGEST_SOURCES` and `search.json`.
 - Verified: backend 313 passed, 1 skipped (2 new). Mocked e2e: 14 new in `e2e/settings.spec.ts`, all passing; `states.spec.ts` 18 of 18 (three timed out on the first run while the dev server compiled, then passed). `mockApi` moved to `e2e/mock.ts` so both specs share it. Live and read-only: the page loads the real settings, and the preview rescored 47 jobs in about 2 s.
 
-### Day 24: Reference resume
+### Day 24: Reference resume (done, 2026-11-20)
 - A Resume section in Settings for the master CV that every draft is tailored from.
 - **Versions:** the list from `/cv/versions` (date, label, which is active, how many drafts used it), switching the active version, and a diff between any two.
 - **Editing:** a structured form for contact, summary, experience, projects, skills and education. Saving creates a new version; old versions are never changed, so past drafts keep their evidence.
 - **Import and export:** upload or download `master_cv.json`, and a rendered PDF preview of the master CV with the existing template.
 - Personal details stay in the database and in gitignored files only. Tests use the "ZZ" fixture CV.
+- Done (2026-11-20):
+  - Settings → Master CV (`components/settings/cv/`). It stays mounted while you switch sections, so an unsaved edit survives; the nav shows a dot for it, the leave guard covers it, and `mod+s` saves it while that section is open.
+  - Versions: version, label, saved date, how many drafts used it, Active or "Make active", and per row Preview, Edit and JSON. `GET /cv/versions` now returns `drafts` per version (one grouped count).
+  - Compare: tick any two versions. The diff (`cv/diff.ts`) matches list items by id (or category, label, name, institution), not by position, so adding a role at the top is one "added" line. String lists (tech, keywords, details) show what was removed and added. It always reads older → newer.
+  - Preview: `GET /cv/{id}/preview` renders the whole CV (every role, project and highlight, untailored, via `render.master_content`) with the resume template and the same fit-to-page; `GET /cv/{id}/pdf` renders a PDF on request without storing it (Open, or Download with `?download=true`). The draft preview component (`ScaledPreview`) is shared.
+  - Edit: a form for contact and links, summary, experience, projects, skills and education, with add, remove and move for every list. New roles, projects and highlights get an unused id (`exp-acme-h3`). Metrics are kept as they are. Ids, YYYY-MM dates, URLs and required fields are checked in the browser first; a 422 lands on its field, or above the form for a whole-CV error (e.g. a duplicate id). "Preview edits" renders the unsaved body through `POST /cv/preview`. Save posts a new version (with a label, and active or not); the version it started from never changes.
+  - Import reads `master_cv.json` (or a saved version's `{data: …}`), fills in missing lists, and opens it in the editor with a list of its changes against the active version. Nothing is saved until you press Save. Export downloads a version's body as `master_cv.json`, the format `scripts.seed_cv` reads.
+- Verified: backend 317 passed, 1 skipped (4 new in `test_cv.py`: draft counts, `master_content`, preview and PDF of a version, preview of an unsaved body). Mocked e2e: 6 new in `e2e/cv.spec.ts`, all passing; `settings.spec.ts` 14 of 14 (one timed out on the first run while the dev server compiled, then passed); `states.spec.ts` 18 of 18. Live and read-only: `/cv/versions` lists the real version with its 9 drafts, and its preview (2 pages) and PDF (1.5 s) render.
 
 ### Day 25: Go live (from the Settings page)
 - Turn the sources on and add real companies, from Settings.

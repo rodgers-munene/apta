@@ -148,6 +148,10 @@ class MasterCVSummary(BaseModel):
     created_at: datetime
 
 
+class MasterCVVersion(MasterCVSummary):
+    drafts: int = Field(description="How many tailored drafts were made from this version.")
+
+
 class MasterCVRead(MasterCVSummary):
     updated_at: datetime
     data: MasterCVData

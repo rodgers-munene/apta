@@ -60,7 +60,7 @@
           "master-cv"
         ],
         "summary": "List Cv Versions",
-        "description": "Every CV version, newest first (summary only, no CV body).",
+        "description": "Every CV version, newest first (summary only, no CV body), with how many drafts used it.",
         "operationId": "list_cv_versions_cv_versions_get",
         "responses": {
           "200": {
@@ -69,10 +69,74 @@
               "application/json": {
                 "schema": {
                   "items": {
-                    "$ref": "#/components/schemas/MasterCVSummary"
+                    "$ref": "#/components/schemas/MasterCVVersion"
                   },
                   "type": "array",
                   "title": "Response List Cv Versions Cv Versions Get"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/cv/preview": {
+      "post": {
+        "tags": [
+          "master-cv"
+        ],
+        "summary": "Preview Unsaved Cv",
+        "description": "A CV body (e.g. unsaved edits) rendered with the resume template: every role,\nproject and highlight, untailored. Nothing is stored.",
+        "operationId": "preview_unsaved_cv_cv_preview_post",
+        "parameters": [
+          {
+            "name": "page_size",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "enum": [
+                    "A4",
+                    "Letter"
+                  ],
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Page Size"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/MasterCVData-Input"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "text/html": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
                 }
               }
             }
@@ -109,6 +173,142 @@
                   "$ref": "#/components/schemas/MasterCVRead"
                 }
               }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/cv/{cv_id}/preview": {
+      "get": {
+        "tags": [
+          "master-cv"
+        ],
+        "summary": "Preview Cv",
+        "description": "The whole CV version rendered with the resume template, untailored.",
+        "operationId": "preview_cv_cv__cv_id__preview_get",
+        "parameters": [
+          {
+            "name": "cv_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Cv Id"
+            }
+          },
+          {
+            "name": "page_size",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "enum": [
+                    "A4",
+                    "Letter"
+                  ],
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Page Size"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "text/html": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/cv/{cv_id}/pdf": {
+      "get": {
+        "tags": [
+          "master-cv"
+        ],
+        "summary": "Cv Pdf",
+        "description": "The whole CV version as a PDF, rendered on request and not stored.",
+        "operationId": "cv_pdf_cv__cv_id__pdf_get",
+        "parameters": [
+          {
+            "name": "cv_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Cv Id"
+            }
+          },
+          {
+            "name": "page_size",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "enum": [
+                    "A4",
+                    "Letter"
+                  ],
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Page Size"
+            }
+          },
+          {
+            "name": "download",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "boolean",
+              "description": "Send as an attachment instead of inline.",
+              "default": false,
+              "title": "Download"
+            },
+            "description": "Send as an attachment instead of inline."
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The CV version as a PDF.",
+            "content": {
+              "application/pdf": {}
             }
           },
           "422": {
@@ -3534,7 +3734,7 @@
         ],
         "title": "MasterCVRead"
       },
-      "MasterCVSummary": {
+      "MasterCVVersion": {
         "properties": {
           "id": {
             "type": "string",
@@ -3557,6 +3757,11 @@
             "type": "string",
             "format": "date-time",
             "title": "Created At"
+          },
+          "drafts": {
+            "type": "integer",
+            "title": "Drafts",
+            "description": "How many tailored drafts were made from this version."
           }
         },
         "type": "object",
@@ -3565,9 +3770,10 @@
           "label",
           "version",
           "is_active",
-          "created_at"
+          "created_at",
+          "drafts"
         ],
-        "title": "MasterCVSummary"
+        "title": "MasterCVVersion"
       },
       "Metric": {
         "properties": {

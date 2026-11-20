@@ -11,6 +11,7 @@ import type {
   JobListItem,
   JobPage,
   JobStatus,
+  MasterCVCreate,
   operations,
   SearchPrefs,
   SettingsPatch,
@@ -30,6 +31,7 @@ export const keys = {
   draft: (id: string) => ["drafts", id] as const,
   cv: (id: string) => ["cv", id] as const,
   activeCv: ["cv", "active"] as const,
+  cvVersions: ["cv", "versions"] as const,
   jobSources: ["jobs", "sources"] as const,
   ingestRuns: ["ingest", "runs"] as const,
   ingestSources: ["ingest", "sources"] as const,
@@ -107,6 +109,14 @@ export function useCv(id: string | undefined) {
     queryFn: ({ signal }) => unwrap(client.GET("/cv/{cv_id}", { params: { path: { cv_id: id! } }, signal })),
     enabled: !!id,
     staleTime: Infinity,
+  });
+}
+
+/** Every master-CV version, newest first, with how many drafts used each. */
+export function useCvVersions() {
+  return useQuery({
+    queryKey: keys.cvVersions,
+    queryFn: ({ signal }) => unwrap(client.GET("/cv/versions", { signal })),
   });
 }
 
@@ -274,5 +284,32 @@ export function useCheckCompany() {
   return useMutation({
     mutationFn: (body: CompanyCheckRequest) => unwrap(client.POST("/settings/companies/check", { body })),
     meta: { inlineError: true },
+  });
+}
+
+/** Save a new master-CV version (old versions are never changed). */
+export function useCreateCv() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: (body: MasterCVCreate) => unwrap(client.POST("/cv", { body })),
+    meta: { inlineError: true },
+    onSuccess: (cv) => {
+      qc.setQueryData(keys.cv(cv.id), cv);
+      void qc.invalidateQueries({ queryKey: keys.activeCv });
+      return qc.invalidateQueries({ queryKey: keys.cvVersions });
+    },
+  });
+}
+
+/** Make an older version the one new drafts are tailored from. */
+export function useActivateCv() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: (id: string) => unwrap(client.POST("/cv/{cv_id}/activate", { params: { path: { cv_id: id } } })),
+    onSuccess: (cv) => {
+      qc.setQueryData(keys.cv(cv.id), cv);
+      void qc.invalidateQueries({ queryKey: keys.activeCv });
+      return qc.invalidateQueries({ queryKey: keys.cvVersions });
+    },
   });
 }

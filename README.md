@@ -28,7 +28,7 @@ docker compose exec api python -m scripts.seed_cv
 
 Each run with changed content creates a new active version, and rerunning an unchanged file does nothing. Give every role, project and highlight a unique lowercase `id` (e.g. `acme-latency`) and keep it stable across edits, because tailored bullets cite these ids. Dates use `YYYY-MM`.
 
-CV endpoints: `GET /cv/active`, `GET /cv/versions`, `GET /cv/{id}`, `POST /cv`, `POST /cv/{id}/activate`.
+CV endpoints: `GET /cv/active`, `GET /cv/versions` (with how many drafts used each), `GET /cv/{id}`, `POST /cv`, `POST /cv/{id}/activate`, and `GET /cv/{id}/preview` / `GET /cv/{id}/pdf` (`POST /cv/preview` for an unsaved body), which render the whole CV with the resume template. Or do all of it in Settings → Master CV: import `master_cv.json`, edit it with a form, compare versions, preview, export, and switch the active version. Saving always makes a new version, so past drafts keep the CV they cite.
 
 Job endpoints: `POST /jobs`, `POST /jobs/bulk`, `GET /jobs` (filters: `status` (repeatable), `fetched_on`, `q`; `sort`/`order`/`limit`/`offset`), `GET /jobs/{id}`, `PATCH /jobs/{id}`. Posting the same `source_url` again returns the existing job (200) after tracking params are stripped. Duplicates are matched by URL only, never by title; the New job form says so and keeps what was pasted. Use the posting's own link, not a shared page such as a Glassdoor recruiter "matches" link, or leave the URL empty. By hand, a job can only be rejected or requeued; the other statuses are set by the pipeline.
 

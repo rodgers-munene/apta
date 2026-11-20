@@ -3,7 +3,7 @@ import uuid
 from sqlalchemy import func, select, text, update
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.models import MasterCV
+from app.models import MasterCV, TailoredDraft
 from app.schemas.master_cv import MasterCVData
 
 # Serialises version allocation so two concurrent saves can't both pick N+1.
@@ -18,9 +18,19 @@ async def get(session: AsyncSession, cv_id: uuid.UUID) -> MasterCV | None:
     return await session.get(MasterCV, cv_id)
 
 
-async def list_versions(session: AsyncSession) -> list[MasterCV]:
-    result = await session.scalars(select(MasterCV).order_by(MasterCV.version.desc()))
-    return list(result)
+async def list_versions(session: AsyncSession) -> list[tuple[MasterCV, int]]:
+    """Every version, newest first, with how many drafts were made from it."""
+    counts = (
+        select(TailoredDraft.master_cv_id, func.count().label("n"))
+        .group_by(TailoredDraft.master_cv_id)
+        .subquery()
+    )
+    rows = await session.execute(
+        select(MasterCV, func.coalesce(counts.c.n, 0))
+        .outerjoin(counts, counts.c.master_cv_id == MasterCV.id)
+        .order_by(MasterCV.version.desc())
+    )
+    return [(cv, n) for cv, n in rows.all()]
 
 
 async def _deactivate_all(session: AsyncSession) -> None:
