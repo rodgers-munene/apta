@@ -6,6 +6,10 @@ import { keepPreviousData, useMutation, useQuery, useQueryClient } from "@tansta
 
 import { client, isNotFound, unwrap } from "./api";
 import type {
+  Application,
+  ApplicationCreate,
+  ApplicationPage,
+  ApplicationUpdate,
   CompanyCheckRequest,
   JobCreate,
   JobListItem,
@@ -15,10 +19,12 @@ import type {
   operations,
   SearchPrefs,
   SettingsPatch,
+  StatusChange,
   TailoredContentInput,
 } from "./types";
 
 export type JobsParams = NonNullable<operations["list_jobs_jobs_get"]["parameters"]["query"]>;
+export type ApplicationsParams = NonNullable<operations["list_applications_applications_get"]["parameters"]["query"]>;
 
 /** How often to re-fetch while a job is being tailored. */
 export const POLL_MS = 2000;
@@ -38,6 +44,10 @@ export const keys = {
   settings: ["settings"] as const,
   secrets: ["settings", "secrets"] as const,
   searchPreview: (prefs: SearchPrefs | undefined) => ["settings", "search-preview", prefs] as const,
+  applications: ["applications"] as const,
+  applicationList: (params: ApplicationsParams) => ["applications", "list", params] as const,
+  application: (id: string) => ["applications", "detail", id] as const,
+  jobApplication: (jobId: string) => ["applications", "job", jobId] as const,
 };
 
 const isBusy = (status: JobStatus | undefined) => status === "analyzing";
@@ -171,6 +181,40 @@ export function useSearchPreview(prefs: SearchPrefs | undefined) {
     queryFn: ({ signal }) => unwrap(client.POST("/settings/search/preview", { body: prefs!, signal })),
     placeholderData: keepPreviousData,
     staleTime: 60_000,
+  });
+}
+
+export function useApplications(params: ApplicationsParams = {}) {
+  return useQuery({
+    queryKey: keys.applicationList(params),
+    queryFn: ({ signal }) =>
+      unwrap<ApplicationPage>(client.GET("/applications", { params: { query: params }, signal })),
+    placeholderData: keepPreviousData,
+  });
+}
+
+export function useApplication(id: string | undefined) {
+  return useQuery({
+    queryKey: keys.application(id ?? ""),
+    queryFn: ({ signal }) =>
+      unwrap(client.GET("/applications/{application_id}", { params: { path: { application_id: id! } }, signal })),
+    enabled: !!id,
+  });
+}
+
+/** A job's application; `data: null` means you haven't recorded one (404). */
+export function useJobApplication(jobId: string, { enabled = true }: { enabled?: boolean } = {}) {
+  return useQuery({
+    enabled,
+    queryKey: keys.jobApplication(jobId),
+    queryFn: async ({ signal }) => {
+      try {
+        return await unwrap(client.GET("/jobs/{job_id}/application", { params: { path: { job_id: jobId } }, signal }));
+      } catch (e) {
+        if (isNotFound(e)) return null;
+        throw e;
+      }
+    },
   });
 }
 
@@ -310,6 +354,69 @@ export function useActivateCv() {
       qc.setQueryData(keys.cv(cv.id), cv);
       void qc.invalidateQueries({ queryKey: keys.activeCv });
       return qc.invalidateQueries({ queryKey: keys.cvVersions });
+    },
+  });
+}
+
+// --- applications ------------------------------------------------------------------------
+
+/** After any application write: cache the new state, refresh lists and counts. */
+function useApplicationWrite() {
+  const qc = useQueryClient();
+  return (app: Application) => {
+    qc.setQueryData(keys.application(app.id), app);
+    qc.setQueryData(keys.jobApplication(app.job_id), app);
+    return qc.invalidateQueries({ queryKey: keys.applications, predicate: (q) => q.queryKey[1] === "list" });
+  };
+}
+
+export function useCreateApplication() {
+  const written = useApplicationWrite();
+  return useMutation({
+    mutationFn: ({ jobId, body }: { jobId: string; body: ApplicationCreate }) =>
+      unwrap(client.POST("/jobs/{job_id}/application", { params: { path: { job_id: jobId } }, body })),
+    meta: { inlineError: true },
+    onSuccess: written,
+  });
+}
+
+export function useUpdateApplication() {
+  const written = useApplicationWrite();
+  return useMutation({
+    mutationFn: ({ id, body }: { id: string; body: ApplicationUpdate }) =>
+      unwrap(client.PATCH("/applications/{application_id}", { params: { path: { application_id: id } }, body })),
+    onSuccess: written,
+  });
+}
+
+export function useChangeApplicationStatus() {
+  const written = useApplicationWrite();
+  return useMutation({
+    mutationFn: ({ id, body }: { id: string; body: StatusChange }) =>
+      unwrap(client.POST("/applications/{application_id}/status", { params: { path: { application_id: id } }, body })),
+    onSuccess: written,
+  });
+}
+
+export function useUndoApplicationStatus() {
+  const written = useApplicationWrite();
+  return useMutation({
+    mutationFn: (id: string) =>
+      unwrap(client.DELETE("/applications/{application_id}/status/last", { params: { path: { application_id: id } } })),
+    onSuccess: written,
+  });
+}
+
+export function useDeleteApplication() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: async ({ id }: { id: string; jobId: string }) => {
+      await unwrap(client.DELETE("/applications/{application_id}", { params: { path: { application_id: id } } }));
+    },
+    onSuccess: (_, { id, jobId }) => {
+      qc.removeQueries({ queryKey: keys.application(id) });
+      qc.setQueryData(keys.jobApplication(jobId), null);
+      return qc.invalidateQueries({ queryKey: keys.applications, predicate: (q) => q.queryKey[1] === "list" });
     },
   });
 }

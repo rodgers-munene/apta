@@ -1,8 +1,8 @@
-import type { DraftStatus, JobStatus } from "@/lib/types";
+import type { ApplicationStatus, DraftStatus, JobStatus } from "@/lib/types";
 
 import { cn } from "./cn";
 
-type Status = JobStatus | DraftStatus;
+type Status = JobStatus | DraftStatus | ApplicationStatus;
 
 const styles: Record<Status, string> = {
   queued: "text-fg-muted border-border",
@@ -13,6 +13,10 @@ const styles: Record<Status, string> = {
   failed: "text-danger border-danger/50",
   draft: "text-warn border-warn/50",
   superseded: "text-fg-muted border-border",
+  applied: "text-accent border-accent/50",
+  interviewing: "text-warn border-warn/50",
+  offer: "text-ok border-ok/50",
+  withdrawn: "text-fg-muted border-border",
 };
 
 const labels: Partial<Record<Status, string>> = { in_review: "in review" };

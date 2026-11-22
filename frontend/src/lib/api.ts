@@ -80,6 +80,7 @@ export const urls = {
   coverLetter: (id: string, download = false) =>
     `${BASE_URL}/drafts/${id}/cover-letter${download ? "?download=true" : ""}`,
   draftPreview: (id: string) => `${BASE_URL}/drafts/${id}/preview`,
+  applicationPdf: (id: string, inline = false) => `${BASE_URL}/applications/${id}/pdf${inline ? "?inline=true" : ""}`,
   cvPreview: (id: string) => `${BASE_URL}/cv/${id}/preview`,
   cvUnsavedPreview: `${BASE_URL}/cv/preview`,
   cvPdf: (id: string, download = false) => `${BASE_URL}/cv/${id}/pdf${download ? "?download=true" : ""}`,

@@ -480,10 +480,15 @@ Goal: a job's story continues after you approve it, and the pre-filter is tuned 
   - `GET /applications`: filters `status`, `q`, `applied_from`/`applied_to` (local days) and `follow_up_due`; sorts; and `counts` per status plus follow-ups due, over every filter except `status`, so the chips keep their numbers. Also `GET /jobs/{id}/application`, `PATCH` and `DELETE /applications/{id}`.
 - Verified: backend 332 passed, 1 skipped (13 new in `test_applications.py`, one through a real approve and WeasyPrint). Live database migrated, and `GET /applications` answers with empty counts. Types regenerated; lint and typecheck clean.
 
-### Day 27: Application tracking (dashboard)
+### Day 27: Application tracking (dashboard) (done, 2026-11-22)
 - An Applications view next to Queue, Ingestion and Settings: one row per application, status chips, and follow-ups due.
 - Status changes and notes from the keyboard, as in the queue.
 - The review screen shows the application once a job is applied for.
+- Done:
+  - `/applications`: status chips with counts, a "follow-ups due" chip, applied from/to dates and search, all in the URL. The table shows status, title (↗ to where you applied, or the posting), company, channel, applied, last change, follow-up (marked when due) and the revision sent. A side panel shows the selected application: the pinned PDF (view or download), status buttons, follow-up date, notes (saved when you leave the field) and the dated history.
+  - Keys: `j`/`k` move, Enter opens the job, `i` interviewing, `o` offer, `x` rejected, `w` withdrawn, `z` undoes the last change, `n` notes, `f` follow-up, `/` search, `r` refresh. The toast after a change says `z` undoes it.
+  - Review screen: an approved job gets a bar under the header. Before you apply it says so, and `a` opens "Record application" (channel, URL prefilled from the posting, applied on, follow-up, notes). Afterwards it shows the status, when and where you applied, the revision sent, the follow-up and a link to the Applications view.
+- Verified: typecheck and lint clean. Browser tests (mocked API): the 3 new ones in `e2e/applications.spec.ts` and the 18 in `states.spec.ts` pass.
 
 ### Day 28: Tuning and exit checks
 - Label the recorded postings with `scripts.score_check` and pick the threshold from the sweep (aim: few good jobs dropped, under half of what is queued poor). Save it from Settings.

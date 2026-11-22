@@ -38,6 +38,18 @@ export type TailoredContentInput = Schemas["TailoredContent-Input"];
 export type TailoredSection = Schemas["TailoredSection"];
 export type TailoredBullet = Schemas["TailoredBullet"];
 
+// Applications
+export type ApplicationStatus = Schemas["ApplicationStatus"];
+export type ApplicationSort = Schemas["ApplicationSort"];
+export type Application = Schemas["ApplicationRead"];
+export type ApplicationListItem = Schemas["ApplicationListItem"];
+export type ApplicationPage = Schemas["ApplicationPage"];
+export type ApplicationCounts = Schemas["ApplicationCounts"];
+export type ApplicationCreate = Schemas["ApplicationCreate"];
+export type ApplicationUpdate = Schemas["ApplicationUpdate"];
+export type ApplicationEvent = Schemas["ApplicationEventRead"];
+export type StatusChange = Schemas["StatusChange"];
+
 // Master CV
 export type MasterCV = Schemas["MasterCVRead"];
 /** A row of GET /cv/versions: the summary plus how many drafts used it. */

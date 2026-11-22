@@ -28,6 +28,9 @@ export default function RootLayout({ children }: Readonly<{ children: React.Reac
               <Link href="/" className="hover:text-fg">
                 Queue
               </Link>
+              <Link href="/applications" className="hover:text-fg">
+                Applications
+              </Link>
               <Link href="/ingest" className="hover:text-fg">
                 Ingestion
               </Link>

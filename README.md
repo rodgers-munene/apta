@@ -203,6 +203,8 @@ applied ──▶ interviewing ──▶ offer
 - **`PATCH /applications/{id}`** changes `applied_at`, `channel`, `applied_url`, `notes` or `follow_up_on`. **`DELETE /applications/{id}`** forgets one recorded by mistake; the job stays approved.
 - **`GET /applications`** filters by `status` (repeatable), `q`, `applied_from`/`applied_to` (local days, using the schedule's UTC offset) and `follow_up_due`. Sort by `applied_at`, `status_changed_at`, `follow_up_on` or `company`. `counts` has the number per status and the follow-ups due, over every filter except `status`. `GET /jobs/{id}/application` returns a job's application, or 404.
 
+In the browser, **Applications** (in the top bar) lists them with status chips and counts, follow-ups due, date filters and search. Select one with `j`/`k`; `i`, `o`, `x` and `w` move it to interviewing, offer, rejected or withdrawn, `z` undoes, `n` edits notes and `f` the follow-up date. On the review screen of an approved job, `a` records the application.
+
 ## Production
 
 ```bash

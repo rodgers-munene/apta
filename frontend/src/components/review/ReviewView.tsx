@@ -22,6 +22,7 @@ import {
 } from "@/lib/queries";
 import type { DraftSummary, Job, TailoredDraft } from "@/lib/types";
 
+import { ApplicationBar } from "./ApplicationBar";
 import { CoverLetterTab } from "./CoverLetterTab";
 import { DiffView } from "./DiffView";
 import { DraftEditor } from "./DraftEditor";
@@ -336,6 +337,7 @@ export function ReviewView({ jobId }: { jobId: string }) {
         position={pos >= 0 ? `${pos + 1} / ${items.length}` : undefined}
         onBack={backToQueue}
       />
+      {j.status === "approved" && <ApplicationBar job={j} />}
       {d && (d.checks.facts.length > 0 || d.checks.style.length > 0) && <Checks draft={d} />}
       <div className="grid min-h-0 flex-1 grid-cols-2 divide-x divide-border">
         <section aria-label="Job description" className="min-h-0 overflow-auto" data-pane="job">
