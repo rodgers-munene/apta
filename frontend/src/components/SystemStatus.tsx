@@ -1,6 +1,6 @@
 "use client";
 
-import { useQueryClient, type QueryClient } from "@tanstack/react-query";
+import { notifyManager, useQueryClient, type QueryClient } from "@tanstack/react-query";
 import { useCallback, useEffect, useState, useSyncExternalStore } from "react";
 
 import { cn, Spinner } from "@/components/ui";
@@ -34,8 +34,11 @@ function useActivity(): Activity {
   const qc = useQueryClient();
   const subscribe = useCallback(
     (cb: () => void) => {
-      const a = qc.getQueryCache().subscribe(cb);
-      const b = qc.getMutationCache().subscribe(cb);
+      // Batched like useIsFetching: a component creating a query while it renders
+      // notifies the cache synchronously, and this header mustn't update mid-render.
+      const onChange = notifyManager.batchCalls(cb);
+      const a = qc.getQueryCache().subscribe(onChange);
+      const b = qc.getMutationCache().subscribe(onChange);
       return () => {
         a();
         b();

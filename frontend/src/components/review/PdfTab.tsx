@@ -127,11 +127,15 @@ export function ScaledPreview({
   useEffect(() => {
     const el = box.current;
     if (!el) return;
-    const ro = new ResizeObserver(([e]) => setSize({ w: e.contentRect.width, h: e.contentRect.height }));
+    // A hidden pane (collapsed <details>, inactive tab) measures 0: keep the last real size.
+    const ro = new ResizeObserver(([e]) => {
+      const { width: w, height: h } = e.contentRect;
+      if (w > 0 && h > 0) setSize({ w, h });
+    });
     ro.observe(el);
     return () => ro.disconnect();
   }, []);
-  const scale = Math.min(1, size.w / PAGE_PX);
+  const scale = Math.max(0.1, Math.min(1, size.w / PAGE_PX));
 
   return (
     <div ref={box} className="relative min-h-0 flex-1 overflow-hidden bg-white">
