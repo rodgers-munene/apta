@@ -457,7 +457,9 @@ Goal: the interface feels like a machine at work, while keeping every button, sh
 - Done so far (2026-11-20):
   - The daily recordings are a setting, not a cron job: Settings → Schedule → "Record postings" (`INGEST_RECORD_POSTINGS`, off by default). When it's on, the worker appends each scheduled run's new and rejected postings to `data/eval/postings/<date>.jsonl`, the same file `--save` writes. A failed write is logged and doesn't stop the worker.
   - Dry run of every free source (nothing written): arbeitnow 6 new, hn_hiring 0, jobindex 1, jobindex_kenya 40, remoteok 8, remotive 1, weworkremotely 25, workingnomads 5, alerts (Glassdoor) 2. No fetch errors.
-  - Still to do: turn the sources and "Record postings" on and add real companies in Settings, set up the new alerts, and write a parser for each new sender once its sample is in `data/alert_samples/` (only `glassdoor.eml` so far).
+  - Settings (2026-11-20 to 22): 19 companies saved (Greenhouse 9, Lever 1, Ashby 9, Workable none), `sample` off and "Record postings" on. On 22 Nov the schedule became alerts, ashby, greenhouse, hn_hiring, jobindex, jobindex_kenya, lever, remoteok, remotive, weworkremotely and workingnomads (workable dropped: no board yet). The stack was down from 20 Nov until 22 Nov, so no runs happened in between.
+  - First scheduled run with every source (22 Nov, 12:00): 147 new jobs (greenhouse 33, jobindex_kenya 32, weworkremotely 50, ashby 18, workingnomads 7, alerts 3, remoteok 3, jobindex 1), 0 fetch errors, recorded to `data/eval/postings/2026-11-22.jsonl`. The worker picked up the new sources without a restart.
+  - Still to do: set up the new alerts, write a parser for each new sender once its sample is in `data/alert_samples/` (only `glassdoor.eml` so far), and confirm the exit check over a few more runs.
 - Verified so far: backend 319 passed, 1 skipped (2 new in `test_settings.py`). Mocked e2e: `settings.spec.ts` 14 of 14 (the schedule test now ticks "Record postings"), `cv.spec.ts` 6 of 6. Lint and typecheck clean. The restarted worker started cleanly.
 
 ---
@@ -466,11 +468,17 @@ Goal: the interface feels like a machine at work, while keeping every button, sh
 
 Goal: a job's story continues after you approve it, and the pre-filter is tuned against your own picks from a week of real mornings.
 
-### Day 26: Application tracking (backend)
+### Day 26: Application tracking (backend) (done, 2026-11-22)
 - Statuses after `approved`: `applied → interviewing → offer | rejected | withdrawn`, each change dated.
 - Per application: when and where you applied, and which draft revision or PDF was sent (pinned, so later revisions don't change it).
 - Notes and follow-up dates.
 - `GET /applications` with status and date filters; counts by status.
+- Done (2026-11-22):
+  - `applications` (one per job) and `application_events` (one per status change, dated), migration `a6d3f0c2e815`. Applying needs the job `approved`. The job keeps that status, and the application carries the story from there.
+  - Pinned: applying copies the approved draft's PDF to `{job_id}/applied-r{N}.pdf` and stores the draft id, revision, SHA-256 and filename. `GET /applications/{id}/pdf` serves that copy and never re-renders it (410 if missing), so a later template change can't alter what was sent.
+  - Status changes: `POST /applications/{id}/status` with an optional `at` (not in the future, not before the previous change) and a note. `rejected` and `withdrawn` are final and clear the follow-up. Mistakes are undone with `DELETE /applications/{id}/status/last`, not by moving backwards. `next_statuses` and `can_undo` in each response are there for Day 27's keyboard actions.
+  - `GET /applications`: filters `status`, `q`, `applied_from`/`applied_to` (local days) and `follow_up_due`; sorts; and `counts` per status plus follow-ups due, over every filter except `status`, so the chips keep their numbers. Also `GET /jobs/{id}/application`, `PATCH` and `DELETE /applications/{id}`.
+- Verified: backend 332 passed, 1 skipped (13 new in `test_applications.py`, one through a real approve and WeasyPrint). Live database migrated, and `GET /applications` answers with empty counts. Types regenerated; lint and typecheck clean.
 
 ### Day 27: Application tracking (dashboard)
 - An Applications view next to Queue, Ingestion and Settings: one row per application, status chips, and follow-ups due.

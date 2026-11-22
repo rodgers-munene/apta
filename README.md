@@ -188,6 +188,21 @@ draft ──POST /jobs/{id}/tailor──────▶ superseded (a new revisi
 - **`GET /drafts/{id}/pdf` downloads `Name_Company_Role.pdf`.** Add `?inline=true` to show it in the browser instead. If the file is missing (for example after the volume was reset), it is rendered again from the locked content.
 - **`GET /drafts/{id}/cover-letter` returns the cover letter, with your edits, as plain text.** Add `?download=true` to get a `.txt` file. There is no cover-letter PDF yet.
 
+### Applications
+
+Once a job is `approved`, record that you applied and follow it to an outcome:
+
+```
+applied ──▶ interviewing ──▶ offer
+   │              │            │
+   └──────────────┴────────────┴──▶ rejected | withdrawn
+```
+
+- **`POST /jobs/{id}/application` records it** (optional body: `applied_at`, `channel` (where: company site, LinkedIn, ...), `applied_url`, `notes`, `follow_up_on`). It needs the job `approved`, and one application per job (409 otherwise). The approved draft's PDF is copied to `{job_id}/applied-r{N}.pdf` with its SHA-256, so what was sent never changes. `GET /applications/{id}/pdf` serves that copy, and it is never re-rendered: if the copy is missing it returns 410.
+- **`POST /applications/{id}/status`** (`{"status", "at"?, "note"?, "follow_up_on"?}`) moves it on. Each change is dated: `at` defaults to now, and it can't be in the future or before the previous change (422). Moving to `rejected` or `withdrawn` clears the follow-up. **`DELETE /applications/{id}/status/last`** undoes the latest change (not the first `applied`). The response's `next_statuses` and `can_undo` say what's possible.
+- **`PATCH /applications/{id}`** changes `applied_at`, `channel`, `applied_url`, `notes` or `follow_up_on`. **`DELETE /applications/{id}`** forgets one recorded by mistake; the job stays approved.
+- **`GET /applications`** filters by `status` (repeatable), `q`, `applied_from`/`applied_to` (local days, using the schedule's UTC offset) and `follow_up_due`. Sort by `applied_at`, `status_changed_at`, `follow_up_on` or `company`. `counts` has the number per status and the follow-ups due, over every filter except `status`. `GET /jobs/{id}/application` returns a job's application, or 404.
+
 ## Production
 
 ```bash
@@ -284,6 +299,8 @@ For a new kind of alert email, add a parser in `backend/app/ingest/alerts/parser
 - **ingest_runs**: one row per source per ingestion run, with its counts and any error.
 - **alert_emails**: the alert emails already read (Message-ID, board, received time, posting count), so none is read twice.
 - **tailored_drafts**: one row per LLM generation. A regeneration adds revision N+1. `ai_output` is the raw LLM response and is never changed. `content` holds your edits, and the PDF is rendered from it. Both follow `app/schemas/tailoring.py`. Each bullet cites the master-CV highlight ids it came from (`source_ids`), so the reviewer can check every claim. Only one draft per job can be approved.
+- **applications**: one per approved job: the pinned draft, revision and PDF copy (path, SHA-256, filename), `status` (`applied → interviewing → offer | rejected | withdrawn`), `applied_at`, `status_changed_at`, `channel`, `applied_url`, `notes` and `follow_up_on`.
+- **application_events**: one row per status change, with the date it happened and a note. The first is always `applied`.
 
 ## Schema changes
 

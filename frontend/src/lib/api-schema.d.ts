@@ -444,6 +444,138 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/jobs/{job_id}/application": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Get Job Application
+         * @description The job's application; 404 if you haven't recorded one.
+         */
+        get: operations["get_job_application_jobs__job_id__application_get"];
+        put?: never;
+        /**
+         * Create Application
+         * @description Record that you applied for an `approved` job. Its approved draft and PDF are pinned as what was sent.
+         */
+        post: operations["create_application_jobs__job_id__application_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/applications": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * List Applications
+         * @description Your applications, with counts by status. The counts use every filter except `status`.
+         */
+        get: operations["list_applications_applications_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/applications/{application_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Get Application
+         * @description One application with its dated status history.
+         */
+        get: operations["get_application_applications__application_id__get"];
+        put?: never;
+        post?: never;
+        /**
+         * Delete Application
+         * @description Forget an application recorded by mistake. The job stays approved.
+         */
+        delete: operations["delete_application_applications__application_id__delete"];
+        options?: never;
+        head?: never;
+        /**
+         * Update Application
+         * @description Change where or when you applied, the notes, or the follow-up date. Status changes use .../status.
+         */
+        patch: operations["update_application_applications__application_id__patch"];
+        trace?: never;
+    };
+    "/applications/{application_id}/status": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Change Status
+         * @description Move the application on (applied → interviewing → offer, or rejected / withdrawn), dated.
+         */
+        post: operations["change_status_applications__application_id__status_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/applications/{application_id}/status/last": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        /**
+         * Undo Status
+         * @description Undo the latest status change. The first one (`applied`) can't be undone; delete the application instead.
+         */
+        delete: operations["undo_status_applications__application_id__status_last_delete"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/applications/{application_id}/pdf": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Download Pdf
+         * @description The exact PDF pinned when you applied (never re-rendered).
+         */
+        get: operations["download_pdf_applications__application_id__pdf_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/ingest/sources": {
         parameters: {
             query?: never;
@@ -691,6 +823,265 @@ export interface components {
              * @description Posting pages fetched per run (ALERTS_MAX_DESCRIPTIONS).
              */
             max_descriptions: number;
+        };
+        /**
+         * ApplicationCounts
+         * @description Counts over the page's filters except `status`, so every chip shows its number.
+         */
+        ApplicationCounts: {
+            /**
+             * Applied
+             * @default 0
+             */
+            applied: number;
+            /**
+             * Interviewing
+             * @default 0
+             */
+            interviewing: number;
+            /**
+             * Offer
+             * @default 0
+             */
+            offer: number;
+            /**
+             * Rejected
+             * @default 0
+             */
+            rejected: number;
+            /**
+             * Withdrawn
+             * @default 0
+             */
+            withdrawn: number;
+            /**
+             * Total
+             * @default 0
+             */
+            total: number;
+            /**
+             * Follow Ups Due
+             * @default 0
+             */
+            follow_ups_due: number;
+        };
+        /**
+         * ApplicationCreate
+         * @description Record that you applied. The job's approved draft and its PDF are pinned as what was sent.
+         */
+        ApplicationCreate: {
+            /**
+             * Applied At
+             * @description When you applied; defaults to now. Not in the future.
+             */
+            applied_at?: string | null;
+            /**
+             * Channel
+             * @description Where: company site, LinkedIn, email, ...
+             */
+            channel?: string | null;
+            /** Applied Url */
+            applied_url?: string | null;
+            /**
+             * Notes
+             * @default
+             */
+            notes: string;
+            /** Follow Up On */
+            follow_up_on?: string | null;
+        };
+        /** ApplicationEventRead */
+        ApplicationEventRead: {
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            status: components["schemas"]["ApplicationStatus"];
+            /**
+             * At
+             * Format: date-time
+             */
+            at: string;
+            /** Note */
+            note: string;
+        };
+        /** ApplicationListItem */
+        ApplicationListItem: {
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            /**
+             * Job Id
+             * Format: uuid
+             */
+            job_id: string;
+            /** Title */
+            title: string;
+            /** Company */
+            company: string;
+            /** Location */
+            location: string | null;
+            /** Source Url */
+            source_url: string | null;
+            status: components["schemas"]["ApplicationStatus"];
+            /**
+             * Applied At
+             * Format: date-time
+             */
+            applied_at: string;
+            /**
+             * Status Changed At
+             * Format: date-time
+             */
+            status_changed_at: string;
+            /** Channel */
+            channel: string | null;
+            /** Applied Url */
+            applied_url: string | null;
+            /** Notes */
+            notes: string;
+            /** Follow Up On */
+            follow_up_on: string | null;
+            /**
+             * Follow Up Due
+             * @description A follow-up date today or earlier on an application still open.
+             */
+            follow_up_due: boolean;
+            /**
+             * Revision
+             * @description The draft revision that was sent.
+             */
+            revision: number;
+            /**
+             * Updated At
+             * Format: date-time
+             */
+            updated_at: string;
+        };
+        /** ApplicationPage */
+        ApplicationPage: {
+            /** Items */
+            items: components["schemas"]["ApplicationListItem"][];
+            /** Total */
+            total: number;
+            /** Limit */
+            limit: number;
+            /** Offset */
+            offset: number;
+            counts: components["schemas"]["ApplicationCounts"];
+        };
+        /** ApplicationRead */
+        ApplicationRead: {
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            /**
+             * Job Id
+             * Format: uuid
+             */
+            job_id: string;
+            /** Title */
+            title: string;
+            /** Company */
+            company: string;
+            /** Location */
+            location: string | null;
+            /** Source Url */
+            source_url: string | null;
+            status: components["schemas"]["ApplicationStatus"];
+            /**
+             * Applied At
+             * Format: date-time
+             */
+            applied_at: string;
+            /**
+             * Status Changed At
+             * Format: date-time
+             */
+            status_changed_at: string;
+            /** Channel */
+            channel: string | null;
+            /** Applied Url */
+            applied_url: string | null;
+            /** Notes */
+            notes: string;
+            /** Follow Up On */
+            follow_up_on: string | null;
+            /**
+             * Follow Up Due
+             * @description A follow-up date today or earlier on an application still open.
+             */
+            follow_up_due: boolean;
+            /**
+             * Revision
+             * @description The draft revision that was sent.
+             */
+            revision: number;
+            /**
+             * Updated At
+             * Format: date-time
+             */
+            updated_at: string;
+            /**
+             * Draft Id
+             * Format: uuid
+             */
+            draft_id: string;
+            /** Pdf Url */
+            pdf_url: string;
+            /** Pdf Filename */
+            pdf_filename: string;
+            /** Pdf Sha256 */
+            pdf_sha256: string;
+            /**
+             * Next Statuses
+             * @description Statuses POST .../status accepts from here.
+             */
+            next_statuses: components["schemas"]["ApplicationStatus"][];
+            /**
+             * Can Undo
+             * @description Whether DELETE .../status/last has a change to undo.
+             */
+            can_undo: boolean;
+            /** Events */
+            events: components["schemas"]["ApplicationEventRead"][];
+            /**
+             * Created At
+             * Format: date-time
+             */
+            created_at: string;
+        };
+        /**
+         * ApplicationSort
+         * @enum {string}
+         */
+        ApplicationSort: "applied_at" | "status_changed_at" | "follow_up_on" | "company";
+        /**
+         * ApplicationStatus
+         * @description Where an application stands. It starts at `applied`, once the job is `approved`.
+         * @enum {string}
+         */
+        ApplicationStatus: "applied" | "interviewing" | "offer" | "rejected" | "withdrawn";
+        /**
+         * ApplicationUpdate
+         * @description Partial update. Only fields present in the request are applied; send null to clear one.
+         */
+        ApplicationUpdate: {
+            /** Applied At */
+            applied_at?: string | null;
+            /** Channel */
+            channel?: string | null;
+            /** Applied Url */
+            applied_url?: string | null;
+            /** Notes */
+            notes?: string | null;
+            /** Follow Up On */
+            follow_up_on?: string | null;
         };
         /** AutoTailorPatch */
         AutoTailorPatch: {
@@ -1906,6 +2297,25 @@ export interface components {
          * @enum {string}
          */
         SortOrder: "asc" | "desc";
+        /** StatusChange */
+        StatusChange: {
+            status: components["schemas"]["ApplicationStatus"];
+            /**
+             * At
+             * @description When it happened; defaults to now. Not before the previous change, not in the future.
+             */
+            at?: string | null;
+            /**
+             * Note
+             * @default
+             */
+            note: string;
+            /**
+             * Follow Up On
+             * @description Set the next follow-up too. Moving to rejected or withdrawn clears it.
+             */
+            follow_up_on?: string | null;
+        };
         /** TailorRequest */
         TailorRequest: {
             /**
@@ -2782,6 +3192,333 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content?: never;
+            };
+        };
+    };
+    get_job_application_jobs__job_id__application_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                job_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApplicationRead"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    create_application_jobs__job_id__application_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                job_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: {
+            content: {
+                "application/json": components["schemas"]["ApplicationCreate"] | null;
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApplicationRead"];
+                };
+            };
+            /** @description The application (or its job) is not in a state that allows this. */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description A date is in the future or out of order with the status changes. */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    list_applications_applications_get: {
+        parameters: {
+            query?: {
+                /** @description Repeat to filter by several. */
+                status?: components["schemas"]["ApplicationStatus"][] | null;
+                /** @description Case-insensitive match on title or company. */
+                q?: string | null;
+                /** @description Applied on or after this day (your local time). */
+                applied_from?: string | null;
+                /** @description Applied on or before this day (your local time). */
+                applied_to?: string | null;
+                /** @description Only open applications with a follow-up today or earlier. */
+                follow_up_due?: boolean;
+                sort?: components["schemas"]["ApplicationSort"];
+                order?: components["schemas"]["SortOrder"];
+                limit?: number;
+                offset?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApplicationPage"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    get_application_applications__application_id__get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                application_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApplicationRead"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    delete_application_applications__application_id__delete: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                application_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    update_application_applications__application_id__patch: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                application_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ApplicationUpdate"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApplicationRead"];
+                };
+            };
+            /** @description A date is in the future or out of order with the status changes. */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    change_status_applications__application_id__status_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                application_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["StatusChange"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApplicationRead"];
+                };
+            };
+            /** @description The application (or its job) is not in a state that allows this. */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description A date is in the future or out of order with the status changes. */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    undo_status_applications__application_id__status_last_delete: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                application_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApplicationRead"];
+                };
+            };
+            /** @description The application (or its job) is not in a state that allows this. */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    download_pdf_applications__application_id__pdf_get: {
+        parameters: {
+            query?: {
+                /** @description Show in the browser instead of downloading. */
+                inline?: boolean;
+            };
+            header?: never;
+            path: {
+                application_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The resume PDF that was sent. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/pdf": unknown;
+                };
+            };
+            /** @description The pinned copy is missing. */
+            410: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
             };
         };
     };

@@ -7,7 +7,7 @@ from fastapi.responses import JSONResponse, RedirectResponse
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.staticfiles import StaticFiles
 
-from app.api.routes import cv, drafts, health, ingest, jobs, settings as settings_routes
+from app.api.routes import applications, cv, drafts, health, ingest, jobs, settings as settings_routes
 from app.core.config import get_settings
 from app.db.session import SessionLocal
 from app.services import pipeline, settings_store
@@ -96,6 +96,7 @@ app.include_router(health.router)
 app.include_router(cv.router)
 app.include_router(jobs.router)
 app.include_router(drafts.router)
+app.include_router(applications.router)
 app.include_router(ingest.router)
 app.include_router(settings_routes.router)
 # Fonts the resume HTML loads, so the browser preview matches the PDF.
