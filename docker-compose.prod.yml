@@ -26,6 +26,8 @@ services:
     image: apta-api:prod
     volumes: !override
       - ./backend/data:/app/data:ro
+      # Writable, so the worker can record postings to data/eval/postings.
+      - ./backend/data/eval:/app/data/eval
 
   web:
     image: apta-web:prod

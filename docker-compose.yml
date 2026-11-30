@@ -11,6 +11,9 @@ name: apta
 # - worker: job ingestion on a schedule (`scripts.ingest --loop`); idle unless
 #           INGEST_SOURCES is set in .env
 # - web: Next.js dev server, hot-reloading from ./frontend
+#
+# Ports are published on 127.0.0.1 only: Apta has no login. To reach it from
+# other devices, put Tailscale in front (`tailscale serve`, see docs/HOSTING.md).
 
 services:
   db:
@@ -21,7 +24,7 @@ services:
       POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-apta}
       POSTGRES_DB: ${POSTGRES_DB:-apta}
     ports:
-      - "5432:5432"
+      - "127.0.0.1:5432:5432"
     volumes:
       - pgdata:/var/lib/postgresql/data
     healthcheck:
@@ -43,7 +46,7 @@ services:
       sh -c "alembic upgrade head &&
              uvicorn app.main:app --host 0.0.0.0 --port 8000 --reload"
     ports:
-      - "8000:8000"
+      - "127.0.0.1:8000:8000"
     volumes:
       - ./backend:/app
       - pdfs:/app/storage/pdfs
@@ -80,7 +83,7 @@ services:
       API_INTERNAL_URL: http://api:8000
       WATCHPACK_POLLING: "true"
     ports:
-      - "3000:3000"
+      - "127.0.0.1:3000:3000"
     volumes:
       - ./frontend:/app
       - /app/node_modules

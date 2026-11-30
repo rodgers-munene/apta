@@ -213,10 +213,11 @@ docker compose -f docker-compose.yml -f docker-compose.prod.yml up --build -d
 
 `docker-compose.prod.yml` overrides the dev stack. It keeps the same services, Postgres volume and PDF volume, so it sees the same data.
 - **api:** the code is baked into the image (`apta-api:prod`), and uvicorn runs without `--reload`. Only `backend/data` is mounted, read-only, so `scripts.seed_cv` can read your CV. The CV file is in `.dockerignore`, so it never goes into an image.
-- **worker:** the same `apta-api:prod` image, with only `backend/data` mounted read-only.
+- **worker:** the same `apta-api:prod` image, with `backend/data` mounted read-only except `backend/data/eval`, which stays writable so recorded postings can be saved.
 - **web:** the `prod` target of `frontend/Dockerfile` runs `next build` when the image is built, then serves it with `next start` (`apta-web:prod`). There's no source mount and no file watching.
 - **`NEXT_PUBLIC_API_URL` is compiled into the browser bundle.** If the browser reaches the API anywhere other than `http://localhost:8000`, set `PUBLIC_API_URL` before building, and add the web origin to `CORS_ORIGINS`.
 - **Back to dev:** `docker compose up --build -d`. The dev `web` service builds the Dockerfile's `dev` target.
+- **Ports are published on 127.0.0.1 only**, because Apta has no login. To host it on a server and reach it from your devices, see [docs/HOSTING.md](docs/HOSTING.md) (Oracle Cloud Always Free + Tailscale, deployed with `deploy/deploy.sh`).
 
 ## Ingestion
 
