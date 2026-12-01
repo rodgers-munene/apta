@@ -217,7 +217,7 @@ docker compose -f docker-compose.yml -f docker-compose.prod.yml up --build -d
 - **web:** the `prod` target of `frontend/Dockerfile` runs `next build` when the image is built, then serves it with `next start` (`apta-web:prod`). There's no source mount and no file watching.
 - **`NEXT_PUBLIC_API_URL` is compiled into the browser bundle.** If the browser reaches the API anywhere other than `http://localhost:8000`, set `PUBLIC_API_URL` before building, and add the web origin to `CORS_ORIGINS`.
 - **Back to dev:** `docker compose up --build -d`. The dev `web` service builds the Dockerfile's `dev` target.
-- **Ports are published on 127.0.0.1 only**, because Apta has no login. To host it on a server and reach it from your devices, see [docs/HOSTING.md](docs/HOSTING.md) (Oracle Cloud Always Free + Tailscale, deployed with `deploy/deploy.sh`).
+- **Ports are published on 127.0.0.1 only**, because Apta has no login. To host it on a server and reach it from your devices, see [docs/HOSTING.md](docs/HOSTING.md) (an AWS EC2 server + Tailscale, deployed with `deploy/deploy.sh`).
 
 ## Ingestion
 
