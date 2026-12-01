@@ -499,6 +499,60 @@ Goal: a job's story continues after you approve it, and the pre-filter is tuned 
 
 ---
 
+## Week 7: Accounts and several users (Phase 7)
+
+Goal: Apta can run other people's job searches next to yours, each person seeing only their own. Today it has no login and one set of data, so anyone who can open it sees and controls everything. Adding a login is the smallest part of this. Every table, the worker and the secrets are single-user too.
+
+### Day 29: Accounts and sign-in
+- `users` table and sign-in that suits non-technical people: Google sign-in, or a one-time code sent by email. No passwords to manage.
+- Invite-only. You (the admin) invite people by email; there's no public sign-up.
+- Session in an httpOnly cookie. Every API route requires a signed-in user; `/health` stays open.
+- **Done when:** signed out, every API route returns 401 and the web app shows the sign-in page; an invited test user can sign in and out.
+
+### Day 30: Each user's own data
+- `user_id` on CVs, jobs, drafts, applications, settings, alert emails and ingest runs. A migration gives all existing data to you.
+- Every query filters by the signed-in user. PDFs are stored per user.
+- Tests that user B gets 404 for user A's jobs, drafts, applications, CVs and PDFs, including by guessing ids.
+- **Done when:** two test users each see only their own data on every page.
+
+### Day 31: Each user's ingestion and secrets
+- The worker runs each user's sources and search preferences, deduplicating per user.
+- Groq: each user adds their own free key, or uses a shared key with a per-user daily token budget.
+- Alert inbox (IMAP) settings per user, with the password encrypted at rest (key from `.env`). Secrets are never sent back to the browser.
+- **Done when:** two users each get their own queue on schedule, and one user's Groq or IMAP failure doesn't stop the other's run.
+
+### Day 32: Onboarding without JSON
+- Upload a CV as PDF or Word. Groq turns it into the master CV, which the user checks in the existing form before saving.
+- A first-run wizard: target titles, level, locations or remote, and companies to watch. It saves these as the search preferences, with sensible default sources.
+- **Done when:** a new user goes from invite to a first filled queue without touching JSON, a terminal or the README.
+
+## Week 8: Phone-friendly and a manual (Phase 8)
+
+Goal: someone who isn't technical can use Apta on their phone, with a short manual to follow.
+
+### Day 33: Mobile layout
+- The queue, review screen, Applications and Settings work at 375 px wide. The review screen shows the job and the draft as tabs instead of side by side.
+- Every keyboard shortcut also has a visible button (phones have no keyboard): tailor, approve, record the application, change a status, undo, notes, follow-up.
+- Touch targets at least 44 px. The PDF opens or shares from the phone.
+- **Done when:** the daily flow passes as an e2e test on a phone-sized viewport, and by hand on a real phone.
+
+### Day 34: User manual
+- `docs/MANUAL.md` and an in-app Help page, written for non-technical users, with screenshots:
+  - getting in: the invite, signing in, and installing Tailscale while access is private;
+  - the daily flow: queue → tailor → review and approve → send the PDF → record the application → follow up;
+  - what the score means, and what to check in a draft before approving it;
+  - statuses and follow-ups; what Apta stores about you, and how to get it deleted.
+- **Done when:** a non-technical tester applies for one real job using only the manual.
+
+### Day 35: Running it for several people
+- Decide on access: Tailscale sharing per person (private, but each person installs an app), or a public HTTPS address (needs a domain, rate limiting on sign-in and a security review first).
+- Automatic daily database backups off the server.
+- A short privacy note, and account deletion that removes the user's data and PDFs.
+- Check server size (the t4g.small has 2 GB) and AWS credits against the number of users.
+- **Done when:** a second real person has used Apta for a week with their own data, and a backup has been restored as a test.
+
+---
+
 ## Backlog
 
 - Application tracking moved to Week 6 (Days 26–27).
@@ -512,4 +566,6 @@ Goal: a job's story continues after you approve it, and the pre-filter is tuned 
   - alert emails that carry only a snippet, not the full description.
 - **LLM reliability:** JSON mode plus the repair call and `source_ids` checks should cover most failures. If drafts still invent facts, add a second verification call.
 - **PDF fonts and layout:** fixing fonts in the Docker image early (Day 8) avoids PDFs that look different between local runs and Docker.
+- **Other people's data (Weeks 7–8):** holding someone else's CV, applications and inbox access makes you responsible for them. Keep it invite-only, encrypt secrets, back up, and let people delete their account. Don't make Apta public before Day 29–30 are done and reviewed.
+- **Groq limits with several users:** the free tier's daily tokens are per key, so a shared key runs out sooner. Per-user keys avoid that.
 - **Scope pressure:** if Week 3 runs over, cut the revision diff and the cover letter PDF first. Do not cut the `source_ids` evidence view; it is how the human review catches bad output.
