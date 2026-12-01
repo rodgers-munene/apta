@@ -38,6 +38,7 @@ EOF
 if [ "$with_data" = --with-data ]; then
   echo "== data files"
   docker compose stop worker # nothing changes locally after the dump
+  docker compose up -d --wait db # the dump needs the local database running
   rsync -a --relative --ignore-missing-args \
     backend/data/master_cv.json backend/data/search.json backend/data/companies.json \
     backend/data/eval backend/data/alert_samples "$host:$dir/"
