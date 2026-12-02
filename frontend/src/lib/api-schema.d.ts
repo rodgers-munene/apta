@@ -24,6 +24,110 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/auth/google/login": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Google Login
+         * @description Start signing in: redirects to Google. Open it in the browser (Swagger can't follow it).
+         */
+        get: operations["google_login_auth_google_login_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/auth/me": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Me
+         * @description Who is signed in.
+         */
+        get: operations["me_auth_me_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/auth/logout": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Logout
+         * @description Ends this session and clears the cookie.
+         */
+        post: operations["logout_auth_logout_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/auth/users": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * List Users
+         * @description Everyone invited (admins only).
+         */
+        get: operations["list_users_auth_users_get"];
+        put?: never;
+        /**
+         * Invite User
+         * @description Invite someone by the email of their Google account (admins only).
+         */
+        post: operations["invite_user_auth_users_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/auth/users/{user_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        /**
+         * Remove User
+         * @description Remove someone's access; their sessions end at once (admins only).
+         */
+        delete: operations["remove_user_auth_users__user_id__delete"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/cv/active": {
         parameters: {
             query?: never;
@@ -1581,6 +1685,14 @@ export interface components {
              */
             jobindex_max_details: number;
         };
+        /**
+         * InviteRequest
+         * @description The email of the Google account to let in.
+         */
+        InviteRequest: {
+            /** Email */
+            email: string;
+        };
         /** JobBulkCreate */
         JobBulkCreate: {
             /** Jobs */
@@ -2399,6 +2511,27 @@ export interface components {
             /** Bullets */
             bullets: components["schemas"]["TailoredBullet"][];
         };
+        /** UserRead */
+        UserRead: {
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            /** Email */
+            email: string;
+            /** Name */
+            name: string | null;
+            /** Is Admin */
+            is_admin: boolean;
+            /**
+             * Created At
+             * Format: date-time
+             */
+            created_at: string;
+            /** Last Login At */
+            last_login_at: string | null;
+        };
         /** ValidationError */
         ValidationError: {
             /** Location */
@@ -2467,12 +2600,217 @@ export interface operations {
             };
         };
     };
-    get_active_cv_cv_active_get: {
+    google_login_auth_google_login_get: {
         parameters: {
             query?: never;
             header?: never;
             path?: never;
             cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            302: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    me_auth_me_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: {
+                apta_session?: string | null;
+            };
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["UserRead"];
+                };
+            };
+            /** @description Not signed in. */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    logout_auth_logout_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: {
+                apta_session?: string | null;
+            };
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    list_users_auth_users_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: {
+                apta_session?: string | null;
+            };
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["UserRead"][];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    invite_user_auth_users_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: {
+                apta_session?: string | null;
+            };
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["InviteRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["UserRead"];
+                };
+            };
+            /** @description Already invited. */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    remove_user_auth_users__user_id__delete: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                user_id: string;
+            };
+            cookie?: {
+                apta_session?: string | null;
+            };
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description No such user. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description You can't remove yourself. */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    get_active_cv_cv_active_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: {
+                apta_session?: string | null;
+            };
         };
         requestBody?: never;
         responses: {
@@ -2485,6 +2823,15 @@ export interface operations {
                     "application/json": components["schemas"]["MasterCVRead"];
                 };
             };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
         };
     };
     list_cv_versions_cv_versions_get: {
@@ -2492,7 +2839,9 @@ export interface operations {
             query?: never;
             header?: never;
             path?: never;
-            cookie?: never;
+            cookie?: {
+                apta_session?: string | null;
+            };
         };
         requestBody?: never;
         responses: {
@@ -2505,6 +2854,15 @@ export interface operations {
                     "application/json": components["schemas"]["MasterCVVersion"][];
                 };
             };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
         };
     };
     preview_unsaved_cv_cv_preview_post: {
@@ -2514,7 +2872,9 @@ export interface operations {
             };
             header?: never;
             path?: never;
-            cookie?: never;
+            cookie?: {
+                apta_session?: string | null;
+            };
         };
         requestBody: {
             content: {
@@ -2549,7 +2909,9 @@ export interface operations {
             path: {
                 cv_id: string;
             };
-            cookie?: never;
+            cookie?: {
+                apta_session?: string | null;
+            };
         };
         requestBody?: never;
         responses: {
@@ -2582,7 +2944,9 @@ export interface operations {
             path: {
                 cv_id: string;
             };
-            cookie?: never;
+            cookie?: {
+                apta_session?: string | null;
+            };
         };
         requestBody?: never;
         responses: {
@@ -2617,7 +2981,9 @@ export interface operations {
             path: {
                 cv_id: string;
             };
-            cookie?: never;
+            cookie?: {
+                apta_session?: string | null;
+            };
         };
         requestBody?: never;
         responses: {
@@ -2646,7 +3012,9 @@ export interface operations {
             query?: never;
             header?: never;
             path?: never;
-            cookie?: never;
+            cookie?: {
+                apta_session?: string | null;
+            };
         };
         requestBody: {
             content: {
@@ -2681,7 +3049,9 @@ export interface operations {
             path: {
                 cv_id: string;
             };
-            cookie?: never;
+            cookie?: {
+                apta_session?: string | null;
+            };
         };
         requestBody?: never;
         responses: {
@@ -2724,7 +3094,9 @@ export interface operations {
             };
             header?: never;
             path?: never;
-            cookie?: never;
+            cookie?: {
+                apta_session?: string | null;
+            };
         };
         requestBody?: never;
         responses: {
@@ -2753,7 +3125,9 @@ export interface operations {
             query?: never;
             header?: never;
             path?: never;
-            cookie?: never;
+            cookie?: {
+                apta_session?: string | null;
+            };
         };
         requestBody: {
             content: {
@@ -2793,7 +3167,9 @@ export interface operations {
             query?: never;
             header?: never;
             path?: never;
-            cookie?: never;
+            cookie?: {
+                apta_session?: string | null;
+            };
         };
         requestBody?: never;
         responses: {
@@ -2806,6 +3182,15 @@ export interface operations {
                     "application/json": components["schemas"]["JobSourceCount"][];
                 };
             };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
         };
     };
     create_jobs_bulk_jobs_bulk_post: {
@@ -2813,7 +3198,9 @@ export interface operations {
             query?: never;
             header?: never;
             path?: never;
-            cookie?: never;
+            cookie?: {
+                apta_session?: string | null;
+            };
         };
         requestBody: {
             content: {
@@ -2848,7 +3235,9 @@ export interface operations {
             path: {
                 job_id: string;
             };
-            cookie?: never;
+            cookie?: {
+                apta_session?: string | null;
+            };
         };
         requestBody?: never;
         responses: {
@@ -2879,7 +3268,9 @@ export interface operations {
             path: {
                 job_id: string;
             };
-            cookie?: never;
+            cookie?: {
+                apta_session?: string | null;
+            };
         };
         requestBody: {
             content: {
@@ -2914,7 +3305,9 @@ export interface operations {
             path: {
                 job_id: string;
             };
-            cookie?: never;
+            cookie?: {
+                apta_session?: string | null;
+            };
         };
         requestBody?: never;
         responses: {
@@ -2945,7 +3338,9 @@ export interface operations {
             path: {
                 job_id: string;
             };
-            cookie?: never;
+            cookie?: {
+                apta_session?: string | null;
+            };
         };
         requestBody?: {
             content: {
@@ -2987,7 +3382,9 @@ export interface operations {
             path: {
                 draft_id: string;
             };
-            cookie?: never;
+            cookie?: {
+                apta_session?: string | null;
+            };
         };
         requestBody?: never;
         responses: {
@@ -3018,7 +3415,9 @@ export interface operations {
             path: {
                 draft_id: string;
             };
-            cookie?: never;
+            cookie?: {
+                apta_session?: string | null;
+            };
         };
         requestBody: {
             content: {
@@ -3058,7 +3457,9 @@ export interface operations {
             path: {
                 draft_id: string;
             };
-            cookie?: never;
+            cookie?: {
+                apta_session?: string | null;
+            };
         };
         requestBody?: never;
         responses: {
@@ -3097,7 +3498,9 @@ export interface operations {
             path: {
                 draft_id: string;
             };
-            cookie?: never;
+            cookie?: {
+                apta_session?: string | null;
+            };
         };
         requestBody?: never;
         responses: {
@@ -3138,7 +3541,9 @@ export interface operations {
             path: {
                 draft_id: string;
             };
-            cookie?: never;
+            cookie?: {
+                apta_session?: string | null;
+            };
         };
         requestBody?: never;
         responses: {
@@ -3173,7 +3578,9 @@ export interface operations {
             path: {
                 draft_id: string;
             };
-            cookie?: never;
+            cookie?: {
+                apta_session?: string | null;
+            };
         };
         requestBody?: never;
         responses: {
@@ -3202,7 +3609,9 @@ export interface operations {
             path: {
                 job_id: string;
             };
-            cookie?: never;
+            cookie?: {
+                apta_session?: string | null;
+            };
         };
         requestBody?: never;
         responses: {
@@ -3233,7 +3642,9 @@ export interface operations {
             path: {
                 job_id: string;
             };
-            cookie?: never;
+            cookie?: {
+                apta_session?: string | null;
+            };
         };
         requestBody?: {
             content: {
@@ -3286,7 +3697,9 @@ export interface operations {
             };
             header?: never;
             path?: never;
-            cookie?: never;
+            cookie?: {
+                apta_session?: string | null;
+            };
         };
         requestBody?: never;
         responses: {
@@ -3317,7 +3730,9 @@ export interface operations {
             path: {
                 application_id: string;
             };
-            cookie?: never;
+            cookie?: {
+                apta_session?: string | null;
+            };
         };
         requestBody?: never;
         responses: {
@@ -3348,7 +3763,9 @@ export interface operations {
             path: {
                 application_id: string;
             };
-            cookie?: never;
+            cookie?: {
+                apta_session?: string | null;
+            };
         };
         requestBody?: never;
         responses: {
@@ -3377,7 +3794,9 @@ export interface operations {
             path: {
                 application_id: string;
             };
-            cookie?: never;
+            cookie?: {
+                apta_session?: string | null;
+            };
         };
         requestBody: {
             content: {
@@ -3410,7 +3829,9 @@ export interface operations {
             path: {
                 application_id: string;
             };
-            cookie?: never;
+            cookie?: {
+                apta_session?: string | null;
+            };
         };
         requestBody: {
             content: {
@@ -3450,7 +3871,9 @@ export interface operations {
             path: {
                 application_id: string;
             };
-            cookie?: never;
+            cookie?: {
+                apta_session?: string | null;
+            };
         };
         requestBody?: never;
         responses: {
@@ -3491,7 +3914,9 @@ export interface operations {
             path: {
                 application_id: string;
             };
-            cookie?: never;
+            cookie?: {
+                apta_session?: string | null;
+            };
         };
         requestBody?: never;
         responses: {
@@ -3527,7 +3952,9 @@ export interface operations {
             query?: never;
             header?: never;
             path?: never;
-            cookie?: never;
+            cookie?: {
+                apta_session?: string | null;
+            };
         };
         requestBody?: never;
         responses: {
@@ -3540,6 +3967,15 @@ export interface operations {
                     "application/json": components["schemas"]["IngestSourceInfo"][];
                 };
             };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
         };
     };
     list_runs_ingest_runs_get: {
@@ -3550,7 +3986,9 @@ export interface operations {
             };
             header?: never;
             path?: never;
-            cookie?: never;
+            cookie?: {
+                apta_session?: string | null;
+            };
         };
         requestBody?: never;
         responses: {
@@ -3579,7 +4017,9 @@ export interface operations {
             query?: never;
             header?: never;
             path?: never;
-            cookie?: never;
+            cookie?: {
+                apta_session?: string | null;
+            };
         };
         requestBody?: {
             content: {
@@ -3617,7 +4057,9 @@ export interface operations {
             query?: never;
             header?: never;
             path?: never;
-            cookie?: never;
+            cookie?: {
+                apta_session?: string | null;
+            };
         };
         requestBody?: never;
         responses: {
@@ -3630,6 +4072,15 @@ export interface operations {
                     "application/json": components["schemas"]["SettingsRead"];
                 };
             };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
         };
     };
     update_settings_settings_patch: {
@@ -3637,7 +4088,9 @@ export interface operations {
             query?: never;
             header?: never;
             path?: never;
-            cookie?: never;
+            cookie?: {
+                apta_session?: string | null;
+            };
         };
         requestBody: {
             content: {
@@ -3668,7 +4121,9 @@ export interface operations {
             query?: never;
             header?: never;
             path?: never;
-            cookie?: never;
+            cookie?: {
+                apta_session?: string | null;
+            };
         };
         requestBody?: never;
         responses: {
@@ -3681,6 +4136,15 @@ export interface operations {
                     "application/json": components["schemas"]["SecretStatus"][];
                 };
             };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
         };
     };
     test_groq_settings_test_groq_post: {
@@ -3688,7 +4152,9 @@ export interface operations {
             query?: never;
             header?: never;
             path?: never;
-            cookie?: never;
+            cookie?: {
+                apta_session?: string | null;
+            };
         };
         requestBody?: never;
         responses: {
@@ -3701,6 +4167,15 @@ export interface operations {
                     "application/json": components["schemas"]["ConnectionTest"];
                 };
             };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
         };
     };
     test_imap_settings_test_imap_post: {
@@ -3708,7 +4183,9 @@ export interface operations {
             query?: never;
             header?: never;
             path?: never;
-            cookie?: never;
+            cookie?: {
+                apta_session?: string | null;
+            };
         };
         requestBody?: never;
         responses: {
@@ -3719,6 +4196,15 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["ConnectionTest"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
                 };
             };
         };
@@ -3730,7 +4216,9 @@ export interface operations {
             };
             header?: never;
             path?: never;
-            cookie?: never;
+            cookie?: {
+                apta_session?: string | null;
+            };
         };
         requestBody?: never;
         responses: {
@@ -3761,7 +4249,9 @@ export interface operations {
             };
             header?: never;
             path?: never;
-            cookie?: never;
+            cookie?: {
+                apta_session?: string | null;
+            };
         };
         requestBody: {
             content: {
@@ -3794,7 +4284,9 @@ export interface operations {
             query?: never;
             header?: never;
             path?: never;
-            cookie?: never;
+            cookie?: {
+                apta_session?: string | null;
+            };
         };
         requestBody: {
             content: {

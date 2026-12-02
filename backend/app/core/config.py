@@ -23,6 +23,17 @@ class Settings(BaseSettings):
     log_level: str = "INFO"
 
     cors_origins: str = "http://localhost:3000"
+
+    # Sign-in with Google (Day 29). Every route except /health and /auth/* needs a session.
+    google_client_id: str = ""
+    google_client_secret: str = ""
+    admin_email: str = ""  # always allowed in; made admin at startup
+    # Where the browser reaches the API and the web app. The OAuth redirect URI is
+    # PUBLIC_API_URL + /auth/google/callback, and must match one registered with Google.
+    public_api_url: str = "http://localhost:8000"
+    public_web_url: str = "http://localhost:3000"
+    session_days: int = 30  # how long a sign-in lasts
+
     pdf_storage_dir: str = "storage/pdfs"
     resume_page_size: Literal["A4", "Letter"] = "A4"
     # Rendering a PDF longer than this adds a warning (it is still written).

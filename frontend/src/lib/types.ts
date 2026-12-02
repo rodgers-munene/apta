@@ -75,5 +75,8 @@ export type CompanyCheck = Schemas["CompanyCheck"];
 export type CompanyCheckRequest = Schemas["CompanyCheckRequest"];
 export type ConnectionTest = Schemas["ConnectionTest"];
 
+// Accounts
+export type User = Schemas["UserRead"];
+
 // Errors
 export type HTTPValidationError = Schemas["HTTPValidationError"];

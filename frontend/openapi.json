@@ -32,6 +32,291 @@
         }
       }
     },
+    "/auth/google/login": {
+      "get": {
+        "tags": [
+          "auth"
+        ],
+        "summary": "Google Login",
+        "description": "Start signing in: redirects to Google. Open it in the browser (Swagger can't follow it).",
+        "operationId": "google_login_auth_google_login_get",
+        "responses": {
+          "302": {
+            "description": "Successful Response"
+          }
+        }
+      }
+    },
+    "/auth/me": {
+      "get": {
+        "tags": [
+          "auth"
+        ],
+        "summary": "Me",
+        "description": "Who is signed in.",
+        "operationId": "me_auth_me_get",
+        "parameters": [
+          {
+            "name": "apta_session",
+            "in": "cookie",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Apta Session"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/UserRead"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Not signed in."
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/auth/logout": {
+      "post": {
+        "tags": [
+          "auth"
+        ],
+        "summary": "Logout",
+        "description": "Ends this session and clears the cookie.",
+        "operationId": "logout_auth_logout_post",
+        "parameters": [
+          {
+            "name": "apta_session",
+            "in": "cookie",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Apta Session"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Successful Response"
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/auth/users": {
+      "get": {
+        "tags": [
+          "auth"
+        ],
+        "summary": "List Users",
+        "description": "Everyone invited (admins only).",
+        "operationId": "list_users_auth_users_get",
+        "parameters": [
+          {
+            "name": "apta_session",
+            "in": "cookie",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Apta Session"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/UserRead"
+                  },
+                  "title": "Response List Users Auth Users Get"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      },
+      "post": {
+        "tags": [
+          "auth"
+        ],
+        "summary": "Invite User",
+        "description": "Invite someone by the email of their Google account (admins only).",
+        "operationId": "invite_user_auth_users_post",
+        "parameters": [
+          {
+            "name": "apta_session",
+            "in": "cookie",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Apta Session"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/InviteRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/UserRead"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Already invited."
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/auth/users/{user_id}": {
+      "delete": {
+        "tags": [
+          "auth"
+        ],
+        "summary": "Remove User",
+        "description": "Remove someone's access; their sessions end at once (admins only).",
+        "operationId": "remove_user_auth_users__user_id__delete",
+        "parameters": [
+          {
+            "name": "user_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "User Id"
+            }
+          },
+          {
+            "name": "apta_session",
+            "in": "cookie",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Apta Session"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Successful Response"
+          },
+          "404": {
+            "description": "No such user."
+          },
+          "409": {
+            "description": "You can't remove yourself."
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/cv/active": {
       "get": {
         "tags": [
@@ -40,6 +325,24 @@
         "summary": "Get Active Cv",
         "description": "The CV version that new drafts are tailored from.",
         "operationId": "get_active_cv_cv_active_get",
+        "parameters": [
+          {
+            "name": "apta_session",
+            "in": "cookie",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Apta Session"
+            }
+          }
+        ],
         "responses": {
           "200": {
             "description": "Successful Response",
@@ -47,6 +350,16 @@
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/MasterCVRead"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
                 }
               }
             }
@@ -62,17 +375,45 @@
         "summary": "List Cv Versions",
         "description": "Every CV version, newest first (summary only, no CV body), with how many drafts used it.",
         "operationId": "list_cv_versions_cv_versions_get",
+        "parameters": [
+          {
+            "name": "apta_session",
+            "in": "cookie",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Apta Session"
+            }
+          }
+        ],
         "responses": {
           "200": {
             "description": "Successful Response",
             "content": {
               "application/json": {
                 "schema": {
+                  "type": "array",
                   "items": {
                     "$ref": "#/components/schemas/MasterCVVersion"
                   },
-                  "type": "array",
                   "title": "Response List Cv Versions Cv Versions Get"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
                 }
               }
             }
@@ -107,6 +448,22 @@
                 }
               ],
               "title": "Page Size"
+            }
+          },
+          {
+            "name": "apta_session",
+            "in": "cookie",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Apta Session"
             }
           }
         ],
@@ -161,6 +518,22 @@
               "type": "string",
               "format": "uuid",
               "title": "Cv Id"
+            }
+          },
+          {
+            "name": "apta_session",
+            "in": "cookie",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Apta Session"
             }
           }
         ],
@@ -225,6 +598,22 @@
                 }
               ],
               "title": "Page Size"
+            }
+          },
+          {
+            "name": "apta_session",
+            "in": "cookie",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Apta Session"
             }
           }
         ],
@@ -302,6 +691,22 @@
               "title": "Download"
             },
             "description": "Send as an attachment instead of inline."
+          },
+          {
+            "name": "apta_session",
+            "in": "cookie",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Apta Session"
+            }
           }
         ],
         "responses": {
@@ -332,15 +737,33 @@
         "summary": "Create Cv Version",
         "description": "Save a new CV version and make it the active one. The body is validated against the CV schema; highlight ids must be unique.",
         "operationId": "create_cv_version_cv_post",
+        "parameters": [
+          {
+            "name": "apta_session",
+            "in": "cookie",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Apta Session"
+            }
+          }
+        ],
         "requestBody": {
+          "required": true,
           "content": {
             "application/json": {
               "schema": {
                 "$ref": "#/components/schemas/MasterCVCreate"
               }
             }
-          },
-          "required": true
+          }
         },
         "responses": {
           "201": {
@@ -383,6 +806,22 @@
               "type": "string",
               "format": "uuid",
               "title": "Cv Id"
+            }
+          },
+          {
+            "name": "apta_session",
+            "in": "cookie",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Apta Session"
             }
           }
         ],
@@ -557,6 +996,22 @@
               "default": 0,
               "title": "Offset"
             }
+          },
+          {
+            "name": "apta_session",
+            "in": "cookie",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Apta Session"
+            }
           }
         ],
         "responses": {
@@ -589,6 +1044,24 @@
         "summary": "Create Job",
         "description": "Add one job by hand. If the source URL is already known, the existing job is returned with 200 instead of 201.",
         "operationId": "create_job_jobs_post",
+        "parameters": [
+          {
+            "name": "apta_session",
+            "in": "cookie",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Apta Session"
+            }
+          }
+        ],
         "requestBody": {
           "required": true,
           "content": {
@@ -634,17 +1107,45 @@
         "summary": "List Job Sources",
         "description": "Every source that has jobs, with how many, for the queue's source filter.",
         "operationId": "list_job_sources_jobs_sources_get",
+        "parameters": [
+          {
+            "name": "apta_session",
+            "in": "cookie",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Apta Session"
+            }
+          }
+        ],
         "responses": {
           "200": {
             "description": "Successful Response",
             "content": {
               "application/json": {
                 "schema": {
+                  "type": "array",
                   "items": {
                     "$ref": "#/components/schemas/JobSourceCount"
                   },
-                  "type": "array",
                   "title": "Response List Job Sources Jobs Sources Get"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
                 }
               }
             }
@@ -660,15 +1161,33 @@
         "summary": "Create Jobs Bulk",
         "description": "Add many jobs at once; duplicates (same source URL) are reported, not re-created.",
         "operationId": "create_jobs_bulk_jobs_bulk_post",
+        "parameters": [
+          {
+            "name": "apta_session",
+            "in": "cookie",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Apta Session"
+            }
+          }
+        ],
         "requestBody": {
+          "required": true,
           "content": {
             "application/json": {
               "schema": {
                 "$ref": "#/components/schemas/JobBulkCreate"
               }
             }
-          },
-          "required": true
+          }
         },
         "responses": {
           "201": {
@@ -712,6 +1231,22 @@
               "format": "uuid",
               "title": "Job Id"
             }
+          },
+          {
+            "name": "apta_session",
+            "in": "cookie",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Apta Session"
+            }
           }
         ],
         "responses": {
@@ -753,6 +1288,22 @@
               "type": "string",
               "format": "uuid",
               "title": "Job Id"
+            }
+          },
+          {
+            "name": "apta_session",
+            "in": "cookie",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Apta Session"
             }
           }
         ],
@@ -809,6 +1360,22 @@
               "format": "uuid",
               "title": "Job Id"
             }
+          },
+          {
+            "name": "apta_session",
+            "in": "cookie",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Apta Session"
+            }
           }
         ],
         "responses": {
@@ -856,6 +1423,22 @@
               "type": "string",
               "format": "uuid",
               "title": "Job Id"
+            }
+          },
+          {
+            "name": "apta_session",
+            "in": "cookie",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Apta Session"
             }
           }
         ],
@@ -921,6 +1504,22 @@
               "format": "uuid",
               "title": "Draft Id"
             }
+          },
+          {
+            "name": "apta_session",
+            "in": "cookie",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Apta Session"
+            }
           }
         ],
         "responses": {
@@ -964,6 +1563,22 @@
               "type": "string",
               "format": "uuid",
               "title": "Draft Id"
+            }
+          },
+          {
+            "name": "apta_session",
+            "in": "cookie",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Apta Session"
             }
           }
         ],
@@ -1014,6 +1629,22 @@
               "type": "string",
               "format": "uuid",
               "title": "Draft Id"
+            }
+          },
+          {
+            "name": "apta_session",
+            "in": "cookie",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Apta Session"
             }
           }
         ],
@@ -1067,6 +1698,22 @@
               "title": "Inline"
             },
             "description": "Show in the browser (e.g. an iframe) instead of downloading."
+          },
+          {
+            "name": "apta_session",
+            "in": "cookie",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Apta Session"
+            }
           }
         ],
         "responses": {
@@ -1122,6 +1769,22 @@
               "title": "Download"
             },
             "description": "Send as a .txt attachment."
+          },
+          {
+            "name": "apta_session",
+            "in": "cookie",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Apta Session"
+            }
           }
         ],
         "responses": {
@@ -1203,6 +1866,22 @@
               "title": "Density"
             },
             "description": "auto: normal, or compact if normal runs past one page and compact is shorter"
+          },
+          {
+            "name": "apta_session",
+            "in": "cookie",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Apta Session"
+            }
           }
         ],
         "responses": {
@@ -1239,6 +1918,22 @@
               "type": "string",
               "format": "uuid",
               "title": "Job Id"
+            }
+          },
+          {
+            "name": "apta_session",
+            "in": "cookie",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Apta Session"
             }
           }
         ],
@@ -1294,6 +1989,22 @@
               "type": "string",
               "format": "uuid",
               "title": "Job Id"
+            }
+          },
+          {
+            "name": "apta_session",
+            "in": "cookie",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Apta Session"
             }
           }
         ],
@@ -1460,6 +2171,22 @@
               "default": 0,
               "title": "Offset"
             }
+          },
+          {
+            "name": "apta_session",
+            "in": "cookie",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Apta Session"
+            }
           }
         ],
         "responses": {
@@ -1504,6 +2231,22 @@
               "format": "uuid",
               "title": "Application Id"
             }
+          },
+          {
+            "name": "apta_session",
+            "in": "cookie",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Apta Session"
+            }
           }
         ],
         "responses": {
@@ -1545,6 +2288,22 @@
               "type": "string",
               "format": "uuid",
               "title": "Application Id"
+            }
+          },
+          {
+            "name": "apta_session",
+            "in": "cookie",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Apta Session"
             }
           }
         ],
@@ -1591,6 +2350,22 @@
               "format": "uuid",
               "title": "Application Id"
             }
+          },
+          {
+            "name": "apta_session",
+            "in": "cookie",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Apta Session"
+            }
           }
         ],
         "responses": {
@@ -1627,6 +2402,22 @@
               "type": "string",
               "format": "uuid",
               "title": "Application Id"
+            }
+          },
+          {
+            "name": "apta_session",
+            "in": "cookie",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Apta Session"
             }
           }
         ],
@@ -1677,6 +2468,22 @@
               "type": "string",
               "format": "uuid",
               "title": "Application Id"
+            }
+          },
+          {
+            "name": "apta_session",
+            "in": "cookie",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Apta Session"
             }
           }
         ],
@@ -1737,6 +2544,22 @@
               "title": "Inline"
             },
             "description": "Show in the browser instead of downloading."
+          },
+          {
+            "name": "apta_session",
+            "in": "cookie",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Apta Session"
+            }
           }
         ],
         "responses": {
@@ -1770,17 +2593,45 @@
         "summary": "List Sources",
         "description": "Every source Apta can fetch from, and whether the schedule runs it.",
         "operationId": "list_sources_ingest_sources_get",
+        "parameters": [
+          {
+            "name": "apta_session",
+            "in": "cookie",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Apta Session"
+            }
+          }
+        ],
         "responses": {
           "200": {
             "description": "Successful Response",
             "content": {
               "application/json": {
                 "schema": {
+                  "type": "array",
                   "items": {
                     "$ref": "#/components/schemas/IngestSourceInfo"
                   },
-                  "type": "array",
                   "title": "Response List Sources Ingest Sources Get"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
                 }
               }
             }
@@ -1824,6 +2675,22 @@
               "default": 20,
               "title": "Limit"
             }
+          },
+          {
+            "name": "apta_session",
+            "in": "cookie",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Apta Session"
+            }
           }
         ],
         "responses": {
@@ -1862,6 +2729,24 @@
         "summary": "Run Now",
         "description": "Fetch now instead of waiting for the schedule. Returns at once; poll GET /ingest/runs.",
         "operationId": "run_now_ingest_run_post",
+        "parameters": [
+          {
+            "name": "apta_session",
+            "in": "cookie",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Apta Session"
+            }
+          }
+        ],
         "requestBody": {
           "content": {
             "application/json": {
@@ -1907,6 +2792,24 @@
         "summary": "Read Settings",
         "description": "Every setting the Settings page edits: its value, where it comes from, and what a reset gives.",
         "operationId": "read_settings_settings_get",
+        "parameters": [
+          {
+            "name": "apta_session",
+            "in": "cookie",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Apta Session"
+            }
+          }
+        ],
         "responses": {
           "200": {
             "description": "Successful Response",
@@ -1914,6 +2817,16 @@
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/SettingsRead"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
                 }
               }
             }
@@ -1927,15 +2840,33 @@
         "summary": "Update Settings",
         "description": "Save only what's sent. `null` resets a field (or a whole group) to .env or the default.\n\nTakes effect at once: the worker picks schedule changes up within a minute.",
         "operationId": "update_settings_settings_patch",
+        "parameters": [
+          {
+            "name": "apta_session",
+            "in": "cookie",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Apta Session"
+            }
+          }
+        ],
         "requestBody": {
+          "required": true,
           "content": {
             "application/json": {
               "schema": {
                 "$ref": "#/components/schemas/SettingsPatch"
               }
             }
-          },
-          "required": true
+          }
         },
         "responses": {
           "200": {
@@ -1962,17 +2893,45 @@
         "summary": "Read Secrets",
         "description": "Which secrets are set in .env. Never their values; they are changed in .env only.",
         "operationId": "read_secrets_settings_secrets_get",
+        "parameters": [
+          {
+            "name": "apta_session",
+            "in": "cookie",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Apta Session"
+            }
+          }
+        ],
         "responses": {
           "200": {
             "description": "Successful Response",
             "content": {
               "application/json": {
                 "schema": {
+                  "type": "array",
                   "items": {
                     "$ref": "#/components/schemas/SecretStatus"
                   },
-                  "type": "array",
                   "title": "Response Read Secrets Settings Secrets Get"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
                 }
               }
             }
@@ -1988,6 +2947,24 @@
         "summary": "Test Groq",
         "description": "Check GROQ_API_KEY and GROQ_MODEL by looking the model up (uses no tokens).",
         "operationId": "test_groq_settings_test_groq_post",
+        "parameters": [
+          {
+            "name": "apta_session",
+            "in": "cookie",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Apta Session"
+            }
+          }
+        ],
         "responses": {
           "200": {
             "description": "Successful Response",
@@ -1995,6 +2972,16 @@
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/ConnectionTest"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
                 }
               }
             }
@@ -2010,6 +2997,24 @@
         "summary": "Test Imap",
         "description": "Log in to the alerts mailbox and open its label, read-only.",
         "operationId": "test_imap_settings_test_imap_post",
+        "parameters": [
+          {
+            "name": "apta_session",
+            "in": "cookie",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Apta Session"
+            }
+          }
+        ],
         "responses": {
           "200": {
             "description": "Successful Response",
@@ -2017,6 +3022,16 @@
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/ConnectionTest"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
                 }
               }
             }
@@ -2043,6 +3058,22 @@
               "minimum": 1,
               "default": 6,
               "title": "N"
+            }
+          },
+          {
+            "name": "apta_session",
+            "in": "cookie",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Apta Session"
             }
           }
         ],
@@ -2090,6 +3121,22 @@
               "default": 7,
               "title": "Days"
             }
+          },
+          {
+            "name": "apta_session",
+            "in": "cookie",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Apta Session"
+            }
           }
         ],
         "requestBody": {
@@ -2134,15 +3181,33 @@
         "summary": "Check Company",
         "description": "Fetch one company's board once: does the slug exist, and how many jobs are on it?",
         "operationId": "check_company_settings_companies_check_post",
+        "parameters": [
+          {
+            "name": "apta_session",
+            "in": "cookie",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Apta Session"
+            }
+          }
+        ],
         "requestBody": {
+          "required": true,
           "content": {
             "application/json": {
               "schema": {
                 "$ref": "#/components/schemas/CompanyCheckRequest"
               }
             }
-          },
-          "required": true
+          }
         },
         "responses": {
           "200": {
@@ -4044,6 +5109,20 @@
           "jobindex_max_details"
         ],
         "title": "IngestionSettings"
+      },
+      "InviteRequest": {
+        "properties": {
+          "email": {
+            "type": "string",
+            "title": "Email"
+          }
+        },
+        "type": "object",
+        "required": [
+          "email"
+        ],
+        "title": "InviteRequest",
+        "description": "The email of the Google account to let in."
       },
       "JobBulkCreate": {
         "properties": {
@@ -6064,6 +7143,61 @@
         ],
         "title": "TailoredSection"
       },
+      "UserRead": {
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Id"
+          },
+          "email": {
+            "type": "string",
+            "title": "Email"
+          },
+          "name": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Name"
+          },
+          "is_admin": {
+            "type": "boolean",
+            "title": "Is Admin"
+          },
+          "created_at": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Created At"
+          },
+          "last_login_at": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Last Login At"
+          }
+        },
+        "type": "object",
+        "required": [
+          "id",
+          "email",
+          "name",
+          "is_admin",
+          "created_at",
+          "last_login_at"
+        ],
+        "title": "UserRead"
+      },
       "ValidationError": {
         "properties": {
           "loc": {
@@ -6160,6 +7294,10 @@
     {
       "name": "settings",
       "description": "What the Settings page edits. Saved values override .env; secrets stay in .env."
+    },
+    {
+      "name": "auth",
+      "description": "Sign in with Google, who is signed in, sign out."
     }
   ]
 }

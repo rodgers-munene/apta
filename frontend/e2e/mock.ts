@@ -7,8 +7,19 @@ export type Handler = (route: Route) => Reply | undefined;
 
 export const detail = (msg: string) => ({ detail: msg });
 
+/** The signed-in user every mocked page sees, unless a test mocks GET /auth/me itself. */
+export const ME = {
+  id: "00000000-0000-4000-8000-00000000a001",
+  email: "zz.tester@example.com",
+  name: "ZZ Tester",
+  is_admin: true,
+  created_at: "2026-01-01T12:00:00Z",
+  last_login_at: "2026-01-01T12:00:00Z",
+};
+
 /** Answer API calls from `routes` ("GET /jobs/{id}" → reply); anything else 404s. */
-export async function mockApi(page: Page, routes: Record<string, Reply | Handler>) {
+export async function mockApi(page: Page, overrides: Record<string, Reply | Handler>) {
+  const routes: Record<string, Reply | Handler> = { "GET /auth/me": { json: ME }, ...overrides };
   const origin = new URL(API).origin;
   await page.route(
     (url) => url.origin === origin,
@@ -25,7 +36,11 @@ export async function mockApi(page: Page, routes: Record<string, Reply | Handler
       await route.fulfill({
         status: reply.status ?? 200,
         contentType: reply.body !== undefined ? "text/html" : "application/json",
-        headers: { "access-control-allow-origin": "*" },
+        // Calls carry the session cookie (credentials: "include"), so "*" isn't allowed.
+        headers: {
+          "access-control-allow-origin": req.headers()["origin"] ?? "*",
+          "access-control-allow-credentials": "true",
+        },
         body: reply.body ?? JSON.stringify(reply.json ?? null),
       });
     },

@@ -52,7 +52,7 @@ export function PdfTab({ draft }: { draft: TailoredDraft }) {
 export async function fetchOk(url: string, signal: AbortSignal, init?: RequestInit): Promise<Response> {
   let r: Response;
   try {
-    r = await fetch(url, { signal, cache: "no-store", ...init });
+    r = await fetch(url, { signal, cache: "no-store", credentials: "include", ...init });
   } catch (e) {
     throw toApiError(e);
   }

@@ -5,7 +5,7 @@
 #   e.g. deploy/deploy.sh ubuntu@apta apta.tail1234.ts.net --with-data
 #
 # Every run: sends the committed code (git archive HEAD) to ~/apta, copies your .env
-# the first time only, sets PUBLIC_API_URL and CORS_ORIGINS in the server's .env,
+# the first time only, sets PUBLIC_API_URL, PUBLIC_WEB_URL and CORS_ORIGINS in the server's .env,
 # then builds and starts the production stack.
 # --with-data (the first deploy): also stops the local worker and copies the files git
 # doesn't hold, the database and the PDF volume. It replaces the server's database.
@@ -31,7 +31,11 @@ set -euo pipefail
 cd "$1"
 setkey() { if grep -q "^$1=" .env; then sed -i "s|^$1=.*|$1=$2|" .env; else echo "$1=$2" >> .env; fi; }
 setkey PUBLIC_API_URL "https://$2:8443"
+setkey PUBLIC_WEB_URL "https://$2"
 setkey CORS_ORIGINS "https://$2"
+for k in GOOGLE_CLIENT_ID GOOGLE_CLIENT_SECRET ADMIN_EMAIL; do
+  grep -q "^$k=." .env || echo "note: $k is empty in ~/apta/.env, so nobody can sign in (docs/HOSTING.md, Sign-in)" >&2
+done
 docker compose -f docker-compose.yml -f docker-compose.prod.yml build
 EOF
 

@@ -37,6 +37,8 @@ from sqlalchemy.pool import NullPool  # noqa: E402
 
 from app.db.session import get_session  # noqa: E402
 from app.main import app  # noqa: E402
+from app.models import User  # noqa: E402
+from app.services import auth  # noqa: E402
 
 
 async def _ensure_database() -> None:
@@ -80,13 +82,27 @@ async def session(engine: AsyncEngine) -> AsyncIterator[AsyncSession]:
 
 
 @pytest.fixture
-async def client(session: AsyncSession) -> AsyncIterator[AsyncClient]:
+async def user(session: AsyncSession) -> User:
+    """The signed-in test user, an admin. Rolled back with everything else."""
+    u = User(email="zz.tester@example.com", name="ZZ Tester", is_admin=True)
+    session.add(u)
+    await session.flush()
+    return u
+
+
+@pytest.fixture
+async def client(session: AsyncSession, user: User) -> AsyncIterator[AsyncClient]:
+    """The API as `user`, signed in with a real session cookie."""
+
     async def _override() -> AsyncIterator[AsyncSession]:
         yield session
 
     app.dependency_overrides[get_session] = _override
+    token = await auth.start_session(session, user, get_settings())
     try:
-        async with AsyncClient(transport=ASGITransport(app=app), base_url="http://test") as c:
+        async with AsyncClient(
+            transport=ASGITransport(app=app), base_url="http://test", cookies={auth.SESSION_COOKIE: token}
+        ) as c:
             yield c
     finally:
         app.dependency_overrides.clear()

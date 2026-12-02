@@ -502,13 +502,20 @@ Goal: a job's story continues after you approve it, and the pre-filter is tuned 
 
 ## Week 7: Accounts and several users (Phase 7)
 
-Goal: Apta can run other people's job searches next to yours, each person seeing only their own. Today it has no login and one set of data, so anyone who can open it sees and controls everything. Adding a login is the smallest part of this. Every table, the worker and the secrets are single-user too.
+Goal: Apta can run other people's job searches next to yours, each person seeing only their own. Since Day 29 it has a login, but still one set of data, so every invited person sees and controls everything. The login was the smallest part of this. Every table, the worker and the secrets are single-user too.
 
-### Day 29: Accounts and sign-in
+### Day 29: Accounts and sign-in (done, 2026-12-02)
 - `users` table and sign-in that suits non-technical people: Google sign-in, or a one-time code sent by email. No passwords to manage.
 - Invite-only. You (the admin) invite people by email; there's no public sign-up.
 - Session in an httpOnly cookie. Every API route requires a signed-in user; `/health` stays open.
 - **Done when:** signed out, every API route returns 401 and the web app shows the sign-in page; an invited test user can sign in and out.
+- Done:
+  - Google sign-in (OAuth authorization code flow) handled by the API, with no new packages: `/auth/google/login` sends the browser to Google with a random `state` (also in a 10-minute cookie, against login CSRF); `/auth/google/callback` swaps the code for the account's email, refuses it unless Google says it's verified, and signs in only emails in `users`. Then `GET /auth/me` and `POST /auth/logout`.
+  - Tables `users` (the invite list, `is_admin`, `last_login_at`) and `user_sessions`. The cookie (`apta_session`: httpOnly, SameSite=Lax, Secure on https, 30 days) holds a random token; only its SHA-256 is stored, so a database copy holds no usable sessions.
+  - Every router but `/health` and `/auth/*` needs a session (401). `ADMIN_EMAIL` is made an admin at startup. Admins invite with `POST /auth/users`, list with `GET`, remove with `DELETE /auth/users/{id}`, which ends that person's sessions.
+  - Web: `/signin` with a "Sign in with Google" button and the reason for a failed attempt; any 401 goes there. The header shows who is signed in and a Sign out button. Every call sends the cookie (`credentials: "include"`).
+  - Setup and invites: [HOSTING.md](HOSTING.md), "Sign-in".
+- Verified: 18 new backend tests (`tests/test_auth.py`, Google faked), including one that fails if a router is added without the sign-in check. The test client now signs in for real, so the other tests go through it too; 343 pass. Browser tests (mocked API): 3 new in `e2e/auth.spec.ts`, and the other 44 pass. By hand: Google sign-in, refused before being invited, then in as admin, sign out and back in, locally and on the server.
 
 ### Day 30: Each user's own data
 - `user_id` on CVs, jobs, drafts, applications, settings, alert emails and ingest runs. A migration gives all existing data to you.

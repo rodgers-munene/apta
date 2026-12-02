@@ -1,16 +1,17 @@
 import logging
 from contextlib import asynccontextmanager
 
-from fastapi import FastAPI, Request, status
+from fastapi import Depends, FastAPI, Request, status
 from fastapi.exceptions import RequestValidationError
 from fastapi.responses import JSONResponse, RedirectResponse
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.staticfiles import StaticFiles
 
-from app.api.routes import applications, cv, drafts, health, ingest, jobs, settings as settings_routes
+from app.api.deps import current_user
+from app.api.routes import applications, auth, cv, drafts, health, ingest, jobs, settings as settings_routes
 from app.core.config import get_settings
 from app.db.session import SessionLocal
-from app.services import pipeline, settings_store
+from app.services import auth as auth_service, pipeline, settings_store
 from app.services.pdf import STATIC_DIR
 
 log = logging.getLogger("apta")
@@ -32,6 +33,7 @@ async def lifespan(_: FastAPI):
     except Exception:
         log.exception("startup recovery skipped")
     await settings_store.startup(SessionLocal)
+    await auth_service.ensure_admin(SessionLocal, settings)
     yield
 
 
@@ -57,6 +59,7 @@ TAGS = [
     {"name": "drafts", "description": "Tailored drafts: review, edit, approve, and download the resume PDF and cover letter."},
     {"name": "ingest", "description": "Automatic job ingestion: sources, runs, and fetching now."},
     {"name": "settings", "description": "What the Settings page edits. Saved values override .env; secrets stay in .env."},
+    {"name": "auth", "description": "Sign in with Google, who is signed in, sign out."},
 ]
 
 app = FastAPI(
@@ -92,12 +95,15 @@ async def root() -> RedirectResponse:
     return RedirectResponse("/docs")
 
 
+# Open: the health check and signing in. Everything else needs a session (401 otherwise).
 app.include_router(health.router)
-app.include_router(cv.router)
-app.include_router(jobs.router)
-app.include_router(drafts.router)
-app.include_router(applications.router)
-app.include_router(ingest.router)
-app.include_router(settings_routes.router)
+app.include_router(auth.router)
+signed_in = [Depends(current_user)]
+app.include_router(cv.router, dependencies=signed_in)
+app.include_router(jobs.router, dependencies=signed_in)
+app.include_router(drafts.router, dependencies=signed_in)
+app.include_router(applications.router, dependencies=signed_in)
+app.include_router(ingest.router, dependencies=signed_in)
+app.include_router(settings_routes.router, dependencies=signed_in)
 # Fonts the resume HTML loads, so the browser preview matches the PDF.
 app.mount("/assets", StaticFiles(directory=STATIC_DIR), name="assets")

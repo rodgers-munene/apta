@@ -4,7 +4,7 @@ import { MutationCache, QueryCache, QueryClient, QueryClientProvider } from "@ta
 import { useState, type ReactNode } from "react";
 
 import { ToastProvider, useToast } from "@/components/ui";
-import { ApiError } from "@/lib/api";
+import { ApiError, isSignedOut } from "@/lib/api";
 import { HotkeysProvider } from "@/lib/hotkeys";
 
 export function Providers({ children }: { children: ReactNode }) {
@@ -15,6 +15,11 @@ export function Providers({ children }: { children: ReactNode }) {
       </QueryProvider>
     </ToastProvider>
   );
+}
+
+/** Signed out (no session, or it expired): a full load of /signin, which also drops the cache. */
+function toSignIn() {
+  if (window.location.pathname !== "/signin") window.location.assign("/signin");
 }
 
 function QueryProvider({ children }: { children: ReactNode }) {
@@ -33,11 +38,17 @@ function QueryProvider({ children }: { children: ReactNode }) {
         },
         queryCache: new QueryCache({
           // Background refetch failures only: the first load shows its error in place.
-          onError: (err, query) => query.state.data !== undefined && toast(`Refresh failed: ${err.message}`, "error"),
+          onError: (err, query) => {
+            if (isSignedOut(err)) return toSignIn();
+            if (query.state.data !== undefined) toast(`Refresh failed: ${err.message}`, "error");
+          },
         }),
         // Mutations that show their own error (meta: { inlineError: true }) don't toast.
         mutationCache: new MutationCache({
-          onError: (err, _vars, _ctx, mutation) => !mutation.meta?.inlineError && toast(err.message, "error"),
+          onError: (err, _vars, _ctx, mutation) => {
+            if (isSignedOut(err)) return toSignIn();
+            if (!mutation.meta?.inlineError) toast(err.message, "error");
+          },
         }),
       }),
   );

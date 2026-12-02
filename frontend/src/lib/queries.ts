@@ -48,6 +48,7 @@ export const keys = {
   applicationList: (params: ApplicationsParams) => ["applications", "list", params] as const,
   application: (id: string) => ["applications", "detail", id] as const,
   jobApplication: (jobId: string) => ["applications", "job", jobId] as const,
+  me: ["auth", "me"] as const,
 };
 
 const isBusy = (status: JobStatus | undefined) => status === "analyzing";
@@ -418,5 +419,22 @@ export function useDeleteApplication() {
       qc.setQueryData(keys.jobApplication(jobId), null);
       return qc.invalidateQueries({ queryKey: keys.applications, predicate: (q) => q.queryKey[1] === "list" });
     },
+  });
+}
+
+/** Who is signed in. A 401 sends the browser to /signin (see providers.tsx). */
+export function useMe({ enabled = true }: { enabled?: boolean } = {}) {
+  return useQuery({
+    queryKey: keys.me,
+    queryFn: ({ signal }) => unwrap(client.GET("/auth/me", { signal })),
+    staleTime: Infinity,
+    enabled,
+  });
+}
+
+/** Ends the session; the caller then leaves for /signin. */
+export function useSignOut() {
+  return useMutation({
+    mutationFn: () => unwrap(client.POST("/auth/logout")),
   });
 }

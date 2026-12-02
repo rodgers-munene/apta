@@ -1,6 +1,6 @@
 # Hosting Apta
 
-Apta runs on a small AWS EC2 server (`apta`, Ireland, t4g.small) so the worker never misses a run. Apta has no login, so nothing is published to the internet. The containers listen on 127.0.0.1, and Tailscale makes the server reachable from your own devices only, over HTTPS:
+Apta runs on a small AWS EC2 server (`apta`, Ireland, t4g.small) so the worker never misses a run. Nothing is published to the internet: the containers listen on 127.0.0.1, and Tailscale makes the server reachable from your own devices only, over HTTPS. On top of that, every page and API route needs a Google sign-in (see "Sign-in"), so a device on your tailnet still sees nothing without an invited account:
 
 - Web: https://apta.taild1646a.ts.net
 - API: https://apta.taild1646a.ts.net:8443
@@ -59,7 +59,7 @@ It does the following:
 
 1. Sends the committed code to `~/apta` on the server.
 2. Copies `.env`, the first time only.
-3. Sets `PUBLIC_API_URL` and `CORS_ORIGINS` in the server's `.env` to the Tailscale address.
+3. Sets `PUBLIC_API_URL`, `PUBLIC_WEB_URL` and `CORS_ORIGINS` in the server's `.env` to the Tailscale address. It warns if the sign-in keys are missing.
 4. Builds the production images on the server. The server is Arm, so they're built there and not here.
 5. Stops the local worker, then copies the data files: `master_cv.json`, `search.json` and `companies.json` (whichever exist), `data/eval/` and `data/alert_samples/`.
 6. Copies the database: `pg_dump` here, restored on the server. This replaces the server's database.
@@ -84,6 +84,29 @@ deploy/deploy.sh ubuntu@apta apta.taild1646a.ts.net
 ```
 
 This sends the committed code only, then rebuilds and restarts. It doesn't touch the server's database, PDFs, `.env` or data files. To change a setting in `.env`, edit it on the server (`~/apta/.env`) and run the deploy again. To update `master_cv.json` or `search.json`, copy them over with `scp`.
+
+## Sign-in
+
+Apta uses Google sign-in, and only invited accounts get in. Sessions last 30 days (`SESSION_DAYS`).
+
+**The Google client** (Google Cloud project `Apta`, APIs & Services):
+
+- Consent screen: External, in **Testing**, scopes `openid`, `userinfo.email` and `userinfo.profile`. In Testing mode Google lets in only the accounts listed under **Audience > Test users**, so add each person there as well as inviting them in Apta (up to 100). Publishing the app removes that list; basic scopes need no Google review.
+- Client (Web application). **Authorized redirect URIs**, not JavaScript origins:
+  - `http://localhost:8000/auth/google/callback`
+  - `https://apta.taild1646a.ts.net:8443/auth/google/callback`
+
+  The API sends `PUBLIC_API_URL` + `/auth/google/callback`, and Google refuses anything not on this list (`redirect_uri_mismatch`). A new server name needs its URI added here.
+
+**Keys in `~/apta/.env`:** `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET` and `ADMIN_EMAIL` (your Google account, made an admin each time the API starts, so you can't lock yourself out). The deploy script sets `PUBLIC_API_URL` and `PUBLIC_WEB_URL`. After editing `.env`, run the deploy again, or `docker compose -f docker-compose.yml -f docker-compose.prod.yml up -d api`.
+
+**Inviting someone:** signed in as the admin, open https://apta.taild1646a.ts.net:8443/docs, then **auth > POST /auth/users** with `{"email": "their.google@gmail.com"}`. `GET /auth/users` lists everyone and when they last signed in; `DELETE /auth/users/{id}` removes someone and ends their sessions at once. They also need Tailscale access to the server (share the machine from the Tailscale admin console).
+
+**If sign-in fails,** the sign-in page says why: not invited, cancelled, expired (took over 10 minutes, or started in another tab) or failed. For "failed", the API log has the reason:
+
+```bash
+ssh ubuntu@apta 'cd apta && docker compose logs api --tail 50 | grep sign-in'
+```
 
 ## Recordings for Day 28
 

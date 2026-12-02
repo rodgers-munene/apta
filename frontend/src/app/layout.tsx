@@ -4,6 +4,7 @@ import Link from "next/link";
 
 import { ShortcutsButton } from "@/components/ShortcutsButton";
 import { ActivityRail, SystemStatus } from "@/components/SystemStatus";
+import { UserMenu } from "@/components/UserMenu";
 import "./globals.css";
 import { Providers } from "./providers";
 
@@ -40,6 +41,7 @@ export default function RootLayout({ children }: Readonly<{ children: React.Reac
             </nav>
             <SystemStatus />
             <ShortcutsButton />
+            <UserMenu />
             <ActivityRail />
           </header>
           <main className="h-[calc(100vh-2.5rem)]">{children}</main>

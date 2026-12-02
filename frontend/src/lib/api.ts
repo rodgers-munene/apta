@@ -15,6 +15,8 @@ export const BASE_URL =
 export const client = createClient<paths>({
   baseUrl: BASE_URL,
   cache: "no-store",
+  // The session cookie (httpOnly, set by /auth/google/callback) rides on every call.
+  credentials: "include",
   // GET /jobs?status=a&status=b, as FastAPI expects for list params.
   querySerializer: { array: { style: "form", explode: true } },
 });
@@ -67,6 +69,7 @@ export const UNREACHABLE = 0;
 
 export const isUnreachable = (e: unknown) => e instanceof ApiError && e.status === UNREACHABLE;
 export const isNotFound = (e: unknown) => e instanceof ApiError && e.status === 404;
+export const isSignedOut = (e: unknown) => e instanceof ApiError && e.status === 401;
 
 /** A failed fetch becomes an ApiError that says what to check; aborts pass through. */
 export function toApiError(e: unknown): unknown {
@@ -74,8 +77,9 @@ export function toApiError(e: unknown): unknown {
   return new ApiError(UNREACHABLE, `Can't reach the API at ${BASE_URL}. Is it running? (docker compose up)`);
 }
 
-/** URLs the browser opens directly (downloads, the PDF preview iframe). */
+/** URLs the browser opens directly (sign-in, downloads, the PDF preview iframe). */
 export const urls = {
+  signIn: `${BASE_URL}/auth/google/login`,
   draftPdf: (id: string, inline = false) => `${BASE_URL}/drafts/${id}/pdf${inline ? "?inline=true" : ""}`,
   coverLetter: (id: string, download = false) =>
     `${BASE_URL}/drafts/${id}/cover-letter${download ? "?download=true" : ""}`,
