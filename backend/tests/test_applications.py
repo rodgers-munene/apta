@@ -15,6 +15,11 @@ from tests.test_tailor import FakeLLM, cv, drafts, good_output, make_job, use_ll
 FAKE_PDF = b"%PDF-1.7 fake resume\n"
 
 
+def mine(storage, session):
+    """The test user's PDF folder: storage/pdfs/{user_id}."""
+    return storage / str(session.info["test_user"].id)
+
+
 async def approved_job(client, session, use_llm, storage, **job) -> str:
     """A job whose draft is approved, with a stand-in PDF (no WeasyPrint needed)."""
     use_llm(FakeLLM(good_output()))
@@ -54,7 +59,7 @@ async def test_apply_pins_the_approved_pdf(client, session, cv, use_llm, storage
     assert a["next_statuses"] == ["interviewing", "offer", "rejected", "withdrawn"] and a["can_undo"] is False
     assert [e["status"] for e in a["events"]] == ["applied"]
     assert a["pdf_sha256"] == hashlib.sha256(FAKE_PDF).hexdigest() and a["pdf_filename"] == "Resume.pdf"
-    pinned = storage / job_id / "applied-r1.pdf"
+    pinned = mine(storage, session) / job_id / "applied-r1.pdf"
     assert pinned.read_bytes() == FAKE_PDF
 
     # The pinned copy is what's served, even if the draft's own render changes or disappears.
@@ -102,7 +107,7 @@ async def test_apply_with_real_pdf(client, session, cv, use_llm, storage):
     assert (await client.post(f"/drafts/{d.id}/approve")).status_code == 200
     a = await apply(client, str(d.job_id))
     await session.refresh(d)
-    assert (storage / a["job_id"] / "applied-r1.pdf").read_bytes() == (storage / d.pdf_path).read_bytes()
+    assert (mine(storage, session) / a["job_id"] / "applied-r1.pdf").read_bytes() == (storage / d.pdf_path).read_bytes()
     assert a["pdf_filename"] == "Alex-Rivera_Acme_Backend-Engineer.pdf"
 
 
@@ -164,7 +169,7 @@ async def test_delete_keeps_the_job_approved(client, session, cv, use_llm, stora
     job_id = await approved_job(client, session, use_llm, storage)
     a = await apply(client, job_id)
     assert (await client.delete(f"/applications/{a['id']}")).status_code == 204
-    assert not (storage / job_id / "applied-r1.pdf").exists()
+    assert not (mine(storage, session) / job_id / "applied-r1.pdf").exists()
     assert (await client.get(f"/applications/{a['id']}")).status_code == 404
     assert (await client.get(f"/jobs/{job_id}")).json()["status"] == "approved"
     await apply(client, job_id)  # and you can record it again
@@ -173,7 +178,7 @@ async def test_delete_keeps_the_job_approved(client, session, cv, use_llm, stora
 async def test_missing_pinned_pdf_is_gone_not_rerendered(client, session, cv, use_llm, storage):
     job_id = await approved_job(client, session, use_llm, storage)
     a = await apply(client, job_id)
-    (storage / job_id / "applied-r1.pdf").unlink()
+    (mine(storage, session) / job_id / "applied-r1.pdf").unlink()
     r = await client.get(a["pdf_url"])
     assert r.status_code == 410 and "missing" in r.json()["detail"]
 

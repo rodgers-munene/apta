@@ -100,7 +100,7 @@ Apta uses Google sign-in, and only invited accounts get in. Sessions last 30 day
 
 **Keys in `~/apta/.env`:** `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET` and `ADMIN_EMAIL` (your Google account, made an admin each time the API starts, so you can't lock yourself out). The deploy script sets `PUBLIC_API_URL` and `PUBLIC_WEB_URL`. After editing `.env`, run the deploy again, or `docker compose -f docker-compose.yml -f docker-compose.prod.yml up -d api`.
 
-**Inviting someone:** signed in as the admin, open https://apta.taild1646a.ts.net:8443/docs, then **auth > POST /auth/users** with `{"email": "their.google@gmail.com"}`. `GET /auth/users` lists everyone and when they last signed in; `DELETE /auth/users/{id}` removes someone and ends their sessions at once. They also need Tailscale access to the server (share the machine from the Tailscale admin console).
+**Inviting someone:** signed in as the admin, open https://apta.taild1646a.ts.net:8443/docs, then **auth > POST /auth/users** with `{"email": "their.google@gmail.com"}`. `GET /auth/users` lists everyone and when they last signed in; `DELETE /auth/users/{id}` removes someone and ends their sessions at once. It also deletes everything of theirs (CV, jobs, drafts, applications, settings and PDFs), and can't be undone. They also need Tailscale access to the server (share the machine from the Tailscale admin console).
 
 **If sign-in fails,** the sign-in page says why: not invited, cancelled, expired (took over 10 minutes, or started in another tab) or failed. For "failed", the API log has the reason:
 

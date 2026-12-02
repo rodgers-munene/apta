@@ -23,11 +23,12 @@ from app.services.tailoring import TailoringOutputError, generate
 async def load_cv(path: str | None) -> MasterCVData:
     if path:
         return MasterCVData.model_validate_json(Path(path).read_text())
-    from app.db.session import SessionLocal, engine
+    from app.db.session import engine
     from app.services import master_cv
+    from scripts._user import user_sessions
 
     try:
-        async with SessionLocal() as session:
+        async with (await user_sessions())() as session:
             cv = await master_cv.get_active(session)
     finally:
         await engine.dispose()

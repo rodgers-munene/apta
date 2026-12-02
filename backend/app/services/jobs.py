@@ -164,7 +164,7 @@ async def _insert_or_get(session: AsyncSession, data: JobCreate) -> tuple[uuid.U
     job_id = await session.scalar(
         insert(Job)
         .values(**values, source_url=url)
-        .on_conflict_do_nothing(index_elements=[Job.source_url])
+        .on_conflict_do_nothing(index_elements=[Job.user_id, Job.source_url])
         .returning(Job.id)
     )
     if job_id is not None:

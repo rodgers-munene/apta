@@ -24,15 +24,16 @@ from pathlib import Path
 from sqlalchemy import select
 
 from app.core.config import get_settings
-from app.db.session import SessionLocal, engine
+from app.db.session import engine
 from app.models import Job, TailoredDraft
 from app.services import drafts, pdf, render
+from scripts._user import user_sessions
 
 
 async def main() -> None:
     ap = argparse.ArgumentParser()
     ap.add_argument("draft_ids", nargs="*", type=uuid.UUID)
-    ap.add_argument("--all", action="store_true", help="every draft in the database")
+    ap.add_argument("--all", action="store_true", help="every draft of the user (APTA_USER, else ADMIN_EMAIL)")
     ap.add_argument("--page-size", choices=["A4", "Letter"])
     ap.add_argument("--out", type=Path)
     args = ap.parse_args()
@@ -41,7 +42,7 @@ async def main() -> None:
 
     failed = 0
     try:
-        async with SessionLocal() as session:
+        async with (await user_sessions())() as session:
             q = select(TailoredDraft).order_by(TailoredDraft.created_at)
             if not args.all:
                 q = q.where(TailoredDraft.id.in_(args.draft_ids))

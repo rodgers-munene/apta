@@ -17,9 +17,10 @@ from pathlib import Path
 
 from pydantic import ValidationError
 
-from app.db.session import SessionLocal, engine
+from app.db.session import engine
 from app.schemas.master_cv import MasterCVData
 from app.services import master_cv as cv_service
+from scripts._user import user_sessions
 
 DEFAULT_PATH = Path(__file__).resolve().parent.parent / "data" / "master_cv.json"
 
@@ -42,7 +43,7 @@ def load(path: Path) -> MasterCVData:
 async def main(path: Path, label: str, activate: bool) -> None:
     data = load(path)
     try:
-        async with SessionLocal() as session:
+        async with (await user_sessions())() as session:
             active = await cv_service.get_active(session)
             if active and active.data == data.model_dump(mode="json"):
                 print(f"Unchanged: matches active CV v{active.version} ({active.id}). Nothing to do.")

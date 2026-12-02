@@ -1,13 +1,14 @@
 import uuid
 
-from sqlalchemy import func, select, text, update
+from sqlalchemy import func, select, update
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.db.owner import user_lock
 from app.models import MasterCV, TailoredDraft
 from app.schemas.master_cv import MasterCVData
 
 # Serialises version allocation so two concurrent saves can't both pick N+1.
-_VERSION_LOCK_KEY = 0x4D43_5601  # arbitrary, app-wide constant
+_VERSION_LOCK_KEY = 0x4D43_5601  # arbitrary constant; the lock is per user (app.db.owner.user_lock)
 
 
 async def get_active(session: AsyncSession) -> MasterCV | None:
@@ -43,7 +44,7 @@ async def create_version(
     session: AsyncSession, data: MasterCVData, *, label: str = "Default", activate: bool = True
 ) -> MasterCV:
     """Insert version N+1. Previous versions are never modified, except is_active."""
-    await session.execute(text("SELECT pg_advisory_xact_lock(:k)"), {"k": _VERSION_LOCK_KEY})
+    await user_lock(session, _VERSION_LOCK_KEY)
     next_version = (await session.scalar(select(func.max(MasterCV.version))) or 0) + 1
 
     if activate:

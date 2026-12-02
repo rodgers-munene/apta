@@ -120,7 +120,8 @@ export interface paths {
         post?: never;
         /**
          * Remove User
-         * @description Remove someone's access; their sessions end at once (admins only).
+         * @description Remove someone and everything that is theirs: sessions, CV, jobs, drafts, applications,
+         *     settings and PDFs (admins only). This can't be undone.
          */
         delete: operations["remove_user_auth_users__user_id__delete"];
         options?: never;

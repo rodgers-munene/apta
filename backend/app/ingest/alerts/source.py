@@ -122,6 +122,6 @@ class AlertsSource:
             await session.execute(
                 insert(AlertEmail)
                 .values(message_id=r.message_id, board=r.board, received_at=r.received, postings=r.postings, note=r.note)
-                .on_conflict_do_nothing(index_elements=["message_id"])
+                .on_conflict_do_nothing(index_elements=["user_id", "message_id"])
             )
         self._read = []

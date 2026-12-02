@@ -20,6 +20,7 @@ from sqlalchemy.dialects.postgresql import ARRAY, JSONB, UUID
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
 from app.db.base import Base, TimestampMixin
+from app.db.owner import Owned
 
 if TYPE_CHECKING:
     from app.models.job import Job
@@ -32,7 +33,7 @@ class DraftStatus(str, enum.Enum):
     superseded = "superseded"  # replaced by a regeneration
 
 
-class TailoredDraft(Base, TimestampMixin):
+class TailoredDraft(Owned, Base, TimestampMixin):
     """One LLM generation for a job. Regenerating inserts revision N+1.
 
     - `ai_output` is the raw structured LLM response; never mutated.

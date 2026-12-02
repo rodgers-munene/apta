@@ -24,6 +24,7 @@ from sqlalchemy import func, select, update
 from sqlalchemy.dialects.postgresql import insert
 
 from app.core.config import get_settings
+from app.db.owner import user_lock
 from app.ingest.base import RawPosting, Source
 from app.ingest.remote import classify
 from app.ingest.scoring import Scorer, SearchFileError, load_prefs
@@ -189,8 +190,8 @@ async def claim(session_factory: SessionFactory, sources: Sequence[Source], trig
     """Record a run per source as started. Raises IngestBusy if another run hasn't finished."""
     now = datetime.now(timezone.utc)
     async with session_factory() as session:
-        # Serialise claims, so two requests can't both see "nothing running".
-        await session.execute(select(func.pg_advisory_xact_lock(_CLAIM_LOCK)))
+        # Serialise this user's claims, so two requests can't both see "nothing running".
+        await user_lock(session, _CLAIM_LOCK)
         await session.execute(
             update(IngestRun)
             .where(IngestRun.finished_at.is_(None), IngestRun.started_at < now - STALE_AFTER)

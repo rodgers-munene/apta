@@ -8,6 +8,8 @@
     python -m scripts.ingest --dry-run --save data/eval/postings   # also record them for scripts.score_check
     python -m scripts.ingest --list              # list the sources
     python -m scripts.ingest --loop              # the worker: run on the schedule, forever
+
+It works on one user's data and settings: APTA_USER, else ADMIN_EMAIL (see scripts/_user.py).
 """
 
 import argparse
@@ -102,7 +104,8 @@ async def run_once(
     save: Path | None = None,
     show_links: bool = True,
 ) -> int:
-    from app.db.session import SessionLocal, engine
+    from app.db.session import engine
+    from scripts._user import user_sessions
 
     try:
         sources = [get_source(n) for n in dict.fromkeys(names)]
@@ -110,7 +113,7 @@ async def run_once(
         print(e, file=sys.stderr)
         return 2
     try:
-        reports = await runner.run(SessionLocal, sources, trigger=trigger, dry_run=dry_run)
+        reports = await runner.run(await user_sessions(), sources, trigger=trigger, dry_run=dry_run)
     except runner.IngestBusy as e:
         print(e, file=sys.stderr)
         return 1
@@ -122,13 +125,14 @@ async def run_once(
     return 0
 
 
-async def load_saved_settings() -> None:
-    """Lay the Settings page's saved values over .env for this process."""
-    from app.db.session import SessionLocal, engine
-    from app.services import settings_store
+async def load_saved_settings():
+    """The user's saved Settings over .env (they apply inside this asyncio.run only, so returned)."""
+    from app.db.session import engine
+    from scripts._user import user_sessions
 
     try:
-        await settings_store.refresh_with(SessionLocal)
+        await user_sessions()
+        return get_settings()
     finally:
         await engine.dispose()
 
@@ -155,12 +159,14 @@ async def loop() -> None:
     from app.ingest.auto_tailor import auto_tailor
     from app.services import settings_store
     from app.services.groq_client import GroqClient
+    from scripts._user import user_sessions
 
-    await settings_store.startup(SessionLocal)
+    await settings_store.startup(SessionLocal, get_settings().admin_email)
+    sessions = await user_sessions()
     described, announced = "", None
     prev = datetime.now(timezone.utc)
     while True:
-        await settings_store.refresh_with(SessionLocal)
+        await settings_store.refresh_with(sessions)
         s = get_settings()
         if (d := _describe(s)) != described:
             log.info("worker %s: %s", "settings changed" if described else "started", d)
@@ -180,7 +186,7 @@ async def loop() -> None:
             log.info("no sources scheduled (turn one on in Settings); skipping")
             continue
         try:
-            reports = await runner.run(SessionLocal, [get_source(n) for n in names], trigger="schedule")
+            reports = await runner.run(sessions, [get_source(n) for n in names], trigger="schedule")
         except Exception:  # keep the worker alive; the next slot tries again
             log.exception("scheduled run failed")
         else:
@@ -190,7 +196,7 @@ async def loop() -> None:
                 except OSError:
                     log.exception("recording postings failed")
         try:
-            if tailored := await auto_tailor(SessionLocal, GroqClient):
+            if tailored := await auto_tailor(sessions, GroqClient):
                 log.info("auto-tailored %d job(s)", len(tailored))
         except Exception:
             log.exception("auto-tailor failed")
@@ -211,8 +217,7 @@ def main() -> int:
     logging.basicConfig(level=s.log_level.upper(), format="%(asctime)s %(levelname)s %(name)s: %(message)s")
 
     if not args.loop and (args.list or not args.source):
-        asyncio.run(load_saved_settings())
-        s = get_settings()
+        s = asyncio.run(load_saved_settings())
     if args.list:
         scheduled = set(s.ingest_source_list)
         for name, factory in sorted(REGISTRY.items()):

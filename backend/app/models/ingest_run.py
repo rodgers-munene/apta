@@ -6,9 +6,10 @@ from sqlalchemy.dialects.postgresql import UUID
 from sqlalchemy.orm import Mapped, mapped_column
 
 from app.db.base import Base
+from app.db.owner import Owned
 
 
-class IngestRun(Base):
+class IngestRun(Owned, Base):
     """One source fetched once: what came in and what happened to it."""
 
     __tablename__ = "ingest_runs"
@@ -30,4 +31,4 @@ class IngestRun(Base):
     error: Mapped[str | None] = mapped_column(Text)
     ok: Mapped[bool] = mapped_column(Boolean, nullable=False, server_default=text("false"))
 
-    __table_args__ = (Index("ix_ingest_runs_source_started_at", "source", "started_at"),)
+    __table_args__ = (Index("ix_ingest_runs_user_id_source_started_at", "user_id", "source", "started_at"),)

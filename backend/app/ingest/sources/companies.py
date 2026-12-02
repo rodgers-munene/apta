@@ -75,9 +75,12 @@ def read_companies_file(path: Path | None = None) -> Companies | None:
 
 
 def load_companies(platform: str) -> list[dict]:
-    """The saved companies (Settings page), else companies.json: [{"slug", "name"}] for one platform."""
+    """The saved companies (Settings page), else companies.json (the admin's only): [{"slug", "name"}]."""
     saved = get_settings.document("companies")
-    companies = Companies.model_validate(saved) if saved is not None else read_companies_file()
+    if saved is not None:
+        companies: Companies | None = Companies.model_validate(saved)
+    else:
+        companies = read_companies_file() if get_settings.uses_files() else None
     if companies is None or platform not in PLATFORMS:
         return []
     return [

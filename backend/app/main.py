@@ -10,6 +10,7 @@ from fastapi.staticfiles import StaticFiles
 from app.api.deps import current_user
 from app.api.routes import applications, auth, cv, drafts, health, ingest, jobs, settings as settings_routes
 from app.core.config import get_settings
+from app.db.owner import system
 from app.db.session import SessionLocal
 from app.services import auth as auth_service, pipeline, settings_store
 from app.services.pdf import STATIC_DIR
@@ -28,12 +29,12 @@ logging.basicConfig(
 async def lifespan(_: FastAPI):
     try:
         async with SessionLocal() as session:
-            if n := await pipeline.recover_interrupted(session):
+            if n := await pipeline.recover_interrupted(system(session)):  # every user's jobs
                 log.warning("marked %d interrupted tailoring job(s) as failed", n)
     except Exception:
         log.exception("startup recovery skipped")
-    await settings_store.startup(SessionLocal)
     await auth_service.ensure_admin(SessionLocal, settings)
+    await settings_store.startup(SessionLocal, settings.admin_email)
     yield
 
 

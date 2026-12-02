@@ -139,17 +139,17 @@ async def test_companies_saved_are_watched(client: AsyncClient, files) -> None:
     assert load_companies("ashby") == [{"slug": "zz-b", "name": "Zz B"}]
 
 
-async def test_import_files_once(session, files) -> None:
+async def test_import_files_once(session, user, files) -> None:
     search, companies = files
     search.write_text(json.dumps({"threshold": 33}))
     companies.write_text("[]")  # invalid: not imported, not marked, retried later
     assert await settings_store.import_files(session) == ["search"]
     saved = await settings_store.refresh(session)
     assert saved.values["search"]["threshold"] == 33 and "companies" not in saved.values
-    assert await session.get(AppSetting, "_imported.search") is not None
-    assert await session.get(AppSetting, "_imported.companies") is None
+    assert await session.get(AppSetting, (user.id, "_imported.search")) is not None
+    assert await session.get(AppSetting, (user.id, "_imported.companies")) is None
 
-    await session.delete(await session.get(AppSetting, "search"))  # reset on the page
+    await session.delete(await session.get(AppSetting, (user.id, "search")))  # reset on the page
     companies.write_text(json.dumps({"workable": ["zz-flosum"]}))
     assert await settings_store.import_files(session) == ["companies"]  # search isn't imported again
     saved = await settings_store.refresh(session)

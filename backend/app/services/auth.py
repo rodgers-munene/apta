@@ -9,8 +9,10 @@ The session cookie holds a random token; the database keeps only its SHA-256, so
 the database or a backup holds no usable sessions.
 """
 
+import asyncio
 import hashlib
 import secrets
+import shutil
 from collections.abc import AsyncIterator
 from datetime import datetime, timedelta, timezone
 from urllib.parse import urlencode
@@ -20,7 +22,9 @@ from sqlalchemy import delete, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.config import Settings
-from app.models import User, UserSession
+from app.db.owner import system
+from app.models import Job, User, UserSession
+from app.services import pdf
 
 SESSION_COOKIE = "apta_session"
 STATE_COOKIE = "apta_oauth_state"
@@ -134,3 +138,17 @@ async def ensure_admin(session_factory, settings: Settings) -> None:
         else:
             return
         await session.commit()
+
+
+async def remove_user(session: AsyncSession, user: User) -> None:
+    """Delete a user with all their data (CV, jobs, drafts, applications, settings, runs) and PDFs.
+
+    Their rows go with the user (ON DELETE CASCADE), but jobs first: a draft keeps the CV it
+    was made from (RESTRICT), so the CVs can only go once the drafts have. The session sees
+    every user's rows from here on (it is the admin's, removing someone else's).
+    """
+    system(session)
+    await session.execute(delete(Job).where(Job.user_id == user.id))
+    await session.delete(user)
+    await session.commit()
+    await asyncio.to_thread(shutil.rmtree, pdf.user_dir(user.id), True)

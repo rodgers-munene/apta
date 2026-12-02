@@ -5,9 +5,10 @@ from sqlalchemy.dialects.postgresql import JSONB, UUID
 from sqlalchemy.orm import Mapped, mapped_column
 
 from app.db.base import Base, TimestampMixin
+from app.db.owner import Owned
 
 
-class MasterCV(Base, TimestampMixin):
+class MasterCV(Owned, Base, TimestampMixin):
     """Versioned master CV.
 
     `data` holds the full nested document (see app.schemas.master_cv.MasterCVData).
@@ -27,11 +28,11 @@ class MasterCV(Base, TimestampMixin):
     data: Mapped[dict] = mapped_column(JSONB, nullable=False)
 
     __table_args__ = (
-        Index("uq_master_cvs_version", "version", unique=True),
-        # At most one active CV.
+        Index("uq_master_cvs_user_id_version", "user_id", "version", unique=True),
+        # At most one active CV per user.
         Index(
             "uq_master_cvs_single_active",
-            "is_active",
+            "user_id",
             unique=True,
             postgresql_where=text("is_active"),
         ),

@@ -264,7 +264,7 @@
           "auth"
         ],
         "summary": "Remove User",
-        "description": "Remove someone's access; their sessions end at once (admins only).",
+        "description": "Remove someone and everything that is theirs: sessions, CV, jobs, drafts, applications,\nsettings and PDFs (admins only). This can't be undone.",
         "operationId": "remove_user_auth_users__user_id__delete",
         "parameters": [
           {

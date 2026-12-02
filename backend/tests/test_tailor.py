@@ -8,7 +8,7 @@ import pytest
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.api.deps import get_llm_factory, get_session_factory
+from app.api.deps import get_llm_factory, base_session_factory
 from app.main import app
 from app.models import DraftStatus, Job, JobStatus, TailoredDraft
 from app.schemas.master_cv import MasterCVData
@@ -67,7 +67,7 @@ def use_llm(session: AsyncSession):
         yield session
 
     def install(fake) -> FakeLLM:
-        app.dependency_overrides[get_session_factory] = lambda: same_session
+        app.dependency_overrides[base_session_factory] = lambda: same_session
         factory = fake if not isinstance(fake, FakeLLM) else (lambda: fake)
         app.dependency_overrides[get_llm_factory] = lambda: factory
         return fake

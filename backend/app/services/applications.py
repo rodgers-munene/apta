@@ -1,7 +1,7 @@
 """Applications: what happens to a job after its resume is approved.
 
 An application is created for an `approved` job. It pins the approved draft and
-copies its PDF to storage/pdfs/{job_id}/applied-r{revision}.pdf, so what was sent
+copies its PDF to storage/pdfs/{user_id}/{job_id}/applied-r{revision}.pdf, so what was sent
 stays fixed. Every status change is an ApplicationEvent with the date it happened.
 """
 
@@ -116,7 +116,7 @@ async def create(session: AsyncSession, job: Job, data: ApplicationCreate) -> Ap
     now = datetime.now(UTC)
     applied_at = _when(data.applied_at, now)
     src, filename = await drafts.pdf_file(session, draft)  # re-rendered if the file went missing
-    rel = Path(str(job.id)) / f"applied-r{draft.revision}.pdf"
+    rel = Path(str(job.user_id)) / str(job.id) / f"applied-r{draft.revision}.pdf"
     sha = await asyncio.to_thread(_pin, src, pdf.storage_dir() / rel)
 
     app = Application(

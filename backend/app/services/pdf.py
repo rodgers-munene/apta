@@ -120,9 +120,17 @@ def storage_dir() -> Path:
     return d if d.is_absolute() else BACKEND_DIR / d
 
 
-def storage_path(job_id: uuid.UUID, revision: int) -> Path:
-    """storage/pdfs/{job_id}/r{revision}.pdf"""
-    return storage_dir() / str(job_id) / f"r{revision}.pdf"
+def user_dir(user_id: uuid.UUID) -> Path:
+    """storage/pdfs/{user_id}: everything one user's jobs produced (removed with the user).
+
+    PDFs made before Day 30 sit at storage/pdfs/{job_id}/...; their stored relative paths
+    keep working, and they belong to the admin, who owned all data then."""
+    return storage_dir() / str(user_id)
+
+
+def storage_path(user_id: uuid.UUID, job_id: uuid.UUID, revision: int) -> Path:
+    """storage/pdfs/{user_id}/{job_id}/r{revision}.pdf"""
+    return user_dir(user_id) / str(job_id) / f"r{revision}.pdf"
 
 
 _NON_WORD = re.compile(r"[^A-Za-z0-9]+")

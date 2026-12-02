@@ -129,12 +129,12 @@ async def invite_user(
 async def remove_user(
     user_id: uuid.UUID, admin: User = Depends(require_admin), session: AsyncSession = Depends(get_session)
 ) -> Response:
-    """Remove someone's access; their sessions end at once (admins only)."""
+    """Remove someone and everything that is theirs: sessions, CV, jobs, drafts, applications,
+    settings and PDFs (admins only). This can't be undone."""
     user = await session.get(User, user_id)
     if user is None:
         raise HTTPException(status.HTTP_404_NOT_FOUND, "No such user")
     if user.id == admin.id:
         raise HTTPException(status.HTTP_409_CONFLICT, "You can't remove yourself")
-    await session.delete(user)
-    await session.commit()
+    await auth.remove_user(session, user)
     return Response(status_code=status.HTTP_204_NO_CONTENT)

@@ -1,12 +1,13 @@
-"""Settings saved on the Settings page, in the `settings` table.
+"""Settings saved on the Settings page, in the `settings` table, one set per user.
 
-Each value is the saved one, else .env, else the default; search preferences and companies are
-the saved document, else search.json / companies.json, else empty. Resetting deletes the saved
-row. Secrets (GROQ_API_KEY, the IMAP login) stay in .env and are never stored or returned.
+Each value is the user's saved one, else .env, else the default; search preferences and
+companies are the saved document, else (for the admin only) search.json / companies.json,
+else empty. Resetting deletes the saved row. Secrets (GROQ_API_KEY, the IMAP login) stay in
+.env and are never stored or returned.
 
-`refresh` reads the table and lays the saved values over get_settings(). The API refreshes at
-startup and after each change, ingest runs refresh before they start, and the worker every
-minute, so nothing needs a restart.
+`refresh` reads the session owner's rows and lays them over get_settings() for the current
+context. The API refreshes on every signed-in request, ingest runs before they start, and the
+worker before each user's turn, so nothing needs a restart.
 """
 
 import logging
@@ -21,7 +22,8 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.core.config import get_settings
 from app.ingest.scoring import SearchFileError, SearchPrefs, load_prefs, search_file
 from app.ingest.sources.companies import Companies, CompaniesFileError, companies_file, read_companies_file
-from app.models import AppSetting
+from app.db.owner import own, owner_of
+from app.models import AppSetting, User
 from app.schemas.settings import (
     DOCUMENTS,
     ENV_FIELDS,
@@ -42,6 +44,7 @@ class Saved(BaseModel):
     values: dict[str, Any]  # key -> JSON value
     updated_at: dict[str, datetime]
     warnings: list[str]
+    files: bool = True  # search.json / companies.json are this user's fallback (the admin's only)
 
 
 def _is_list(model: type[BaseModel], field: str) -> bool:
@@ -70,8 +73,13 @@ def _validate(key: str, value: Any) -> Any:
 
 
 async def load(session: AsyncSession) -> Saved:
+    """The session owner's saved settings."""
+    owner = owner_of(session)
+    if owner is None:
+        raise RuntimeError("settings belong to a user: load them from a session with an owner")
+    user = await session.get(User, owner)
     rows = (await session.scalars(select(AppSetting).where(~AppSetting.key.startswith("_", autoescape=True)))).all()
-    saved = Saved(values={}, updated_at={}, warnings=[])
+    saved = Saved(values={}, updated_at={}, warnings=[], files=bool(user and user.is_admin))
     for row in rows:
         try:
             saved.values[row.key] = _validate(row.key, row.value)
@@ -92,7 +100,7 @@ def apply(saved: Saved) -> None:
         else:
             group, _, field = key.partition(".")
             fields[ENV_FIELDS[group][field]] = _to_env(group, field, value)
-    get_settings.apply(fields, docs)
+    get_settings.apply(fields, docs, files=saved.files)
 
 
 async def refresh(session: AsyncSession) -> Saved:
@@ -112,8 +120,10 @@ async def refresh_with(session_factory: SessionFactory) -> bool:
         return False
 
 
-def _file_document(name: str) -> tuple[Any, SettingSource, str | None]:
-    """A document's fallback: the file, else the defaults. Returns (JSON, source, warning)."""
+def _file_document(name: str, files: bool = True) -> tuple[Any, SettingSource, str | None]:
+    """A document's fallback: the file (if `files`), else the defaults. Returns (JSON, source, warning)."""
+    if not files:
+        return (SearchPrefs() if name == "search" else Companies()).model_dump(mode="json"), "default", None
     try:
         if name == "search":
             path = search_file()
@@ -142,7 +152,7 @@ def resolve(saved: Saved) -> SettingsRead:
                 values[group][field] = fallback[group][field]
                 source[key] = "env" if attr in env.model_fields_set else "default"
     for name in DOCUMENTS:
-        fallback[name], file_source, warning = _file_document(name)
+        fallback[name], file_source, warning = _file_document(name, saved.files)
         if name in saved.values:
             values[name], source[name] = saved.values[name], "saved"
         else:
@@ -159,10 +169,16 @@ def resolve(saved: Saved) -> SettingsRead:
 
 
 async def _put(session: AsyncSession, key: str, value: Any) -> None:
-    stmt = insert(AppSetting).values(key=key, value=value)
+    stmt = insert(AppSetting).values(user_id=owner_of(session), key=key, value=value)
     await session.execute(
-        stmt.on_conflict_do_update(index_elements=[AppSetting.key], set_={"value": value, "updated_at": func.now()})
+        stmt.on_conflict_do_update(
+            index_elements=[AppSetting.user_id, AppSetting.key], set_={"value": value, "updated_at": func.now()}
+        )
     )
+
+
+async def _has(session: AsyncSession, key: str) -> bool:
+    return (await session.scalar(select(AppSetting.key).where(AppSetting.key == key))) is not None
 
 
 async def update(session: AsyncSession, patch: SettingsPatch) -> SettingsRead:
@@ -196,7 +212,7 @@ async def update(session: AsyncSession, patch: SettingsPatch) -> SettingsRead:
 
 
 async def import_files(session: AsyncSession) -> list[str]:
-    """First start: copy search.json and companies.json into the table, once each.
+    """First start: copy search.json and companies.json into the session owner's settings, once each.
 
     A marker row (`_imported.<name>`) keeps a later reset from importing the file again; the
     files stay as the fallback. An invalid file isn't imported (or marked), so it is retried
@@ -205,10 +221,10 @@ async def import_files(session: AsyncSession) -> list[str]:
     done: list[str] = []
     for name, path_of in (("search", search_file), ("companies", companies_file)):
         marker = f"_imported.{name}"
-        if await session.get(AppSetting, marker) is not None:
+        if await _has(session, marker):
             continue
         path = path_of()
-        if await session.get(AppSetting, name) is None:
+        if not await _has(session, name):
             if not path.exists():
                 continue
             value, _, warning = _file_document(name)
@@ -223,11 +239,16 @@ async def import_files(session: AsyncSession) -> list[str]:
     return done
 
 
-async def startup(session_factory: SessionFactory) -> None:
-    """Import the files on first start, then load the saved values. Never raises."""
+async def startup(session_factory: SessionFactory, admin_email: str) -> None:
+    """On first start, import the files into the admin's settings (ADMIN_EMAIL). Never raises."""
+    email = admin_email.strip().lower()
+    if not email:
+        return
     try:
         async with session_factory() as session:
-            await import_files(session)
+            admin_id = await session.scalar(select(User.id).where(User.email == email))
+            if admin_id is None:
+                return
+            await import_files(own(session, admin_id))
     except Exception as e:
         log.warning("settings: import skipped (%s)", e)
-    await refresh_with(session_factory)

@@ -8,6 +8,7 @@ from sqlalchemy.dialects.postgresql import JSONB, UUID
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
 from app.db.base import Base, TimestampMixin
+from app.db.owner import Owned
 
 if TYPE_CHECKING:
     from app.models.draft import TailoredDraft
@@ -47,7 +48,7 @@ MANUAL_TRANSITIONS: dict[JobStatus, set[JobStatus]] = {
 LOCKED_STATUSES = {JobStatus.analyzing, JobStatus.approved}
 
 
-class Job(Base, TimestampMixin):
+class Job(Owned, Base, TimestampMixin):
     __tablename__ = "jobs"
 
     id: Mapped[uuid.UUID] = mapped_column(
@@ -57,7 +58,7 @@ class Job(Base, TimestampMixin):
     company: Mapped[str] = mapped_column(String(200), nullable=False)
     location: Mapped[str | None] = mapped_column(String(200))
     source: Mapped[str] = mapped_column(String(50), nullable=False, server_default="manual")
-    source_url: Mapped[str | None] = mapped_column(Text, unique=True)  # dedupe re-ingests
+    source_url: Mapped[str | None] = mapped_column(Text)  # dedupe re-ingests (unique per user)
     description: Mapped[str] = mapped_column(Text, nullable=False)
     status: Mapped[JobStatus] = mapped_column(
         Enum(JobStatus, name="job_status"),
@@ -89,5 +90,6 @@ class Job(Base, TimestampMixin):
         # Dashboard queue: "today's jobs by status", newest first.
         Index("ix_jobs_fetched_on_status", "fetched_on", "status"),
         Index("ix_jobs_dedupe_key", "dedupe_key"),
-        UniqueConstraint("source", "external_id", name="uq_jobs_source_external_id"),
+        UniqueConstraint("user_id", "source_url", name="uq_jobs_user_id_source_url"),
+        UniqueConstraint("user_id", "source", "external_id", name="uq_jobs_user_id_source_external_id"),
     )

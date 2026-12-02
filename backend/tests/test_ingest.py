@@ -12,7 +12,7 @@ from httpx import AsyncClient
 from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.api.deps import get_session_factory
+from app.api.deps import base_session_factory
 from app.ingest import runner
 from app.ingest.base import RawPosting
 from app.ingest.schedule import next_run_after, run_hours
@@ -344,7 +344,7 @@ async def test_scheduled_runs_respect_min_hours_between_runs(session, factory) -
 def fake_registered(monkeypatch, factory):
     src = FakeSource("fake", [posting(1, remote_scope=RemoteScope.onsite, location="Nairobi")])
     monkeypatch.setitem(REGISTRY, "fake", lambda: src)
-    app.dependency_overrides[get_session_factory] = lambda: factory
+    app.dependency_overrides[base_session_factory] = lambda: factory
     return src
 
 

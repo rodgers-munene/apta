@@ -1,3 +1,5 @@
+from contextvars import ContextVar
+from dataclasses import dataclass, field
 from typing import Any, Literal
 
 from pydantic_settings import BaseSettings, SettingsConfigDict
@@ -104,26 +106,43 @@ class Settings(BaseSettings):
         return [o.strip() for o in self.cors_origins.split(",") if o.strip()]
 
 
-class _SettingsGetter:
-    """`get_settings()`: the .env settings with the ones saved on the Settings page laid over them.
+@dataclass
+class _Overlay:
+    """One user's saved settings, laid over .env."""
 
-    The saved values live in the `settings` table; app.services.settings_store reads them and calls
-    `apply` (at startup, after each change, before each ingest run and every minute in the worker),
-    so the many sync callers of get_settings() see them without touching the database.
+    fields: dict[str, Any] = field(default_factory=dict)
+    documents: dict[str, Any] = field(default_factory=dict)
+    files: bool = True  # whether search.json / companies.json are the fallback for unsaved documents
+    _base: Settings | None = None
+    _effective: Settings | None = None
+
+    def over(self, env: Settings) -> Settings:
+        if not self.fields:
+            return env
+        if self._effective is None or self._base is not env:
+            self._base, self._effective = env, env.model_copy(update=self.fields)
+        return self._effective
+
+
+_overlay: ContextVar[_Overlay] = ContextVar("apta_settings_overlay", default=_Overlay())
+
+
+class _SettingsGetter:
+    """`get_settings()`: the .env settings with the signed-in user's saved ones laid over them.
+
+    Saved values live in the `settings` table, one set per user. app.services.settings_store reads
+    a user's rows and calls `apply`, which sets them for the current context only (a ContextVar):
+    the API does it for each request once it knows who is signed in, the worker before each
+    user's run. Tasks started from there inherit them, so the many sync callers of
+    get_settings() see the right user's values without touching the database.
     `cache_clear()` re-reads .env and keeps the saved values.
     """
 
     def __init__(self) -> None:
         self._env: Settings | None = None
-        self._effective: Settings | None = None
-        self._fields: dict[str, Any] = {}
-        self._documents: dict[str, Any] = {}
 
     def __call__(self) -> Settings:
-        if self._effective is None:
-            env = self.env()
-            self._effective = env.model_copy(update=self._fields) if self._fields else env
-        return self._effective
+        return _overlay.get().over(self.env())
 
     def env(self) -> Settings:
         """.env (and defaults) only, without saved values: what a reset field falls back to."""
@@ -132,16 +151,21 @@ class _SettingsGetter:
         return self._env
 
     def cache_clear(self) -> None:
-        self._env = self._effective = None
+        self._env = None
 
-    def apply(self, fields: dict[str, Any], documents: dict[str, Any]) -> None:
-        """Replace the saved values: Settings field name -> value, and whole documents (search, companies)."""
-        self._fields, self._documents = dict(fields), dict(documents)
-        self._effective = None
+    def apply(self, fields: dict[str, Any], documents: dict[str, Any], *, files: bool = True) -> None:
+        """Set the saved values for this context: Settings field name -> value, and whole documents
+        (search, companies). `files=False` means unsaved documents are empty rather than read
+        from search.json / companies.json (those belong to the admin)."""
+        _overlay.set(_Overlay(dict(fields), dict(documents), files))
 
     def document(self, name: str) -> Any | None:
         """A saved document (`search` or `companies`) as JSON, or None when it isn't saved."""
-        return self._documents.get(name)
+        return _overlay.get().documents.get(name)
+
+    def uses_files(self) -> bool:
+        """Whether an unsaved document falls back to its file (else to empty defaults)."""
+        return _overlay.get().files
 
 
 get_settings = _SettingsGetter()

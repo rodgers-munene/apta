@@ -91,13 +91,16 @@ def search_file() -> Path:
 def load_prefs(path: Path | None = None) -> SearchPrefs:
     """The saved search preferences (Settings page), else data/search.json, else the defaults.
 
-    With `path`, that file only.
+    The file is the admin's fallback only; another user without saved preferences gets the
+    defaults. With `path`, that file only.
     """
     if path is None and (saved := get_settings.document("search")) is not None:
         try:
             return SearchPrefs.model_validate(saved)
         except ValidationError as e:
             raise SearchFileError(f"the saved search preferences are invalid: {e}") from e
+    if path is None and not get_settings.uses_files():
+        return SearchPrefs()
     path = path or search_file()
     if not path.exists():
         log.info("no %s: postings are scored, but none is rejected (threshold 0)", path.name)

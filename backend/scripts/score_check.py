@@ -92,10 +92,11 @@ def compare(path: Path, scored: list[tuple[dict, Score]], threshold: int) -> Non
 
 
 async def main_async(args) -> int:
-    from app.db.session import SessionLocal, engine
+    from app.db.session import engine
+    from scripts._user import user_sessions
 
     try:
-        scorer = await runner.load_scorer(SessionLocal)
+        scorer = await runner.load_scorer(await user_sessions())
     finally:
         await engine.dispose()
     postings = load_postings(args.files)

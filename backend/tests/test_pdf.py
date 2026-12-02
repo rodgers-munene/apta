@@ -68,16 +68,16 @@ def test_download_filename_cuts_long_parts_on_words():
 
 
 def test_storage_path(storage):
-    job_id = uuid.uuid4()
-    assert pdf.storage_path(job_id, 3) == storage / str(job_id) / "r3.pdf"
+    user_id, job_id = uuid.uuid4(), uuid.uuid4()
+    assert pdf.storage_path(user_id, job_id, 3) == storage / str(user_id) / str(job_id) / "r3.pdf"
 
 
 def test_relative_storage_dir_is_under_backend(monkeypatch):
     monkeypatch.setenv("PDF_STORAGE_DIR", "storage/pdfs")
     get_settings.cache_clear()
     try:
-        job_id = uuid.uuid4()
-        assert pdf.storage_path(job_id, 1) == BACKEND_DIR / "storage" / "pdfs" / str(job_id) / "r1.pdf"
+        user_id, job_id = uuid.uuid4(), uuid.uuid4()
+        assert pdf.storage_path(user_id, job_id, 1) == BACKEND_DIR / "storage" / "pdfs" / str(user_id) / str(job_id) / "r1.pdf"
     finally:
         get_settings.cache_clear()
 
@@ -195,7 +195,7 @@ async def test_render_draft_pdf(client, session, cv, use_llm, storage):
     d = await session.get(TailoredDraft, uuid.UUID(draft_id))
     result = await drafts.render_draft_pdf(session, d)
 
-    assert result.path == storage / str(d.job_id) / "r1.pdf" and result.path.exists()
+    assert result.path == storage / str(d.user_id) / str(d.job_id) / "r1.pdf" and result.path.exists()
     assert result.filename == "Alex-Rivera_Acme_Backend-Engineer.pdf"
     assert result.pages == 1 and result.ats.ok
     assert d.pdf_path is None  # recording it is approval's job (Day 9)

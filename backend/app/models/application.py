@@ -8,6 +8,7 @@ from sqlalchemy.dialects.postgresql import UUID
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
 from app.db.base import Base, TimestampMixin
+from app.db.owner import Owned
 
 if TYPE_CHECKING:
     from app.models.draft import TailoredDraft
@@ -41,7 +42,7 @@ TRANSITIONS: dict[ApplicationStatus, set[ApplicationStatus]] = {
 CLOSED_STATUSES = {ApplicationStatus.rejected, ApplicationStatus.withdrawn}
 
 
-class Application(Base, TimestampMixin):
+class Application(Owned, Base, TimestampMixin):
     """Your application for one approved job, with the resume that was sent.
 
     `draft_id`, `revision` and `pdf_path` pin what was sent: the PDF is copied at

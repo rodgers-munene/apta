@@ -189,7 +189,7 @@ async def render_draft_pdf(
     return await asyncio.to_thread(  # WeasyPrint is CPU-bound; keep the event loop free
         pdf.write_resume_pdf,
         view,
-        pdf.storage_path(job.id, draft.revision),
+        pdf.storage_path(job.user_id, job.id, draft.revision),
         filename=pdf.download_filename(view["name"], job.company, job.title),
         page_size=page_size or get_settings().resume_page_size,
         keywords=draft.content.get("matched_keywords") or [],  # the reviewer may have edited them

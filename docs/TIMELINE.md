@@ -502,7 +502,7 @@ Goal: a job's story continues after you approve it, and the pre-filter is tuned 
 
 ## Week 7: Accounts and several users (Phase 7)
 
-Goal: Apta can run other people's job searches next to yours, each person seeing only their own. Since Day 29 it has a login, but still one set of data, so every invited person sees and controls everything. The login was the smallest part of this. Every table, the worker and the secrets are single-user too.
+Goal: Apta can run other people's job searches next to yours, each person seeing only their own. Since Day 29 it has a login, and since Day 30 each user has their own data. The worker and the secrets are still single-user until Day 31.
 
 ### Day 29: Accounts and sign-in (done, 2026-12-02)
 - `users` table and sign-in that suits non-technical people: Google sign-in, or a one-time code sent by email. No passwords to manage.
@@ -517,11 +517,19 @@ Goal: Apta can run other people's job searches next to yours, each person seeing
   - Setup and invites: [HOSTING.md](HOSTING.md), "Sign-in".
 - Verified: 18 new backend tests (`tests/test_auth.py`, Google faked), including one that fails if a router is added without the sign-in check. The test client now signs in for real, so the other tests go through it too; 343 pass. Browser tests (mocked API): 3 new in `e2e/auth.spec.ts`, and the other 44 pass. By hand: Google sign-in, refused before being invited, then in as admin, sign out and back in, locally and on the server.
 
-### Day 30: Each user's own data
+### Day 30: Each user's own data (done, 2026-12-02)
 - `user_id` on CVs, jobs, drafts, applications, settings, alert emails and ingest runs. A migration gives all existing data to you.
 - Every query filters by the signed-in user. PDFs are stored per user.
 - Tests that user B gets 404 for user A's jobs, drafts, applications, CVs and PDFs, including by guessing ids.
 - **Done when:** two test users each see only their own data on every page.
+- Done:
+  - `user_id` (deleted with the user) on the seven tables. The migration gives existing rows to the admin (`ADMIN_EMAIL`, else the first admin), and makes the old global uniques per user: a job URL, a CV version, the active CV, a saved setting and an alert email.
+  - The filter can't be forgotten: `app/db/owner.py` hooks the SQLAlchemy session. The sign-in check makes the request's session the user's; from then on every ORM query on an owned table, including `session.get` by id, counts and joins, gets `user_id = <you>`, and every insert gets your `user_id`. A session with no owner raises instead of returning everyone's rows; only startup recovery and removing a user use an explicit all-users session.
+  - Settings are per user: each request loads the signed-in user's saved values for that request only (a ContextVar). `search.json` and `companies.json` are the admin's fallback; other users start from empty defaults. Background work (tailoring, Ingest now) gets sessions owned by the user who started it. Advisory locks (CV versions, ingest claims) are per user, so one user's run never blocks another's.
+  - PDFs go to `storage/pdfs/{user_id}/{job_id}/`. PDFs made before keep their stored paths and still download.
+  - Removing a user (`DELETE /auth/users/{id}`) now deletes everything of theirs, PDFs included.
+  - Scripts and the worker act as one user: `APTA_USER`, else `ADMIN_EMAIL` (Day 31 runs the worker for everyone).
+- Verified: 5 new tests in `tests/test_owner.py`: user B gets 404 for user A's job, drafts, application, CV and every PDF by id, and can't change or delete them; both users can add the same posting and each gets CV v1; saved settings don't cross; a session without an owner raises; removing B removes B's rows and PDFs. All 369 backend tests pass (in the api container, with WeasyPrint). The migration on the local database gave all 610 jobs, 14 drafts, 208 alert emails and 28 runs to the admin; `alembic check` finds no drift.
 
 ### Day 31: Each user's ingestion and secrets
 - The worker runs each user's sources and search preferences, deduplicating per user.

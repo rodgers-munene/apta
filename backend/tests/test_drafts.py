@@ -143,7 +143,7 @@ async def test_edit_approve_download(client, session, cv, use_llm, storage):
     assert pdf["warnings"] == ["ATS check: matched keywords not in the PDF text: event streaming"]
 
     await session.refresh(d)
-    assert d.pdf_path == f"{job_id}/r1.pdf" and (storage / d.pdf_path).is_file()
+    assert d.pdf_path == f"{d.user_id}/{job_id}/r1.pdf" and (storage / d.pdf_path).is_file()
     job = await session.get(Job, uuid.UUID(job_id))
     await session.refresh(job)
     assert job.status is JobStatus.approved

@@ -35,6 +35,7 @@ from httpx import ASGITransport, AsyncClient  # noqa: E402
 from sqlalchemy.ext.asyncio import AsyncEngine, AsyncSession, create_async_engine  # noqa: E402
 from sqlalchemy.pool import NullPool  # noqa: E402
 
+from app.db.owner import own  # noqa: E402
 from app.db.session import get_session  # noqa: E402
 from app.main import app  # noqa: E402
 from app.models import User  # noqa: E402
@@ -74,6 +75,12 @@ async def session(engine: AsyncEngine) -> AsyncIterator[AsyncSession]:
         # App code calls commit(); with create_savepoint those only release a
         # savepoint, and the outer rollback below discards everything.
         s = AsyncSession(bind=conn, expire_on_commit=False, join_transaction_mode="create_savepoint")
+        # Every test acts as one user (see `user`); the session sees only their rows.
+        tester = User(email="zz.tester@example.com", name="ZZ Tester", is_admin=True)
+        s.add(tester)
+        await s.flush()
+        s.info["test_user"] = tester
+        own(s, tester.id)
         try:
             yield s
         finally:
@@ -83,11 +90,9 @@ async def session(engine: AsyncEngine) -> AsyncIterator[AsyncSession]:
 
 @pytest.fixture
 async def user(session: AsyncSession) -> User:
-    """The signed-in test user, an admin. Rolled back with everything else."""
-    u = User(email="zz.tester@example.com", name="ZZ Tester", is_admin=True)
-    session.add(u)
-    await session.flush()
-    return u
+    """The test user, an admin, who owns `session`. Rolled back with everything else."""
+    return session.info["test_user"]
+
 
 
 @pytest.fixture
