@@ -6,7 +6,7 @@ so GroqClient and the alerts source use them like the .env ones. The API never r
 
 Whose key and mailbox a user gets:
 - Groq: their own saved key; else GROQ_API_KEY from .env, which is the admin's, shared with
-  other users up to GROQ_SHARED_TOKENS_PER_USER tokens a day each (0 = not shared).
+  every other user, capped at GROQ_SHARED_TOKENS_PER_USER tokens a day each if that is set (0 = no cap).
 - IMAP: their own saved login; the admin falls back to ALERTS_IMAP_* in .env, nobody else does.
 """
 
@@ -102,8 +102,8 @@ def overlay(saved: dict[str, str], *, is_admin: bool) -> dict[str, Any]:
         fields.update(groq_api_key=saved["groq_api_key"], groq_key_source="own", groq_user_daily_tokens=0)
     elif env.groq_api_key and is_admin:
         fields.update(groq_key_source="shared", groq_user_daily_tokens=0)
-    elif env.groq_api_key and env.groq_shared_tokens_per_user > 0:
-        fields.update(groq_key_source="shared", groq_user_daily_tokens=env.groq_shared_tokens_per_user)
+    elif env.groq_api_key:
+        fields.update(groq_key_source="shared", groq_user_daily_tokens=max(0, env.groq_shared_tokens_per_user))
     else:
         fields.update(groq_api_key="", groq_key_source="none", groq_user_daily_tokens=0)
 

@@ -99,7 +99,9 @@ async def import_cv_file(
         raise HTTPException(status.HTTP_422_UNPROCESSABLE_ENTITY, str(e)) from e
     if get_settings().groq_key_source == "none":
         raise HTTPException(
-            status.HTTP_400_BAD_REQUEST, "No Groq key to read the CV with: add your own free key in Settings, Connections."
+            status.HTTP_400_BAD_REQUEST,
+            "No Groq key to read the CV with: ask whoever runs Apta to set GROQ_API_KEY, "
+            "or add a key in Settings, Connections.",
         )
     if reason := await groq_budget.refusal(session, datetime.now(timezone.utc), auto=False):
         raise HTTPException(status.HTTP_429_TOO_MANY_REQUESTS, reason)

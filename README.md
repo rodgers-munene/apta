@@ -23,7 +23,7 @@ docker compose up --build
 
 A new user (no CV, no search yet) opening the queue lands on `/welcome`:
 
-1. **Your CV.** Upload it as a PDF or Word (.docx) file, up to 5 MB. Groq copies it into the master CV's fields, then the CV form opens with notes on anything to check (a missing start date, a year without a month). Nothing is saved until you press Save. Scanned images, password-protected PDFs and old `.doc` files are refused with a message saying what to upload instead. Reading uses the user's own Groq key, or the shared one within its daily budget.
+1. **Your CV.** Upload it as a PDF or Word (.docx) file, up to 5 MB. Groq copies it into the master CV's fields, then the CV form opens with notes on anything to check (a missing start date, a year without a month). Nothing is saved until you press Save. Scanned images, password-protected PDFs and old `.doc` files are refused with a message saying what to upload instead. Reading uses Apta's Groq key (or the user's own, if they saved one).
 2. **What you're looking for.** Job titles (suggested from the CV's latest jobs), levels (suggested from its years of experience), remote only or extra on-site places besides Kenya, and companies to watch on Greenhouse, Lever, Ashby or Workable.
 3. **Save and find jobs** saves the answers as the search preferences, search terms and title keywords, schedules the job boards that need no key (plus Kenya's local board unless remote only, the companies' platforms, and alert emails if a mailbox is connected), and starts the first fetch.
 
@@ -259,7 +259,7 @@ Apta can fetch jobs into the queue by itself: remote roles from anywhere that so
 - **Auto-tailor** (off by default): with `AUTO_TAILOR_TOP_N=3` the worker tailors the day's 3 best new queued jobs after its runs, one a minute, and stops before `GROQ_DAILY_TOKEN_LIMIT`. Rejected jobs are never tailored.
 - **Runs:** each source gets an `ingest_runs` row (fetched, new, rejected, duplicate, filtered, errors). One failing source is retried once, recorded, and doesn't stop the others. Only one run per user goes at a time; a run left unfinished for 30 minutes is marked interrupted.
 - **Every user's schedule:** the worker runs each user on their own schedule, sources, search preferences, Groq key and mailbox, one user's run at a time. A user's failure (a wrong IMAP password, a revoked Groq key) is logged and recorded on their runs; the others carry on.
-- **Groq keys and mailboxes:** each user can save their own free Groq key and alerts mailbox in Settings, Connections. They are encrypted with `SECRETS_KEY` and never sent back to the browser. Without their own key, a user tailors with `GROQ_API_KEY` up to `GROQ_SHARED_TOKENS_PER_USER` tokens a day (manual tailoring past it gets a 429). `ALERTS_IMAP_*` in `.env` is the admin's mailbox only.
+- **Groq keys and mailboxes:** every user tailors and reads CVs with Apta's `GROQ_API_KEY`, with no per-user cap unless `GROQ_SHARED_TOKENS_PER_USER` is set above 0 (then tailoring past it gets a 429); `GROQ_DAILY_TOKEN_LIMIT` caps auto-tailoring across everyone. A user may still save their own Groq key, and their alerts mailbox, in Settings, Connections. These are encrypted with `SECRETS_KEY` and never sent back to the browser. `ALERTS_IMAP_*` in `.env` is the admin's mailbox only.
 - **Whose data:** every user has their own CV, jobs, drafts, applications, settings and runs. Scripts act as `APTA_USER` if set, else `ADMIN_EMAIL` (for example `APTA_USER=someone@example.com python -m scripts.seed_cv`).
 
 ```bash

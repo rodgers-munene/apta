@@ -757,9 +757,9 @@ export function ConnectionsSection() {
 function groqStatus(g: SecretsRead["groq"]): string {
   const used = `${g.used_24h.toLocaleString()} tokens used in the last 24 hours`;
   if (g.source === "own") return `Using your own key; ${used}.`;
-  if (g.source === "none") return "No key: tailoring won't work until you add one.";
-  if (g.daily_tokens) return `Using Apta's shared key: ${used} of your ${g.daily_tokens.toLocaleString()} a day.`;
-  return `Using the key in .env; ${used}.`;
+  if (g.source === "none") return "No key: tailoring won't work until Apta's key is set or you add one.";
+  if (g.daily_tokens) return `Using Apta's key: ${used} of your ${g.daily_tokens.toLocaleString()} a day.`;
+  return `Using Apta's key; ${used}. You don't need your own.`;
 }
 
 function GroqKey({ s }: { s: SecretsRead }) {
@@ -785,7 +785,13 @@ function GroqKey({ s }: { s: SecretsRead }) {
           id="groq-key"
           type="password"
           autoComplete="off"
-          placeholder={s.groq.own_key ? "Saved; type a new one to replace it" : "gsk_… (free at console.groq.com/keys)"}
+          placeholder={
+            s.groq.own_key
+              ? "Saved; type a new one to replace it"
+              : s.groq.source === "none"
+                ? "gsk_… (from console.groq.com/keys)"
+                : "Optional: gsk_…"
+          }
           className={cn(inputCls, "w-80")}
           value={key}
           onChange={(e) => setKey(e.target.value)}

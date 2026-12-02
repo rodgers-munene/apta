@@ -394,7 +394,7 @@ test.describe("settings", () => {
     const m = await settingsApi(page);
     await open(page, "connections");
     await expect(page.getByTestId("groq-key").getByRole("note")).toContainText(
-      "Apta's shared key: 1,200 tokens used in the last 24 hours of your 50,000 a day",
+      "Apta's key: 1,200 tokens used in the last 24 hours of your 50,000 a day",
     );
     await expect(page.getByTestId("mailbox").getByRole("note")).toContainText("Not set up");
 

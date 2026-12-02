@@ -3,8 +3,9 @@
 Every draft records its token usage and whose key made it (`generation_meta.groq_key`: "own"
 or "shared"; older drafts were all made with the .env key, so count as shared).
 
-- A user tailoring with the shared key (GROQ_API_KEY, the admin's) may use up to
-  GROQ_SHARED_TOKENS_PER_USER tokens in any 24 hours, for manual and automatic tailoring alike.
+- A user tailoring with the shared key (GROQ_API_KEY, Apta's) may use up to
+  GROQ_SHARED_TOKENS_PER_USER tokens in any 24 hours, if that is set (0 = no per-user cap),
+  for manual and automatic tailoring alike.
 - Auto-tailoring also stops before the key's whole day would pass GROQ_DAILY_TOKEN_LIMIT: for
   the shared key that counts everyone's drafts with it, for a user's own key only theirs.
 """
@@ -60,14 +61,14 @@ async def refusal(session: AsyncSession, now: datetime, *, auto: bool) -> str | 
     """Why the next job can't be tailored now, or None if it fits."""
     s = get_settings()
     if auto and s.groq_key_source == "none":  # by hand, the job fails with GroqClient's own message
-        return "No Groq key: add your own free key in Settings (console.groq.com/keys)."
+        return "No Groq key: ask whoever runs Apta to set GROQ_API_KEY, or add a key in Settings, Connections."
     need = await estimate_job_tokens(session)
     if s.groq_key_source == "shared" and s.groq_user_daily_tokens:
         used = await tokens_last_24h(session, now, key="shared")
         if used + need > s.groq_user_daily_tokens:
             return (
                 f"Your daily share of Apta's Groq key is used up ({used:,} of {s.groq_user_daily_tokens:,} tokens "
-                "in the last 24 hours). Add your own free Groq key in Settings to tailor more."
+                "in the last 24 hours). Ask whoever runs Apta to raise the limit, or try again later."
             )
     if auto and s.groq_daily_token_limit:
         if s.groq_key_source == "shared":

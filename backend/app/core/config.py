@@ -20,9 +20,10 @@ class Settings(BaseSettings):
     # Groq counts prompt + max_tokens against the per-minute limit (free tier: 8000).
     # Output cap is shrunk per request to fit; 0 disables the check.
     groq_tpm_limit: int = 8000
-    # GROQ_API_KEY is the admin's key. Other users add their own free key in Settings, or tailor
-    # with this one up to this many tokens a day each (0 = they must bring their own).
-    groq_shared_tokens_per_user: int = 50000
+    # GROQ_API_KEY is Apta's key, used by every user who hasn't saved their own in Settings.
+    # Optional cap on each user's tokens a day with it (0 = no per-user cap;
+    # GROQ_DAILY_TOKEN_LIMIT still caps auto-tailoring across everyone).
+    groq_shared_tokens_per_user: int = 0
     # Set per user by Apta, not in .env: whose key GROQ_API_KEY is for the signed-in user
     # ("own" = theirs, saved in Settings; "shared" = the .env key; "none"), and their daily
     # token cap on the shared key (0 = no cap).

@@ -15,7 +15,7 @@ from app.services import secrets
 from app.services.groq_client import LLMError
 from tests.test_ingest import FakeSource, factory, posting  # noqa: F401  (fixture)
 from tests.test_owner import other  # noqa: F401  (fixture)
-from tests.test_tailor import FakeLLM, good_output, make_job
+from tests.test_tailor import FakeLLM, good_output, make_job, use_llm  # noqa: F401  (fixture)
 
 SHARED = "zz-shared-groq-key-0001"
 B_KEY = "zz-b-own-groq-key-0002"
@@ -76,22 +76,27 @@ async def test_whose_key_and_mailbox_each_user_gets(client, other, secrets_key, 
     mine = (await client.get("/settings/secrets")).json()
     assert mine["groq"]["source"] == "shared" and mine["groq"]["daily_tokens"] is None
     assert mine["imap"]["source"] == "env"
-    # Anyone else: a share of the .env key, and never the admin's mailbox.
+    # Anyone else: the .env key with no cap by default, and never the admin's mailbox.
     theirs = (await other.get("/settings/secrets")).json()
-    assert theirs["groq"]["source"] == "shared"
-    assert theirs["groq"]["daily_tokens"] == get_settings.env().groq_shared_tokens_per_user
+    assert theirs["groq"]["source"] == "shared" and theirs["groq"]["daily_tokens"] is None
     assert theirs["imap"] == {"source": "none", "host": "", "port": 993, "user": "", "password_set": False}
     # B's own key is B's only.
     await other.put("/settings/secrets/groq", json={"api_key": B_KEY})
     assert (await client.get("/settings/secrets")).json()["groq"]["own_key"] is False
-    # Not sharing the key at all.
-    monkeypatch.setenv("GROQ_SHARED_TOKENS_PER_USER", "0")
+    # An optional per-user cap on the .env key.
+    monkeypatch.setenv("GROQ_SHARED_TOKENS_PER_USER", "20000")
     get_settings.cache_clear()
     await other.delete("/settings/secrets/groq")
+    assert (await other.get("/settings/secrets")).json()["groq"]["daily_tokens"] == 20000
+    # No .env key and none of their own: nothing to tailor with.
+    monkeypatch.setenv("GROQ_API_KEY", "")
+    get_settings.cache_clear()
     assert (await other.get("/settings/secrets")).json()["groq"]["source"] == "none"
 
 
-async def test_the_shared_key_budget_stops_tailoring_by_hand(other, secrets_key, monkeypatch, cv_data) -> None:
+async def test_the_shared_key_budget_stops_tailoring_by_hand(
+    other, secrets_key, monkeypatch, cv_data, use_llm
+) -> None:
     monkeypatch.setenv("GROQ_SHARED_TOKENS_PER_USER", "1000")  # less than one job
     get_settings.cache_clear()
     await other.post("/cv", json={"label": "zz", "data": cv_data})
@@ -100,6 +105,17 @@ async def test_the_shared_key_budget_stops_tailoring_by_hand(other, secrets_key,
     assert r.status_code == 429 and "Groq key" in r.json()["detail"]
     # With their own key the share doesn't apply.
     await other.put("/settings/secrets/groq", json={"api_key": B_KEY})
+    use_llm(FakeLLM(good_output()))  # the run goes ahead, with a fake Groq
+    assert (await other.post(f"/jobs/{job_id}/tailor")).status_code == 202
+
+
+async def test_no_per_user_cap_by_default(other, secrets_key, monkeypatch, cv_data, use_llm) -> None:
+    """GROQ_SHARED_TOKENS_PER_USER=0 (the default): the same job a 1,000-token cap refuses goes ahead."""
+    monkeypatch.setenv("GROQ_SHARED_TOKENS_PER_USER", "0")
+    get_settings.cache_clear()
+    await other.post("/cv", json={"label": "zz", "data": cv_data})
+    job_id = await make_job(other)
+    use_llm(FakeLLM(good_output()))  # the run goes ahead, with a fake Groq
     assert (await other.post(f"/jobs/{job_id}/tailor")).status_code == 202
 
 
