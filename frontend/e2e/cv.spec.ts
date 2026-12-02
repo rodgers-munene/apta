@@ -63,6 +63,8 @@ const settings: SettingsRead = {
       target_titles: [],
       levels: [],
       years_experience: null,
+      remote_only: false,
+      onsite_locations: [],
       blocked_titles: [],
       blocked_keywords: [],
       skip_companies: [],
@@ -357,6 +359,46 @@ test.describe("master CV", () => {
     expect(m.creates[0].data.projects).toEqual([]);
     await expect(row(page, 2)).toContainText("Active");
     await expect(row(page, 3)).not.toContainText("Active");
+  });
+
+  test("upload a PDF or Word CV: read, checked with notes, saved", async ({ page }) => {
+    const m = await cvApi(page);
+    const read = structuredClone(base);
+    read.basics.name = "ZZ Read Person";
+    read.experience[0].start = "";
+    await page.route(/\/cv\/import$/, (route) =>
+      route.request().postDataBuffer()?.includes(Buffer.from("zz-broken"))
+        ? route.fulfill({ status: 422, json: detail("Upload the CV as a PDF or a Word (.docx) file.") })
+        : route.fulfill({
+            json: {
+              data: read,
+              warnings: ["Engineer at ZZ Corp: no start date found. Add it as YYYY-MM."],
+              model: "zz-model",
+              tokens: 150,
+            },
+          }),
+    );
+    await open(page);
+
+    const input = page.getByLabel("Upload a CV as PDF or Word");
+    await input.setInputFiles({ name: "zz.txt", mimeType: "text/plain", buffer: Buffer.from("zz-broken") });
+    await expect(page.getByText(/Couldn't read zz\.txt: Upload the CV as a PDF/)).toBeVisible();
+    await expect(region(page)).toHaveCount(0);
+
+    await input.setInputFiles({ name: "zz-cv.pdf", mimeType: "application/pdf", buffer: Buffer.from("%PDF-1.4 zz") });
+    await expect(page.getByTestId("cv-edit-state")).toContainText("Read from your file, compared with v2");
+    await expect(page.getByTestId("cv-import-notes")).toContainText("no start date found");
+    await expect(page.getByLabel("Version label")).toHaveValue("From zz-cv.pdf");
+
+    // The missing start blocks saving until it's filled in.
+    await page.getByRole("button", { name: "Save as new version" }).click();
+    await expect(page.getByText(/Not saved: 1 field needs fixing/)).toBeVisible();
+    expect(m.creates).toHaveLength(0);
+    await field(group(page, "Role 1: ZZ Corp"), "Start").fill("2020-01");
+    await page.getByRole("button", { name: "Save as new version" }).click();
+    await expect(page.getByText("Saved v3; new drafts use it.")).toBeVisible();
+    expect(m.creates[0].data.basics.name).toBe("ZZ Read Person");
+    expect(m.creates[0].data.experience[0].start).toBe("2020-01");
   });
 
   test("no CV yet: import creates the first version", async ({ page }) => {

@@ -29,6 +29,7 @@ from app.ingest.base import RawPosting, Source
 from app.ingest.remote import classify
 from app.ingest.scoring import Scorer, SearchFileError, load_prefs
 from app.models import IngestRun, Job, JobStatus
+from app.models.job import RemoteScope
 from app.schemas.master_cv import MasterCVData
 from app.services import master_cv as cv_service
 from app.services.jd_clean import html_to_text
@@ -135,6 +136,18 @@ def to_job_values(raw: RawPosting, source: str) -> dict:
         "ingest_meta": meta,
         "dedupe_key": dedupe_key(company, title),
     }
+
+
+def allow_onsite_in(values: dict, places: list[str]) -> None:
+    """An on-site or hybrid job outside Kenya, in one of the user's own places, is open to them."""
+    meta = values["ingest_meta"]
+    if not places or meta.get("remote_eligible") is not False or values["remote_scope"] != RemoteScope.onsite:
+        return
+    loc = (values.get("location") or "").lower()
+    for place in places:
+        if place.strip() and re.search(r"(?<![a-z])" + re.escape(place.strip().lower()) + r"(?![a-z])", loc):
+            meta["remote_eligible"], meta["remote_why"] = True, f"on-site or hybrid in {place.strip()} (your locations)"
+            return
 
 
 def filter_reason(values: dict, now: datetime) -> str | None:
@@ -259,6 +272,7 @@ async def _process_one(
     enrich = getattr(src, "enrich", None)
 
     async def judge(session, values: dict) -> tuple[Outcome, str] | None:
+        allow_onsite_in(values, scorer.prefs.onsite_locations)
         if reason := filter_reason(values, now):
             return "filtered", reason
         if values["source_url"] in seen_urls or any(same_role(k, values["dedupe_key"]) for k in seen_keys):

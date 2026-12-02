@@ -6,7 +6,7 @@ import { useEffect, useMemo, useRef, useState, type MutableRefObject } from "rea
 import { fetchOk, ScaledPreview } from "@/components/review/PdfTab";
 import { Button, cn, Kbd, StatePanel, Table, TBody, Td, Th, THead, Tr, useToast } from "@/components/ui";
 import { ApiError, client, unwrap, urls } from "@/lib/api";
-import { keys, useActivateCv, useCreateCv, useCv, useCvVersions } from "@/lib/queries";
+import { importCvFile, keys, useActivateCv, useCreateCv, useCv, useCvVersions } from "@/lib/queries";
 import type { MasterCVData, MasterCVVersion } from "@/lib/types";
 
 import { clone, same, serverErrors } from "../form";
@@ -15,7 +15,7 @@ import { diffCv, type Change } from "./diff";
 
 type Panel = { kind: "preview"; id: string } | { kind: "diff"; a: string; b: string } | { kind: "edit" };
 
-type Editing = {
+export type Editing = {
   /** The version the edit started from (none for an import with no CV yet). */
   fromId?: string;
   fromLabel: string;
@@ -23,6 +23,10 @@ type Editing = {
   draft: MasterCVData;
   label: string;
   activate: boolean;
+  /** Where an import came from ("file" for JSON, "read" for a PDF or Word CV read by Groq). */
+  source?: "file" | "read";
+  /** Things to check that the reading flagged (missing dates, guessed months…). */
+  notes?: string[];
 };
 
 const fmtDate = (iso: string) => new Date(iso).toLocaleString(undefined, { dateStyle: "medium", timeStyle: "short" });
@@ -75,6 +79,8 @@ export function CvSection({
   const qc = useQueryClient();
   const activate = useActivateCv();
   const fileInput = useRef<HTMLInputElement>(null);
+  const docInput = useRef<HTMLInputElement>(null);
+  const [reading, setReading] = useState<string | null>(null);
 
   const dirty = !!editing && (!same(editing.draft, editing.base) || !editing.fromId);
   useEffect(() => onDirty(dirty), [dirty, onDirty]);
@@ -125,11 +131,38 @@ export function CvSection({
         draft: data,
         label,
         activate: true,
+        source: "file",
       });
       setPanel({ kind: "edit" });
       toast("Imported. Review the changes, then save as a new version.", "ok");
     } catch (e) {
       toast(`Couldn't import ${file.name}: ${(e as Error).message}`, "error");
+    }
+  };
+
+  const readDocument = async (file: File) => {
+    if (!okToReplace()) return;
+    setReading(file.name);
+    try {
+      const res = await importCvFile(file);
+      const data = normalizeCv(res.data as unknown as MasterCVData);
+      const base = active ? normalizeCv((await loadCv(active.id)).data) : data;
+      setEditing({
+        fromId: undefined,
+        fromLabel: active ? `v${active.version}` : "nothing",
+        base,
+        draft: data,
+        label: `From ${file.name}`.slice(0, 120),
+        activate: true,
+        source: "read",
+        notes: res.warnings,
+      });
+      setPanel({ kind: "edit" });
+      toast("Read. Check every field against your CV, then save it as a new version.", "ok");
+    } catch (e) {
+      toast(`Couldn't read ${file.name}: ${(e as Error).message}`, "error");
+    } finally {
+      setReading(null);
     }
   };
 
@@ -179,7 +212,22 @@ export function CvSection({
         <Button size="sm" disabled={!active} onClick={() => active && void startEdit(active)}>
           Edit active version
         </Button>
-        <Button size="sm" onClick={() => fileInput.current?.click()}>
+        <Button size="sm" disabled={!!reading} onClick={() => docInput.current?.click()}>
+          {reading ? `Reading ${reading}…` : "Upload PDF or Word…"}
+        </Button>
+        <input
+          ref={docInput}
+          type="file"
+          accept=".pdf,.docx,application/pdf,application/vnd.openxmlformats-officedocument.wordprocessingml.document"
+          className="hidden"
+          aria-label="Upload a CV as PDF or Word"
+          onChange={(e) => {
+            const f = e.target.files?.[0];
+            e.target.value = "";
+            if (f) void readDocument(f);
+          }}
+        />
+        <Button size="sm" variant="ghost" onClick={() => fileInput.current?.click()}>
           Import JSON…
         </Button>
         <input
@@ -203,7 +251,7 @@ export function CvSection({
 
       {list.length === 0 ? (
         <StatePanel title="No CV yet.">
-          Import your master_cv.json to create the first version, or run the seed script.
+          Upload your CV as a PDF or Word file: it&apos;s read into the form for you to check and save.
         </StatePanel>
       ) : (
         <div className="mt-2 max-h-64 overflow-auto rounded border border-border">
@@ -401,7 +449,7 @@ function ChangeList({ changes }: { changes: Change[] }) {
 
 // --- edit ----------------------------------------------------------------------------
 
-function EditPanel({
+export function EditPanel({
   editing,
   setEditing,
   saveRef,
@@ -499,7 +547,7 @@ function EditPanel({
         <span className="text-xs text-fg-muted" data-testid="cv-edit-state">
           {editing.fromId
             ? `Editing a copy of ${editing.fromLabel}`
-            : `Imported file, compared with ${editing.fromLabel}`}
+            : `${editing.source === "read" ? "Read from your file" : "Imported file"}, compared with ${editing.fromLabel}`}
           {" · "}
           <button type="button" className="text-accent hover:underline" onClick={() => setShowChanges((s) => !s)}>
             {changes.length} change{changes.length === 1 ? "" : "s"}
@@ -528,6 +576,21 @@ function EditPanel({
       {general && (
         <p role="alert" className="mt-2 text-xs text-danger">
           {general}
+        </p>
+      )}
+      {!!editing.notes?.length && (
+        <div className="mt-2 rounded border border-warn/40 bg-warn/5 px-3 py-2 text-xs" data-testid="cv-import-notes">
+          <p className="font-medium">Check these before saving:</p>
+          <ul className="mt-1 list-disc space-y-0.5 pl-4">
+            {editing.notes.map((n) => (
+              <li key={n}>{n}</li>
+            ))}
+          </ul>
+        </div>
+      )}
+      {editing.source === "read" && !editing.notes?.length && (
+        <p className="mt-2 text-xs text-fg-muted" data-testid="cv-import-notes">
+          Read by Groq. It copies, it doesn&apos;t write, but check every field against your CV before saving.
         </p>
       )}
       {showChanges && (

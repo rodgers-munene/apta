@@ -347,6 +347,16 @@ export function SearchSection() {
       <Field path="search.target_titles" label="Target titles" hint="Empty = the job titles in your CV.">
         {(id) => <ListInput path="search.target_titles" id={id} />}
       </Field>
+      <Field path="search.remote_only" label="Remote only" hint="On-site and hybrid jobs are rejected.">
+        {() => <RemoteOnly />}
+      </Field>
+      <Field
+        path="search.onsite_locations"
+        label="On-site places"
+        hint="Besides Kenya, cities or countries where on-site or hybrid jobs suit you."
+      >
+        {(id) => <ListInput path="search.onsite_locations" id={id} />}
+      </Field>
       <Field path="search.blocked_titles" label="Blocked titles" hint="A title with one of these is rejected.">
         {(id) => <ListInput path="search.blocked_titles" id={id} />}
       </Field>
@@ -454,6 +464,11 @@ function MultiCheck({ path, options }: { path: string; options: (readonly [strin
       ))}
     </div>
   );
+}
+
+function RemoteOnly() {
+  const f = useField<boolean>("search.remote_only");
+  return <Checkbox label="Only remote jobs" checked={!!f.value} onChange={(c) => f.set(c)} />;
 }
 
 function EmploymentChecks() {

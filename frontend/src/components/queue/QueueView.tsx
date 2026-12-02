@@ -1,13 +1,15 @@
 "use client";
 
 import { useRouter } from "next/navigation";
-import { useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 
 import { Button, Kbd, StatePanel, useToast } from "@/components/ui";
 import { isUnreachable } from "@/lib/api";
 import { useHotkeys } from "@/lib/hotkeys";
-import { REJECTABLE, TAILORABLE, useActiveCv, useJobs, useSetJobStatus, useTailor } from "@/lib/queries";
+import { REJECTABLE, TAILORABLE, useActiveCv, useJobs, useOnboarding, useSetJobStatus, useTailor } from "@/lib/queries";
 import type { JobListItem, JobSort } from "@/lib/types";
+
+import { SKIP_KEY } from "@/components/welcome/WelcomeView";
 
 import { JobTable } from "./JobTable";
 import { NewJobDialog } from "./NewJobDialog";
@@ -27,6 +29,13 @@ export function QueueView() {
   const tailor = useTailor();
   const search = useRef<HTMLInputElement>(null);
   const [adding, setAdding] = useState(false);
+
+  // A new user with no CV and no search yet starts with the welcome wizard (unless they skipped it).
+  const [skipped] = useState(() => typeof window !== "undefined" && !!window.localStorage.getItem(SKIP_KEY));
+  const onboarding = useOnboarding({ enabled: !skipped });
+  useEffect(() => {
+    if (!skipped && onboarding.data?.needed) router.replace("/welcome");
+  }, [skipped, onboarding.data?.needed, router]);
 
   // Selection follows the job's id across refetches. If the job leaves the list
   // (e.g. rejected while filtering it out), the row now at its position is selected.
@@ -150,12 +159,17 @@ export function QueueView() {
             <StatePanel
               title="No jobs yet."
               actions={
-                <Button size="sm" variant="primary" onClick={() => setAdding(true)}>
-                  New job <Kbd keys="n" inverse />
-                </Button>
+                <>
+                  <Button size="sm" variant="primary" onClick={() => setAdding(true)}>
+                    New job <Kbd keys="n" inverse />
+                  </Button>
+                  <Button size="sm" onClick={() => router.push("/welcome")}>
+                    Set up your search
+                  </Button>
+                </>
               }
             >
-              Paste a posting with <Kbd keys="n" />, or import many at once with <code>POST /jobs/bulk</code>.
+              Paste a posting with <Kbd keys="n" />, or set up your search and let Apta find jobs for you.
             </StatePanel>
           )
         ) : (

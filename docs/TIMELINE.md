@@ -543,10 +543,16 @@ Goal: Apta can run other people's job searches next to yours, each person seeing
   - Settings, Connections: a Groq key field and a mailbox form (the password is kept when left empty), with the existing Test buttons, now testing the user's own.
 - Verified: 6 new tests in `tests/test_user_secrets.py`: encryption round trip; keys and passwords are stored encrypted and appear in no response; nothing saved without `SECRETS_KEY`; which key and mailbox the admin and another user get; the shared-key share stops manual tailoring (429) until the user adds a key; and two users on schedule each get their own queue while the other user's revoked key and missing mailbox fail only their own run and job. Full suite in the API container: 375 passed, 1 skipped. Browser test for the Connections forms; all 14 settings tests pass. A worker turn against the local database read the admin's saved schedule and sources.
 
-### Day 32: Onboarding without JSON
+### Day 32: Onboarding without JSON (done, 2026-12-02)
 - Upload a CV as PDF or Word. Groq turns it into the master CV, which the user checks in the existing form before saving.
 - A first-run wizard: target titles, level, locations or remote, and companies to watch. It saves these as the search preferences, with sensible default sources.
 - **Done when:** a new user goes from invite to a first filled queue without touching JSON, a terminal or the README.
+- Done:
+  - `POST /cv/import` reads the text of a PDF (pypdf) or .docx (its XML), refuses scans, encrypted PDFs, `.doc` and files over 5 MB with a plain message, and asks Groq (prompt `cv_import_v1`, strict JSON schema) to copy the CV into its fields. Code then adds what the model shouldn't decide: unique ids for roles, projects and highlights, `YYYY-MM` dates, full links. Gaps are left empty and returned as notes. Nothing is saved; the CV form opens with the notes above it and the usual validation, so a missing start date blocks saving until filled in. It uses the user's Groq key or the shared one, and the shared budget's refusal (429) applies.
+  - Search preferences gain `remote_only` (on-site and hybrid jobs are rejected) and `onsite_locations` (on-site or hybrid jobs there count as eligible, besides Kenya). Both are in Settings → Search.
+  - `GET /settings/onboarding` says whether the wizard is needed (no CV and no saved search) and suggests titles and levels from the CV. `POST /settings/onboarding` saves the titles, levels, places and companies as the search preferences (threshold 45 if unset), search terms, title keywords and the schedule's sources.
+  - `/welcome`: upload and check the CV (or keep an existing one), answer the questions, then "Save and find jobs" saves and starts the first fetch, and goes to the ingestion page. The queue sends new users there; "Skip for now" stops that, and the empty queue links back.
+- Verified: 30 new tests in `tests/test_onboarding.py`, including reading PDF and Word files, refusing bad ones, dates and ids, upload errors (413, 422, 400, 502), suggestions, the sources each answer gives, on-site places and remote only, and a new user going from no CV to a queued job with no JSON body anywhere (the boards mocked). Browser tests: upload in Settings (a bad file, the notes, a missing date blocking save) and the whole wizard from the queue redirect to the first run, plus skipping. All mocked browser specs pass (49). Full suite in the API container: 405 passed, 1 skipped.
 
 ## Week 8: Phone-friendly and a manual (Phase 8)
 

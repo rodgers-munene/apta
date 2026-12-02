@@ -11,7 +11,7 @@ from typing import Annotated, Any, Literal
 
 from pydantic import AfterValidator, BaseModel, ConfigDict, Field, create_model
 
-from app.ingest.scoring import SearchPrefs
+from app.ingest.scoring import Level, SearchPrefs
 from app.ingest.sources import REGISTRY
 from app.ingest.sources.companies import Companies
 
@@ -253,3 +253,43 @@ class CompanyCheck(BaseModel):
     jobs: int = Field(description="Postings on the board now.")
     company: str | None = Field(description="The company name the board gives, if any.")
     detail: str
+
+
+# --- the first-run wizard -------------------------------------------------------------------
+
+Title = Annotated[str, Field(min_length=2, max_length=100)]
+
+
+class OnboardingSuggestion(BaseModel):
+    titles: list[str]
+    levels: list[Level]
+    remote_only: bool
+    onsite_locations: list[str]
+
+
+class OnboardingAnswers(BaseModel):
+    """The wizard's answers. Saved as the search preferences, search terms and schedule."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    titles: Annotated[list[Title], AfterValidator(_terms)] = Field(
+        min_length=1, max_length=10, description="Job titles to look for, e.g. \"Data Analyst\"."
+    )
+    levels: list[Level] = Field(min_length=1, description="The levels that suit you.")
+    remote_only: bool = Field(description="Only remote jobs; on-site and hybrid ones are rejected.")
+    onsite_locations: Terms = Field(
+        default_factory=list, description="Besides Kenya, cities or countries where on-site or hybrid work suits you."
+    )
+    companies: Companies = Field(default_factory=Companies, description="Company job boards to watch (optional).")
+
+
+class OnboardingRead(BaseModel):
+    needed: bool = Field(description="No CV and no search preferences yet: show the wizard.")
+    cv_version: int | None = Field(description="The active CV's version, if there is one.")
+    has_mailbox: bool = Field(description="An alerts mailbox is set up, so the alerts source is added.")
+    suggested: OnboardingSuggestion
+
+
+class OnboardingSaved(BaseModel):
+    sources: list[str] = Field(description="The sources the schedule now runs (start a first run with POST /ingest/run).")
+    settings: SettingsRead

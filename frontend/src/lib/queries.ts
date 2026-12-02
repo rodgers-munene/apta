@@ -11,7 +11,9 @@ import type {
   ApplicationPage,
   ApplicationUpdate,
   CompanyCheckRequest,
+  CVImport,
   ImapWrite,
+  OnboardingAnswers,
   JobCreate,
   JobListItem,
   JobPage,
@@ -44,6 +46,7 @@ export const keys = {
   ingestSources: ["ingest", "sources"] as const,
   settings: ["settings"] as const,
   secrets: ["settings", "secrets"] as const,
+  onboarding: ["settings", "onboarding"] as const,
   searchPreview: (prefs: SearchPrefs | undefined) => ["settings", "search-preview", prefs] as const,
   applications: ["applications"] as const,
   applicationList: (params: ApplicationsParams) => ["applications", "list", params] as const,
@@ -315,6 +318,43 @@ export function useSaveSettings() {
       return qc.invalidateQueries({ queryKey: keys.ingestSources });
     },
   });
+}
+
+/** Whether the first-run wizard is needed, and answers suggested from the CV. */
+export function useOnboarding({ enabled = true }: { enabled?: boolean } = {}) {
+  return useQuery({
+    enabled,
+    queryKey: keys.onboarding,
+    queryFn: ({ signal }) => unwrap(client.GET("/settings/onboarding", { signal })),
+  });
+}
+
+/** The wizard's answers saved as search preferences, search terms and the schedule's sources. */
+export function useSaveOnboarding() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: (answers: OnboardingAnswers) => unwrap(client.POST("/settings/onboarding", { body: answers })),
+    meta: { inlineError: true },
+    onSuccess: (data) => {
+      qc.setQueryData(keys.settings, data.settings);
+      void qc.invalidateQueries({ queryKey: keys.onboarding });
+      return qc.invalidateQueries({ queryKey: keys.ingestSources });
+    },
+  });
+}
+
+/** A CV read from a PDF or Word file by Groq; nothing is saved until the user saves the form. */
+export async function importCvFile(file: File): Promise<CVImport> {
+  return unwrap(
+    client.POST("/cv/import", {
+      body: { file: file as unknown as string },
+      bodySerializer: (body) => {
+        const form = new FormData();
+        form.append("file", body.file as unknown as Blob, file.name);
+        return form;
+      },
+    }),
+  );
 }
 
 /** Save or remove the user's own Groq key or alerts mailbox; the response never holds them. */

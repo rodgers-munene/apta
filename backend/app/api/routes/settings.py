@@ -27,6 +27,9 @@ from app.schemas.settings import (
     ScheduleRead,
     SearchPreview,
     GroqKeyStatus,
+    OnboardingAnswers,
+    OnboardingRead,
+    OnboardingSaved,
     GroqKeyWrite,
     ImapStatus,
     ImapWrite,
@@ -35,7 +38,7 @@ from app.schemas.settings import (
     SettingsRead,
 )
 from app.services import master_cv as cv_service
-from app.services import groq_budget, secrets, settings_store
+from app.services import groq_budget, onboarding, secrets, settings_store
 
 router = APIRouter(prefix="/settings", tags=["settings"])
 
@@ -57,6 +60,35 @@ async def update_settings(patch: SettingsPatch, session: AsyncSession = Depends(
     Takes effect at once: the worker picks schedule changes up within a minute.
     """
     return await settings_store.update(session, patch)
+
+
+async def _active_cv(session: AsyncSession) -> tuple[int | None, MasterCVData | None]:
+    row = await cv_service.get_active(session)
+    return (row.version, MasterCVData.model_validate(row.data)) if row else (None, None)
+
+
+@router.get("/onboarding", response_model=OnboardingRead)
+async def read_onboarding(session: AsyncSession = Depends(get_session)) -> OnboardingRead:
+    """Whether the first-run wizard is needed, and its answers suggested from the CV."""
+    saved = await settings_store.refresh(session)
+    version, cv = await _active_cv(session)
+    has_search = settings_store.resolve(saved).source["search"] in ("saved", "file")
+    return OnboardingRead(
+        needed=version is None and not has_search,
+        cv_version=version,
+        has_mailbox=onboarding.has_mailbox(),
+        suggested=onboarding.suggest(cv, datetime.now(timezone.utc).date()),
+    )
+
+
+@router.post("/onboarding", response_model=OnboardingSaved)
+async def save_onboarding(answers: OnboardingAnswers, session: AsyncSession = Depends(get_session)) -> OnboardingSaved:
+    """Save the wizard's answers: search preferences, search terms, title keywords, the
+    schedule's sources and any companies. Everything stays editable on the Settings page."""
+    await settings_store.refresh(session)
+    patch = onboarding.to_patch(answers)
+    read = await settings_store.update(session, patch)
+    return OnboardingSaved(sources=read.values.schedule.sources, settings=read)
 
 
 async def _secrets_read(session: AsyncSession) -> SecretsRead:

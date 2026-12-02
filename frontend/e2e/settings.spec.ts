@@ -22,6 +22,8 @@ const fallback: SettingsValues = {
     target_titles: [],
     levels: ["mid", "senior"],
     years_experience: null,
+    remote_only: false,
+    onsite_locations: [],
     blocked_titles: ["ZZ intern", "ZZ sales"],
     blocked_keywords: [],
     skip_companies: [],

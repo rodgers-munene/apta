@@ -155,3 +155,14 @@ class MasterCVVersion(MasterCVSummary):
 class MasterCVRead(MasterCVSummary):
     updated_at: datetime
     data: MasterCVData
+
+
+class CVImport(BaseModel):
+    """A CV read from an uploaded file, not saved: the master CV's fields for the form to check."""
+
+    data: dict = Field(
+        description="MasterCVData's shape. Values that couldn't be read are empty (\"\" or null) for the form to flag."
+    )
+    warnings: list[str] = Field(description="What to check before saving, e.g. a guessed month or a missing email.")
+    model: str = Field(description="The model (and prompt version) that read it.")
+    tokens: int

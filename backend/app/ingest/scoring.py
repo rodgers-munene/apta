@@ -28,6 +28,7 @@ from typing import Any, Literal
 from pydantic import BaseModel, ConfigDict, Field, ValidationError
 
 from app.core.config import get_settings
+from app.models.job import RemoteScope
 from app.schemas.master_cv import MasterCVData
 from app.services.jobs import dedupe_key
 
@@ -76,6 +77,11 @@ class SearchPrefs(BaseModel):
     blocked_titles: list[str] = Field(default_factory=list, description="Phrases that reject a title.")
     blocked_keywords: list[str] = Field(default_factory=list, description="Words that reject a posting.")
     skip_companies: list[str] = Field(default_factory=list)
+    remote_only: bool = Field(False, description="Reject on-site and hybrid jobs, wherever they are.")
+    onsite_locations: list[str] = Field(
+        default_factory=list,
+        description="Cities or countries, besides Kenya, where on-site or hybrid jobs suit you.",
+    )
     max_age_days: int | None = Field(None, ge=1)
     employment_types: EmploymentTypes = Field(default_factory=EmploymentTypes)
     extra_skills: list[str] = Field(default_factory=list, description="Count as CV skills.")
@@ -353,6 +359,8 @@ class Scorer:
         company = dedupe_key(values["company"], "x").partition("|")[0]
         if any(c and (company == c or company.startswith(c + " ")) for c in self._skip):
             out.append(f"company on the skip list: {values['company']}")
+        if p.remote_only and values.get("remote_scope") == RemoteScope.onsite:
+            out.append("on-site or hybrid (you asked for remote only)")
         kind = values.get("employment_type")
         if kind and getattr(p.employment_types, kind, True) is False:
             out.append(f"employment type off in search.json: {kind.replace('_', '-')}")

@@ -19,6 +19,16 @@ docker compose up --build
 - API: http://localhost:8000, which redirects to the interactive Swagger docs at `/docs` (ReDoc at `/redoc`, health check at `/health`)
 - The API runs `alembic upgrade head` on start.
 
+### First run
+
+A new user (no CV, no search yet) opening the queue lands on `/welcome`:
+
+1. **Your CV.** Upload it as a PDF or Word (.docx) file, up to 5 MB. Groq copies it into the master CV's fields, then the CV form opens with notes on anything to check (a missing start date, a year without a month). Nothing is saved until you press Save. Scanned images, password-protected PDFs and old `.doc` files are refused with a message saying what to upload instead. Reading uses the user's own Groq key, or the shared one within its daily budget.
+2. **What you're looking for.** Job titles (suggested from the CV's latest jobs), levels (suggested from its years of experience), remote only or extra on-site places besides Kenya, and companies to watch on Greenhouse, Lever, Ashby or Workable.
+3. **Save and find jobs** saves the answers as the search preferences, search terms and title keywords, schedules the job boards that need no key (plus Kenya's local board unless remote only, the companies' platforms, and alert emails if a mailbox is connected), and starts the first fetch.
+
+"Skip for now" stops the redirect in that browser; the empty queue links back to the wizard. Endpoints: `POST /cv/import` (multipart `file`; returns the CV for review, saves nothing), `GET` and `POST /settings/onboarding`. Everything stays editable in Settings, and Settings → Master CV also has "Upload PDF or Word…".
+
 ### Load your master CV
 
 ```bash

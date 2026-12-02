@@ -190,6 +190,27 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/cv/import": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Import Cv File
+         * @description Read a CV from a PDF or Word file with Groq, into the master CV's fields. Nothing is saved:
+         *     the user checks the result in the CV form, then saves it as a version (POST /cv).
+         */
+        post: operations["import_cv_file_cv_import_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/cv/{cv_id}": {
         parameters: {
             query?: never;
@@ -767,6 +788,31 @@ export interface paths {
         patch: operations["update_settings_settings_patch"];
         trace?: never;
     };
+    "/settings/onboarding": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Read Onboarding
+         * @description Whether the first-run wizard is needed, and its answers suggested from the CV.
+         */
+        get: operations["read_onboarding_settings_onboarding_get"];
+        put?: never;
+        /**
+         * Save Onboarding
+         * @description Save the wizard's answers: search preferences, search terms, title keywords, the
+         *     schedule's sources and any companies. Everything stays editable on the Settings page.
+         */
+        post: operations["save_onboarding_settings_onboarding_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/settings/secrets": {
         parameters: {
             query?: never;
@@ -1277,6 +1323,38 @@ export interface components {
              * @default []
              */
             links: components["schemas"]["Link"][];
+        };
+        /** Body_import_cv_file_cv_import_post */
+        Body_import_cv_file_cv_import_post: {
+            /**
+             * File
+             * Format: binary
+             * @description The CV as a PDF or Word (.docx) file.
+             */
+            file: string;
+        };
+        /**
+         * CVImport
+         * @description A CV read from an uploaded file, not saved: the master CV's fields for the form to check.
+         */
+        CVImport: {
+            /**
+             * Data
+             * @description MasterCVData's shape. Values that couldn't be read are empty ("" or null) for the form to flag.
+             */
+            data: Record<string, unknown>;
+            /**
+             * Warnings
+             * @description What to check before saving, e.g. a guessed month or a missing email.
+             */
+            warnings: string[];
+            /**
+             * Model
+             * @description The model (and prompt version) that read it.
+             */
+            model: string;
+            /** Tokens */
+            tokens: number;
         };
         /** Certification */
         Certification: {
@@ -2161,6 +2239,73 @@ export interface components {
             direction?: string | null;
         };
         /**
+         * OnboardingAnswers
+         * @description The wizard's answers. Saved as the search preferences, search terms and schedule.
+         */
+        OnboardingAnswers: {
+            /**
+             * Titles
+             * @description Job titles to look for, e.g. "Data Analyst".
+             */
+            titles: string[];
+            /**
+             * Levels
+             * @description The levels that suit you.
+             */
+            levels: ("intern" | "junior" | "mid" | "senior" | "lead")[];
+            /**
+             * Remote Only
+             * @description Only remote jobs; on-site and hybrid ones are rejected.
+             */
+            remote_only: boolean;
+            /**
+             * Onsite Locations
+             * @description Besides Kenya, cities or countries where on-site or hybrid work suits you.
+             */
+            onsite_locations?: string[];
+            /** @description Company job boards to watch (optional). */
+            companies?: components["schemas"]["Companies"];
+        };
+        /** OnboardingRead */
+        OnboardingRead: {
+            /**
+             * Needed
+             * @description No CV and no search preferences yet: show the wizard.
+             */
+            needed: boolean;
+            /**
+             * Cv Version
+             * @description The active CV's version, if there is one.
+             */
+            cv_version: number | null;
+            /**
+             * Has Mailbox
+             * @description An alerts mailbox is set up, so the alerts source is added.
+             */
+            has_mailbox: boolean;
+            suggested: components["schemas"]["OnboardingSuggestion"];
+        };
+        /** OnboardingSaved */
+        OnboardingSaved: {
+            /**
+             * Sources
+             * @description The sources the schedule now runs (start a first run with POST /ingest/run).
+             */
+            sources: string[];
+            settings: components["schemas"]["SettingsRead"];
+        };
+        /** OnboardingSuggestion */
+        OnboardingSuggestion: {
+            /** Titles */
+            titles: string[];
+            /** Levels */
+            levels: ("intern" | "junior" | "mid" | "senior" | "lead")[];
+            /** Remote Only */
+            remote_only: boolean;
+            /** Onsite Locations */
+            onsite_locations: string[];
+        };
+        /**
          * PdfInfo
          * @description The PDF rendered when the draft was approved.
          */
@@ -2405,6 +2550,17 @@ export interface components {
             blocked_keywords?: string[];
             /** Skip Companies */
             skip_companies?: string[];
+            /**
+             * Remote Only
+             * @description Reject on-site and hybrid jobs, wherever they are.
+             * @default false
+             */
+            remote_only: boolean;
+            /**
+             * Onsite Locations
+             * @description Cities or countries, besides Kenya, where on-site or hybrid jobs suit you.
+             */
+            onsite_locations?: string[];
             /** Max Age Days */
             max_age_days?: number | null;
             employment_types?: components["schemas"]["EmploymentTypes"];
@@ -3006,6 +3162,67 @@ export interface operations {
                 content: {
                     "application/json": components["schemas"]["HTTPValidationError"];
                 };
+            };
+        };
+    };
+    import_cv_file_cv_import_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: {
+                apta_session?: string | null;
+            };
+        };
+        requestBody: {
+            content: {
+                "multipart/form-data": components["schemas"]["Body_import_cv_file_cv_import_post"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CVImport"];
+                };
+            };
+            /** @description No Groq key to read it with. */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Over 5 MB. */
+            413: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Not a readable PDF or .docx, or no text in it (a scan). */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description The user's daily share of the shared Groq key is used up. */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Groq failed or returned something that isn't a CV. */
+            502: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
             };
         };
     };
@@ -4227,6 +4444,72 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content?: never;
+            };
+        };
+    };
+    read_onboarding_settings_onboarding_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: {
+                apta_session?: string | null;
+            };
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["OnboardingRead"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    save_onboarding_settings_onboarding_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: {
+                apta_session?: string | null;
+            };
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["OnboardingAnswers"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["OnboardingSaved"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
             };
         };
     };

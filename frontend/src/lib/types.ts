@@ -55,6 +55,7 @@ export type MasterCV = Schemas["MasterCVRead"];
 /** A row of GET /cv/versions: the summary plus how many drafts used it. */
 export type MasterCVVersion = Schemas["MasterCVVersion"];
 export type MasterCVData = Schemas["MasterCVData-Output"];
+export type CVImport = Schemas["CVImport"];
 export type MasterCVCreate = Schemas["MasterCVCreate"];
 export type Experience = Schemas["Experience-Output"];
 export type Project = Schemas["Project-Output"];
@@ -70,6 +71,9 @@ export type SettingsPatch = Schemas["SettingsPatch"];
 export type SettingSource = SettingsRead["source"][string];
 export type SearchPrefs = Schemas["SearchPrefs"];
 export type Companies = Schemas["Companies"];
+export type OnboardingRead = Schemas["OnboardingRead"];
+export type OnboardingAnswers = Schemas["OnboardingAnswers"];
+export type Level = OnboardingAnswers["levels"][number];
 export type CompanyBoard = Schemas["CompanyBoard"];
 export type CompanyCheck = Schemas["CompanyCheck"];
 export type CompanyCheckRequest = Schemas["CompanyCheckRequest"];

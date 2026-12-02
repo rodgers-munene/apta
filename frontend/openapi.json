@@ -501,6 +501,71 @@
         }
       }
     },
+    "/cv/import": {
+      "post": {
+        "tags": [
+          "master-cv"
+        ],
+        "summary": "Import Cv File",
+        "description": "Read a CV from a PDF or Word file with Groq, into the master CV's fields. Nothing is saved:\nthe user checks the result in the CV form, then saves it as a version (POST /cv).",
+        "operationId": "import_cv_file_cv_import_post",
+        "parameters": [
+          {
+            "name": "apta_session",
+            "in": "cookie",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Apta Session"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "multipart/form-data": {
+              "schema": {
+                "$ref": "#/components/schemas/Body_import_cv_file_cv_import_post"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CVImport"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "No Groq key to read it with."
+          },
+          "413": {
+            "description": "Over 5 MB."
+          },
+          "422": {
+            "description": "Not a readable PDF or .docx, or no text in it (a scan)."
+          },
+          "429": {
+            "description": "The user's daily share of the shared Groq key is used up."
+          },
+          "502": {
+            "description": "Groq failed or returned something that isn't a CV."
+          }
+        }
+      }
+    },
     "/cv/{cv_id}": {
       "get": {
         "tags": [
@@ -2888,6 +2953,114 @@
         }
       }
     },
+    "/settings/onboarding": {
+      "get": {
+        "tags": [
+          "settings"
+        ],
+        "summary": "Read Onboarding",
+        "description": "Whether the first-run wizard is needed, and its answers suggested from the CV.",
+        "operationId": "read_onboarding_settings_onboarding_get",
+        "parameters": [
+          {
+            "name": "apta_session",
+            "in": "cookie",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Apta Session"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/OnboardingRead"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      },
+      "post": {
+        "tags": [
+          "settings"
+        ],
+        "summary": "Save Onboarding",
+        "description": "Save the wizard's answers: search preferences, search terms, title keywords, the\nschedule's sources and any companies. Everything stays editable on the Settings page.",
+        "operationId": "save_onboarding_settings_onboarding_post",
+        "parameters": [
+          {
+            "name": "apta_session",
+            "in": "cookie",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Apta Session"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/OnboardingAnswers"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/OnboardingSaved"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/settings/secrets": {
       "get": {
         "tags": [
@@ -4240,6 +4413,56 @@
           "email"
         ],
         "title": "Basics"
+      },
+      "Body_import_cv_file_cv_import_post": {
+        "properties": {
+          "file": {
+            "type": "string",
+            "format": "binary",
+            "title": "File",
+            "description": "The CV as a PDF or Word (.docx) file."
+          }
+        },
+        "type": "object",
+        "required": [
+          "file"
+        ],
+        "title": "Body_import_cv_file_cv_import_post"
+      },
+      "CVImport": {
+        "properties": {
+          "data": {
+            "type": "object",
+            "title": "Data",
+            "description": "MasterCVData's shape. Values that couldn't be read are empty (\"\" or null) for the form to flag."
+          },
+          "warnings": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Warnings",
+            "description": "What to check before saving, e.g. a guessed month or a missing email."
+          },
+          "model": {
+            "type": "string",
+            "title": "Model",
+            "description": "The model (and prompt version) that read it."
+          },
+          "tokens": {
+            "type": "integer",
+            "title": "Tokens"
+          }
+        },
+        "type": "object",
+        "required": [
+          "data",
+          "warnings",
+          "model",
+          "tokens"
+        ],
+        "title": "CVImport",
+        "description": "A CV read from an uploaded file, not saved: the master CV's fields for the form to check."
       },
       "Certification": {
         "properties": {
@@ -6364,6 +6587,166 @@
         "title": "Metric",
         "description": "A quantified result, e.g. {label: \"p99 latency\", value: 40, unit: \"%\", direction: \"decrease\"}."
       },
+      "OnboardingAnswers": {
+        "properties": {
+          "titles": {
+            "items": {
+              "type": "string",
+              "maxLength": 100,
+              "minLength": 2
+            },
+            "type": "array",
+            "maxItems": 10,
+            "minItems": 1,
+            "title": "Titles",
+            "description": "Job titles to look for, e.g. \"Data Analyst\"."
+          },
+          "levels": {
+            "items": {
+              "type": "string",
+              "enum": [
+                "intern",
+                "junior",
+                "mid",
+                "senior",
+                "lead"
+              ]
+            },
+            "type": "array",
+            "minItems": 1,
+            "title": "Levels",
+            "description": "The levels that suit you."
+          },
+          "remote_only": {
+            "type": "boolean",
+            "title": "Remote Only",
+            "description": "Only remote jobs; on-site and hybrid ones are rejected."
+          },
+          "onsite_locations": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Onsite Locations",
+            "description": "Besides Kenya, cities or countries where on-site or hybrid work suits you."
+          },
+          "companies": {
+            "$ref": "#/components/schemas/Companies",
+            "description": "Company job boards to watch (optional)."
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "titles",
+          "levels",
+          "remote_only"
+        ],
+        "title": "OnboardingAnswers",
+        "description": "The wizard's answers. Saved as the search preferences, search terms and schedule."
+      },
+      "OnboardingRead": {
+        "properties": {
+          "needed": {
+            "type": "boolean",
+            "title": "Needed",
+            "description": "No CV and no search preferences yet: show the wizard."
+          },
+          "cv_version": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Cv Version",
+            "description": "The active CV's version, if there is one."
+          },
+          "has_mailbox": {
+            "type": "boolean",
+            "title": "Has Mailbox",
+            "description": "An alerts mailbox is set up, so the alerts source is added."
+          },
+          "suggested": {
+            "$ref": "#/components/schemas/OnboardingSuggestion"
+          }
+        },
+        "type": "object",
+        "required": [
+          "needed",
+          "cv_version",
+          "has_mailbox",
+          "suggested"
+        ],
+        "title": "OnboardingRead"
+      },
+      "OnboardingSaved": {
+        "properties": {
+          "sources": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Sources",
+            "description": "The sources the schedule now runs (start a first run with POST /ingest/run)."
+          },
+          "settings": {
+            "$ref": "#/components/schemas/SettingsRead"
+          }
+        },
+        "type": "object",
+        "required": [
+          "sources",
+          "settings"
+        ],
+        "title": "OnboardingSaved"
+      },
+      "OnboardingSuggestion": {
+        "properties": {
+          "titles": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Titles"
+          },
+          "levels": {
+            "items": {
+              "type": "string",
+              "enum": [
+                "intern",
+                "junior",
+                "mid",
+                "senior",
+                "lead"
+              ]
+            },
+            "type": "array",
+            "title": "Levels"
+          },
+          "remote_only": {
+            "type": "boolean",
+            "title": "Remote Only"
+          },
+          "onsite_locations": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Onsite Locations"
+          }
+        },
+        "type": "object",
+        "required": [
+          "titles",
+          "levels",
+          "remote_only",
+          "onsite_locations"
+        ],
+        "title": "OnboardingSuggestion"
+      },
       "PdfInfo": {
         "properties": {
           "url": {
@@ -6960,6 +7343,20 @@
             },
             "type": "array",
             "title": "Skip Companies"
+          },
+          "remote_only": {
+            "type": "boolean",
+            "title": "Remote Only",
+            "description": "Reject on-site and hybrid jobs, wherever they are.",
+            "default": false
+          },
+          "onsite_locations": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Onsite Locations",
+            "description": "Cities or countries, besides Kenya, where on-site or hybrid jobs suit you."
           },
           "max_age_days": {
             "anyOf": [
