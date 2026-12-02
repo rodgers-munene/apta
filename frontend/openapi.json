@@ -1473,6 +1473,9 @@
           "409": {
             "description": "Job is not in a tailorable state, or no active CV."
           },
+          "429": {
+            "description": "The user's daily share of the shared Groq key is used up."
+          },
           "422": {
             "description": "Validation Error",
             "content": {
@@ -2891,7 +2894,7 @@
           "settings"
         ],
         "summary": "Read Secrets",
-        "description": "Which secrets are set in .env. Never their values; they are changed in .env only.",
+        "description": "Which Groq key and mailbox the user's runs use. Never the key or the password.",
         "operationId": "read_secrets_settings_secrets_get",
         "parameters": [
           {
@@ -2917,11 +2920,220 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "type": "array",
-                  "items": {
-                    "$ref": "#/components/schemas/SecretStatus"
-                  },
-                  "title": "Response Read Secrets Settings Secrets Get"
+                  "$ref": "#/components/schemas/SecretsRead"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/settings/secrets/groq": {
+      "put": {
+        "tags": [
+          "settings"
+        ],
+        "summary": "Save Groq Key",
+        "description": "Save the user's own Groq key, encrypted. Their tailoring then uses it instead of the shared one.",
+        "operationId": "save_groq_key_settings_secrets_groq_put",
+        "parameters": [
+          {
+            "name": "apta_session",
+            "in": "cookie",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Apta Session"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/GroqKeyWrite"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SecretsRead"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "SECRETS_KEY is not set in .env, so nothing can be saved."
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      },
+      "delete": {
+        "tags": [
+          "settings"
+        ],
+        "summary": "Remove Groq Key",
+        "operationId": "remove_groq_key_settings_secrets_groq_delete",
+        "parameters": [
+          {
+            "name": "apta_session",
+            "in": "cookie",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Apta Session"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SecretsRead"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/settings/secrets/imap": {
+      "put": {
+        "tags": [
+          "settings"
+        ],
+        "summary": "Save Imap",
+        "description": "Save the user's alerts mailbox (an app password), encrypted. Leave the password out to keep it.",
+        "operationId": "save_imap_settings_secrets_imap_put",
+        "parameters": [
+          {
+            "name": "apta_session",
+            "in": "cookie",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Apta Session"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ImapWrite"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SecretsRead"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "SECRETS_KEY is not set in .env, so nothing can be saved."
+          },
+          "422": {
+            "description": "No password sent and none saved yet."
+          }
+        }
+      },
+      "delete": {
+        "tags": [
+          "settings"
+        ],
+        "summary": "Remove Imap",
+        "operationId": "remove_imap_settings_secrets_imap_delete",
+        "parameters": [
+          {
+            "name": "apta_session",
+            "in": "cookie",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Apta Session"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SecretsRead"
                 }
               }
             }
@@ -2945,7 +3157,7 @@
           "settings"
         ],
         "summary": "Test Groq",
-        "description": "Check GROQ_API_KEY and GROQ_MODEL by looking the model up (uses no tokens).",
+        "description": "Check the user's Groq key (or the shared one) and GROQ_MODEL by looking the model up (uses no tokens).",
         "operationId": "test_groq_settings_test_groq_post",
         "parameters": [
           {
@@ -2995,7 +3207,7 @@
           "settings"
         ],
         "summary": "Test Imap",
-        "description": "Log in to the alerts mailbox and open its label, read-only.",
+        "description": "Log in to the user's alerts mailbox and open its label, read-only.",
         "operationId": "test_imap_settings_test_imap_post",
         "parameters": [
           {
@@ -4769,6 +4981,67 @@
         ],
         "title": "Experience"
       },
+      "GroqKeyStatus": {
+        "properties": {
+          "own_key": {
+            "type": "boolean",
+            "title": "Own Key",
+            "description": "The user saved their own key (never returned)."
+          },
+          "source": {
+            "type": "string",
+            "enum": [
+              "own",
+              "shared",
+              "none"
+            ],
+            "title": "Source",
+            "description": "Which key tailoring uses now."
+          },
+          "daily_tokens": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Daily Tokens",
+            "description": "The user's daily share of the shared key; null = no cap."
+          },
+          "used_24h": {
+            "type": "integer",
+            "title": "Used 24H",
+            "description": "Tokens the user's drafts used in the last 24 hours with that key."
+          }
+        },
+        "type": "object",
+        "required": [
+          "own_key",
+          "source",
+          "daily_tokens",
+          "used_24h"
+        ],
+        "title": "GroqKeyStatus"
+      },
+      "GroqKeyWrite": {
+        "properties": {
+          "api_key": {
+            "type": "string",
+            "maxLength": 200,
+            "minLength": 8,
+            "pattern": "^\\S+$",
+            "title": "Api Key"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "api_key"
+        ],
+        "title": "GroqKeyWrite"
+      },
       "HTTPValidationError": {
         "properties": {
           "detail": {
@@ -4817,6 +5090,91 @@
           "text"
         ],
         "title": "Highlight"
+      },
+      "ImapStatus": {
+        "properties": {
+          "source": {
+            "type": "string",
+            "enum": [
+              "saved",
+              "env",
+              "none"
+            ],
+            "title": "Source",
+            "description": "saved = the user's own; env = .env (admin only)."
+          },
+          "host": {
+            "type": "string",
+            "title": "Host"
+          },
+          "port": {
+            "type": "integer",
+            "title": "Port"
+          },
+          "user": {
+            "type": "string",
+            "title": "User"
+          },
+          "password_set": {
+            "type": "boolean",
+            "title": "Password Set",
+            "description": "The password itself is never returned."
+          }
+        },
+        "type": "object",
+        "required": [
+          "source",
+          "host",
+          "port",
+          "user",
+          "password_set"
+        ],
+        "title": "ImapStatus"
+      },
+      "ImapWrite": {
+        "properties": {
+          "host": {
+            "type": "string",
+            "maxLength": 200,
+            "minLength": 1,
+            "pattern": "^[A-Za-z0-9.-]+$",
+            "title": "Host"
+          },
+          "port": {
+            "type": "integer",
+            "maximum": 65535.0,
+            "minimum": 1.0,
+            "title": "Port",
+            "default": 993
+          },
+          "user": {
+            "type": "string",
+            "maxLength": 200,
+            "minLength": 1,
+            "title": "User"
+          },
+          "password": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 200,
+                "minLength": 1
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Password",
+            "description": "Left out = keep the saved one."
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "host",
+          "user"
+        ],
+        "title": "ImapWrite"
       },
       "IngestRunRead": {
         "properties": {
@@ -6678,29 +7036,27 @@
         "title": "SearchPreview",
         "description": "The last `days` of ingested jobs, rescored with the search preferences sent."
       },
-      "SecretStatus": {
+      "SecretsRead": {
         "properties": {
-          "name": {
-            "type": "string",
-            "title": "Name",
-            "description": "The .env variable."
+          "groq": {
+            "$ref": "#/components/schemas/GroqKeyStatus"
           },
-          "set": {
+          "imap": {
+            "$ref": "#/components/schemas/ImapStatus"
+          },
+          "can_save": {
             "type": "boolean",
-            "title": "Set"
-          },
-          "used_for": {
-            "type": "string",
-            "title": "Used For"
+            "title": "Can Save",
+            "description": "False until SECRETS_KEY is set in .env; nothing can be saved then."
           }
         },
         "type": "object",
         "required": [
-          "name",
-          "set",
-          "used_for"
+          "groq",
+          "imap",
+          "can_save"
         ],
-        "title": "SecretStatus"
+        "title": "SecretsRead"
       },
       "SettingsPatch": {
         "properties": {

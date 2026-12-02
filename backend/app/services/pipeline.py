@@ -113,6 +113,7 @@ async def _save_draft(
         cover_letter=c.cover_letter,
         generation_meta={
             "attempts": result.attempts,
+            "groq_key": get_settings().groq_key_source,  # "own" or "shared", for the daily budgets
             "problems_fixed": result.problems_fixed,
             "usage": {
                 "prompt_tokens": result.prompt_tokens,

@@ -12,7 +12,7 @@ import pytest
 from sqlalchemy import select
 
 from app.core.config import get_settings
-from app.ingest import auto_tailor as auto_tailor_mod
+from app.services import groq_budget
 from app.ingest import runner
 from app.ingest.auto_tailor import auto_tailor
 from app.ingest.scoring import (
@@ -311,6 +311,11 @@ async def test_a_broken_search_file_fails_the_runs_and_queues_nothing(session, f
 
 
 async def queue_three(factory, tmp_path, monkeypatch):
+    # The worker's view: .env only (the cv fixture's request left the test user's overlay behind),
+    # with a Groq key, else auto-tailoring stops before the first job.
+    monkeypatch.setenv("GROQ_API_KEY", "test-key")
+    get_settings.cache_clear()
+    get_settings.apply({}, {})
     write_search(tmp_path, monkeypatch, threshold=50, target_titles=["Backend Engineer"])
     raws = scored_postings()[:2] + [
         posting(4, title="Python Developer", description="<p>Python, FastAPI and Redis.</p>", remote=True,
@@ -353,10 +358,10 @@ async def test_auto_tailor_stops_before_the_daily_token_limit(session, factory, 
     get_settings.cache_clear()
     used = iter([0, 12000])  # after the first job, 12k used + 9k estimate > 20k
 
-    async def tokens(session, now):
+    async def tokens(session, now, **kw):
         return next(used)
 
-    monkeypatch.setattr(auto_tailor_mod, "tokens_last_24h", tokens)
+    monkeypatch.setattr(groq_budget, "tokens_last_24h", tokens)
     fake = FakeLLM(good_output())
     assert len(await auto_tailor(factory, lambda: fake, pause_s=0)) == 1
     assert len(fake.calls) == 1

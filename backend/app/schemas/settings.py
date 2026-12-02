@@ -180,10 +180,40 @@ class SettingsPatch(BaseModel):
     resume: ResumePatch | None = None  # type: ignore[valid-type]
 
 
-class SecretStatus(BaseModel):
-    name: str = Field(description="The .env variable.")
-    set: bool
-    used_for: str
+class GroqKeyStatus(BaseModel):
+    own_key: bool = Field(description="The user saved their own key (never returned).")
+    source: Literal["own", "shared", "none"] = Field(description="Which key tailoring uses now.")
+    daily_tokens: int | None = Field(description="The user's daily share of the shared key; null = no cap.")
+    used_24h: int = Field(description="Tokens the user's drafts used in the last 24 hours with that key.")
+
+
+class ImapStatus(BaseModel):
+    source: Literal["saved", "env", "none"] = Field(description="saved = the user's own; env = .env (admin only).")
+    host: str
+    port: int
+    user: str
+    password_set: bool = Field(description="The password itself is never returned.")
+
+
+class SecretsRead(BaseModel):
+    groq: GroqKeyStatus
+    imap: ImapStatus
+    can_save: bool = Field(description="False until SECRETS_KEY is set in .env; nothing can be saved then.")
+
+
+class GroqKeyWrite(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    api_key: str = Field(min_length=8, max_length=200, pattern=r"^\S+$")
+
+
+class ImapWrite(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    host: str = Field(min_length=1, max_length=200, pattern=r"^[A-Za-z0-9.-]+$")
+    port: int = Field(993, ge=1, le=65535)
+    user: str = Field(min_length=1, max_length=200)
+    password: str | None = Field(None, min_length=1, max_length=200, description="Left out = keep the saved one.")
 
 
 class ConnectionTest(BaseModel):

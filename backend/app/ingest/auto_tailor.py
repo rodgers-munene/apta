@@ -4,10 +4,10 @@ Up to N jobs per local day, so the morning run takes the best of the night's pos
 later runs only top up if fewer than N were found. Only `queued` jobs from ingestion that
 were never tailored qualify, best pre-filter score first. Rejected jobs are never sent to Groq.
 
-Groq's free tier limits tokens per day as well as per minute. Before each job, the tokens
-used by the last 24 hours' drafts plus a cautious estimate for this one must fit under
-GROQ_DAILY_TOKEN_LIMIT, otherwise auto-tailoring stops for this run. Jobs run one at a time,
-a minute apart when GROQ_TPM_LIMIT is set, so they don't trip the per-minute limit either.
+Before each job, app.services.groq_budget checks that it fits: the user's daily share when
+they tailor with the shared key, and GROQ_DAILY_TOKEN_LIMIT for the key's whole day. Otherwise
+auto-tailoring stops for this run. Jobs run one at a time, a minute apart when GROQ_TPM_LIMIT
+is set, so they don't trip the per-minute limit either.
 """
 
 import asyncio
@@ -15,45 +15,16 @@ import logging
 import uuid
 from datetime import datetime, timedelta, timezone
 
-from sqlalchemy import Integer, func, select
+from sqlalchemy import func, select
 
 from app.core.config import get_settings
 from app.models import Job, JobStatus, TailoredDraft
-from app.services import pipeline
+from app.services import groq_budget, pipeline
 from app.services.pipeline import LLMFactory, SessionFactory
 
 log = logging.getLogger(__name__)
 
-# A tailor call plus its repair attempt can take two prompts' worth; without history, assume this.
-DEFAULT_JOB_TOKENS = 9000
 PAUSE_S = 60.0
-
-
-def _usage_tokens():
-    usage = TailoredDraft.generation_meta["usage"]
-    return func.coalesce(usage["prompt_tokens"].astext.cast(Integer), 0) + func.coalesce(
-        usage["completion_tokens"].astext.cast(Integer), 0
-    )
-
-
-async def tokens_last_24h(session, now: datetime) -> int:
-    return int(
-        await session.scalar(
-            select(func.coalesce(func.sum(_usage_tokens()), 0)).where(
-                TailoredDraft.created_at >= now - timedelta(hours=24)
-            )
-        )
-        or 0
-    )
-
-
-async def estimate_job_tokens(session) -> int:
-    """1.5x the average of the last 20 drafts (repairs and longer postings happen), or a default."""
-    recent = (
-        select(_usage_tokens().label("t")).order_by(TailoredDraft.created_at.desc()).limit(20).subquery()
-    )
-    avg = await session.scalar(select(func.avg(recent.c.t)))
-    return max(DEFAULT_JOB_TOKENS, int(float(avg or 0) * 1.5))
 
 
 async def auto_tailor(
@@ -98,14 +69,9 @@ async def auto_tailor(
         if started and pause:
             await asyncio.sleep(pause)
         async with session_factory() as session:
-            if s.groq_daily_token_limit:
-                used, need = await tokens_last_24h(session, now), await estimate_job_tokens(session)
-                if used + need > s.groq_daily_token_limit:
-                    log.info(
-                        "auto-tailor: stopping, %d tokens used in 24 h + ~%d for the next job would pass "
-                        "GROQ_DAILY_TOKEN_LIMIT=%d", used, need, s.groq_daily_token_limit,
-                    )
-                    break
+            if reason := await groq_budget.refusal(session, now, auto=True):
+                log.info("auto-tailor: stopping, %s", reason)
+                break
             job = await session.get(Job, job.id)
             if job is None or job.status is not JobStatus.queued:
                 continue  # changed by hand since the list was read

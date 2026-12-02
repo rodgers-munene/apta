@@ -20,6 +20,14 @@ class Settings(BaseSettings):
     # Groq counts prompt + max_tokens against the per-minute limit (free tier: 8000).
     # Output cap is shrunk per request to fit; 0 disables the check.
     groq_tpm_limit: int = 8000
+    # GROQ_API_KEY is the admin's key. Other users add their own free key in Settings, or tailor
+    # with this one up to this many tokens a day each (0 = they must bring their own).
+    groq_shared_tokens_per_user: int = 50000
+    # Set per user by Apta, not in .env: whose key GROQ_API_KEY is for the signed-in user
+    # ("own" = theirs, saved in Settings; "shared" = the .env key; "none"), and their daily
+    # token cap on the shared key (0 = no cap).
+    groq_key_source: Literal["own", "shared", "none"] = "shared"
+    groq_user_daily_tokens: int = 0
 
     jd_max_chars: int = 6000  # job descriptions are cleaned and cut to this before prompting
     log_level: str = "INFO"
@@ -35,6 +43,9 @@ class Settings(BaseSettings):
     public_api_url: str = "http://localhost:8000"
     public_web_url: str = "http://localhost:3000"
     session_days: int = 30  # how long a sign-in lasts
+    # Encrypts the Groq keys and IMAP logins users save in Settings (any long random string,
+    # e.g. `openssl rand -base64 32`). Changing it makes the saved ones unreadable: re-enter them.
+    secrets_key: str = ""
 
     pdf_storage_dir: str = "storage/pdfs"
     resume_page_size: Literal["A4", "Letter"] = "A4"

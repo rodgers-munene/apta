@@ -11,6 +11,7 @@ import type {
   ApplicationPage,
   ApplicationUpdate,
   CompanyCheckRequest,
+  ImapWrite,
   JobCreate,
   JobListItem,
   JobPage,
@@ -312,6 +313,26 @@ export function useSaveSettings() {
       qc.setQueryData(keys.settings, data);
       void qc.invalidateQueries({ queryKey: ["settings", "search-preview"] });
       return qc.invalidateQueries({ queryKey: keys.ingestSources });
+    },
+  });
+}
+
+/** Save or remove the user's own Groq key or alerts mailbox; the response never holds them. */
+export function useSaveSecret() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: (
+      a:
+        { kind: "groq"; api_key: string } | { kind: "imap"; body: ImapWrite } | { kind: "groq" | "imap"; remove: true },
+    ) => {
+      if ("remove" in a)
+        return unwrap(client.DELETE(a.kind === "groq" ? "/settings/secrets/groq" : "/settings/secrets/imap"));
+      if (a.kind === "groq") return unwrap(client.PUT("/settings/secrets/groq", { body: { api_key: a.api_key } }));
+      return unwrap(client.PUT("/settings/secrets/imap", { body: a.body }));
+    },
+    meta: { inlineError: true },
+    onSuccess: (data) => {
+      qc.setQueryData(keys.secrets, data);
     },
   });
 }

@@ -33,6 +33,8 @@ setkey() { if grep -q "^$1=" .env; then sed -i "s|^$1=.*|$1=$2|" .env; else echo
 setkey PUBLIC_API_URL "https://$2:8443"
 setkey PUBLIC_WEB_URL "https://$2"
 setkey CORS_ORIGINS "https://$2"
+# Encrypts the keys and passwords users save in Settings; made once, kept across deploys.
+grep -q "^SECRETS_KEY=." .env || setkey SECRETS_KEY "$(openssl rand -hex 32)"
 for k in GOOGLE_CLIENT_ID GOOGLE_CLIENT_SECRET ADMIN_EMAIL; do
   grep -q "^$k=." .env || echo "note: $k is empty in ~/apta/.env, so nobody can sign in (docs/HOSTING.md, Sign-in)" >&2
 done

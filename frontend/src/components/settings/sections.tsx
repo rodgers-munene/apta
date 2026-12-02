@@ -9,10 +9,11 @@ import {
   useIngestRuns,
   useIngestSources,
   useSearchPreview,
+  useSaveSecret,
   useSecrets,
   useTestConnection,
 } from "@/lib/queries";
-import type { CompanyBoard, CompanyCheck, components, ConnectionTest, SearchPrefs } from "@/lib/types";
+import type { CompanyBoard, CompanyCheck, components, ConnectionTest, SearchPrefs, SecretsRead } from "@/lib/types";
 
 import { Checkbox, Field, inputCls, ListInput, NumberInput, Section, TextInput, useField, useForm } from "./form";
 
@@ -714,42 +715,167 @@ export function ConnectionsSection() {
   return (
     <Section
       title="Connections"
-      intro="Secrets live in .env only and are never shown here. Change them there and restart the containers."
+      intro="Your own Groq key and alerts mailbox. They are stored encrypted and never shown again, only whether they are set."
     >
-      <div className="py-2">
-        {secrets.isPending ? (
-          <p className="text-xs text-fg-muted">
-            <Spinner className="mr-1.5" />
-            Loading…
-          </p>
-        ) : secrets.isError ? (
-          <p className="text-xs text-danger">Couldn&apos;t load: {secrets.error.message}</p>
-        ) : (
-          <Table>
-            <THead>
-              <tr>
-                <Th>Variable</Th>
-                <Th>Status</Th>
-                <Th className="w-full">Used for</Th>
-              </tr>
-            </THead>
-            <TBody>
-              {secrets.data.map((s) => (
-                <Tr key={s.name} data-secret={s.name}>
-                  <Td className="font-mono text-xs">{s.name}</Td>
-                  <Td className={cn("text-xs whitespace-nowrap", s.set ? "text-ok" : "text-danger")}>
-                    {s.set ? "set" : "not set"}
-                  </Td>
-                  <Td className="text-xs text-fg-muted">{s.used_for}</Td>
-                </Tr>
-              ))}
-            </TBody>
-          </Table>
-        )}
-      </div>
-      <ConnectionTestRow which="groq" label="Groq" hint="Looks the model up with GROQ_API_KEY. Uses no tokens." />
-      <ConnectionTestRow which="imap" label="Alerts mailbox" hint="Logs in and opens the label, read-only." />
+      {secrets.isPending ? (
+        <p className="py-2 text-xs text-fg-muted">
+          <Spinner className="mr-1.5" />
+          Loading…
+        </p>
+      ) : secrets.isError ? (
+        <p className="py-2 text-xs text-danger">Couldn&apos;t load: {secrets.error.message}</p>
+      ) : (
+        <>
+          {!secrets.data.can_save && (
+            <p className="py-2 text-xs text-danger">
+              Saving is off until SECRETS_KEY is set in the server&apos;s .env (ask whoever runs Apta).
+            </p>
+          )}
+          <GroqKey s={secrets.data} />
+          <Mailbox s={secrets.data} />
+        </>
+      )}
     </Section>
+  );
+}
+
+function groqStatus(g: SecretsRead["groq"]): string {
+  const used = `${g.used_24h.toLocaleString()} tokens used in the last 24 hours`;
+  if (g.source === "own") return `Using your own key; ${used}.`;
+  if (g.source === "none") return "No key: tailoring won't work until you add one.";
+  if (g.daily_tokens) return `Using Apta's shared key: ${used} of your ${g.daily_tokens.toLocaleString()} a day.`;
+  return `Using the key in .env; ${used}.`;
+}
+
+function GroqKey({ s }: { s: SecretsRead }) {
+  const save = useSaveSecret();
+  const [key, setKey] = useState("");
+  return (
+    <div className="space-y-2 border-b border-border py-3" data-testid="groq-key">
+      <p className="font-medium">Groq</p>
+      <p role="note" className={cn("text-xs", s.groq.source === "none" ? "text-danger" : "text-fg-muted")}>
+        {groqStatus(s.groq)}
+      </p>
+      <form
+        className="flex flex-wrap items-center gap-2"
+        onSubmit={(e) => {
+          e.preventDefault();
+          save.mutate({ kind: "groq", api_key: key.trim() }, { onSuccess: () => setKey("") });
+        }}
+      >
+        <label className="sr-only" htmlFor="groq-key">
+          Your Groq API key
+        </label>
+        <input
+          id="groq-key"
+          type="password"
+          autoComplete="off"
+          placeholder={s.groq.own_key ? "Saved; type a new one to replace it" : "gsk_… (free at console.groq.com/keys)"}
+          className={cn(inputCls, "w-80")}
+          value={key}
+          onChange={(e) => setKey(e.target.value)}
+        />
+        <Button size="sm" type="submit" disabled={!s.can_save || key.trim().length < 8 || save.isPending}>
+          Save key
+        </Button>
+        {s.groq.own_key && (
+          <Button
+            size="sm"
+            variant="ghost"
+            disabled={save.isPending}
+            onClick={() => save.mutate({ kind: "groq", remove: true })}
+          >
+            Remove my key
+          </Button>
+        )}
+      </form>
+      {save.isError && <p className="text-xs text-danger">{save.error.message}</p>}
+      <ConnectionTestRow which="groq" label="Groq" hint="Looks the model up with your key. Uses no tokens." />
+    </div>
+  );
+}
+
+function Mailbox({ s }: { s: SecretsRead }) {
+  const save = useSaveSecret();
+  const saved = s.imap.source === "saved";
+  const [form, setForm] = useState({
+    host: saved ? s.imap.host : "imap.gmail.com",
+    port: saved ? s.imap.port : 993,
+    user: saved ? s.imap.user : "",
+    password: "",
+  });
+  const set = (k: keyof typeof form) => (e: React.ChangeEvent<HTMLInputElement>) =>
+    setForm((f) => ({ ...f, [k]: k === "port" ? Number(e.target.value) : e.target.value }));
+  const status =
+    s.imap.source === "saved"
+      ? `Reading ${s.imap.user} on ${s.imap.host}.`
+      : s.imap.source === "env"
+        ? `Reading ${s.imap.user} on ${s.imap.host} (from .env).`
+        : "Not set up: the alerts source finds nothing until you add a mailbox.";
+  const needsPassword = !saved && !form.password;
+  return (
+    <div className="space-y-2 py-3" data-testid="mailbox">
+      <p className="font-medium">Alerts mailbox</p>
+      <p role="note" className="text-xs text-fg-muted">
+        {status} Use a mailbox that receives your job alert emails, with an app password, and a label for them (Alerts,
+        below).
+      </p>
+      <form
+        className="grid max-w-xl grid-cols-[8rem_1fr] items-center gap-2 text-xs"
+        onSubmit={(e) => {
+          e.preventDefault();
+          save.mutate(
+            { kind: "imap", body: { ...form, password: form.password || null } },
+            { onSuccess: () => setForm((f) => ({ ...f, password: "" })) },
+          );
+        }}
+      >
+        <label htmlFor="imap-host">IMAP host</label>
+        <input id="imap-host" className={cn(inputCls, "w-64")} value={form.host} onChange={set("host")} />
+        <label htmlFor="imap-port">Port</label>
+        <input id="imap-port" type="number" className={cn(inputCls, "w-24")} value={form.port} onChange={set("port")} />
+        <label htmlFor="imap-user">Login</label>
+        <input
+          id="imap-user"
+          autoComplete="off"
+          className={cn(inputCls, "w-64")}
+          value={form.user}
+          onChange={set("user")}
+        />
+        <label htmlFor="imap-password">App password</label>
+        <input
+          id="imap-password"
+          type="password"
+          autoComplete="new-password"
+          placeholder={saved && s.imap.password_set ? "Saved; leave empty to keep it" : ""}
+          className={cn(inputCls, "w-64")}
+          value={form.password}
+          onChange={set("password")}
+        />
+        <span />
+        <div className="flex gap-2">
+          <Button
+            size="sm"
+            type="submit"
+            disabled={!s.can_save || !form.host || !form.user || needsPassword || save.isPending}
+          >
+            Save mailbox
+          </Button>
+          {saved && (
+            <Button
+              size="sm"
+              variant="ghost"
+              disabled={save.isPending}
+              onClick={() => save.mutate({ kind: "imap", remove: true })}
+            >
+              Remove
+            </Button>
+          )}
+        </div>
+      </form>
+      {save.isError && <p className="text-xs text-danger">{save.error.message}</p>}
+      <ConnectionTestRow which="imap" label="Alerts mailbox" hint="Logs in and opens the label, read-only." />
+    </div>
   );
 }
 

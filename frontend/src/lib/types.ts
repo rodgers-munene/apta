@@ -74,6 +74,8 @@ export type CompanyBoard = Schemas["CompanyBoard"];
 export type CompanyCheck = Schemas["CompanyCheck"];
 export type CompanyCheckRequest = Schemas["CompanyCheckRequest"];
 export type ConnectionTest = Schemas["ConnectionTest"];
+export type SecretsRead = Schemas["SecretsRead"];
+export type ImapWrite = Schemas["ImapWrite"];
 
 // Accounts
 export type User = Schemas["UserRead"];

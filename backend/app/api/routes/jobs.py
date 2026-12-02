@@ -1,5 +1,5 @@
 import uuid
-from datetime import date
+from datetime import date, datetime, timezone
 
 from fastapi import APIRouter, BackgroundTasks, Depends, HTTPException, Query, Response, status
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -23,7 +23,7 @@ from app.schemas.job import (
 )
 from app.services import drafts as draft_service
 from app.services import jobs as job_service
-from app.services import pipeline
+from app.services import groq_budget, pipeline
 from app.services.jobs import JobConflict, JobRow
 
 router = APIRouter(prefix="/jobs", tags=["jobs"])
@@ -145,7 +145,10 @@ async def update_job(
     "/{job_id}/tailor",
     response_model=JobRead,
     status_code=status.HTTP_202_ACCEPTED,
-    responses={409: {"description": "Job is not in a tailorable state, or no active CV."}},
+    responses={
+        409: {"description": "Job is not in a tailorable state, or no active CV."},
+        429: {"description": "The user's daily share of the shared Groq key is used up."},
+    },
 )
 async def tailor_job(
     job_id: uuid.UUID,
@@ -158,6 +161,8 @@ async def tailor_job(
     """Start (or redo) tailoring. Returns at once with the job in `analyzing`;
     poll the job until it is `in_review` or `failed`."""
     row = await _row_or_404(session, job_id)
+    if reason := await groq_budget.refusal(session, datetime.now(timezone.utc), auto=False):
+        raise HTTPException(status.HTTP_429_TOO_MANY_REQUESTS, reason)
     try:
         cv_id = await pipeline.claim(session, row.job)
     except (JobConflict, pipeline.NoActiveCV) as e:

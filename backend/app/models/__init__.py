@@ -7,5 +7,6 @@ from app.models.ingest_run import IngestRun
 from app.models.job import Job, JobStatus, RemoteScope
 from app.models.master_cv import MasterCV
 from app.models.user import User, UserSession
+from app.models.user_secret import UserSecret
 
-__all__ = ["Base", "MasterCV", "Job", "JobStatus", "RemoteScope", "TailoredDraft", "DraftStatus", "IngestRun", "AlertEmail", "AppSetting", "Application", "ApplicationEvent", "ApplicationStatus", "User", "UserSession"]
+__all__ = ["Base", "MasterCV", "Job", "JobStatus", "RemoteScope", "TailoredDraft", "DraftStatus", "IngestRun", "AlertEmail", "AppSetting", "Application", "ApplicationEvent", "ApplicationStatus", "User", "UserSession", "UserSecret"]

@@ -78,11 +78,17 @@ function apply(s: SettingsRead, patch: SettingsPatch): SettingsRead {
   return next;
 }
 
-type Mock = { patches: SettingsPatch[]; previews: unknown[]; checks: unknown[] };
+type Mock = { patches: SettingsPatch[]; previews: unknown[]; checks: unknown[]; secrets: unknown[] };
+
+const SECRETS = {
+  groq: { own_key: false, source: "shared", daily_tokens: 50000, used_24h: 1200 },
+  imap: { source: "none", host: "", port: 993, user: "", password_set: false },
+  can_save: true,
+};
 
 async function settingsApi(page: Page, extra: Record<string, Reply | ((r: never) => Reply)> = {}): Promise<Mock> {
   let state = initial();
-  const m: Mock = { patches: [], previews: [], checks: [] };
+  const m: Mock = { patches: [], previews: [], checks: [], secrets: [] };
   await mockApi(page, {
     "GET /settings": () => ({ json: state }),
     "PATCH /settings": (route) => {
@@ -124,17 +130,21 @@ async function settingsApi(page: Page, extra: Record<string, Reply | ((r: never)
       m.checks.push(route.request().postDataJSON());
       return { json: { ok: true, jobs: 12, company: "ZZ Fixture Corp", detail: "Found the board: 12 job(s) listed." } };
     },
-    "GET /settings/secrets": {
-      json: [
-        { name: "GROQ_API_KEY", set: true, used_for: "Tailoring with Groq" },
-        { name: "ALERTS_IMAP_PASSWORD", set: false, used_for: "Alert emails" },
-      ],
+    "GET /settings/secrets": { json: SECRETS },
+    "PUT /settings/secrets/groq": (route) => {
+      m.secrets.push(route.request().postDataJSON());
+      return { json: { ...SECRETS, groq: { ...SECRETS.groq, own_key: true, source: "own", daily_tokens: null } } };
+    },
+    "PUT /settings/secrets/imap": (route) => {
+      m.secrets.push(route.request().postDataJSON());
+      const imap = { source: "saved", host: "imap.zz.example", port: 993, user: "zz@example.com", password_set: true };
+      return { json: { ...SECRETS, imap } };
     },
     "POST /settings/test/groq": {
       json: { ok: true, detail: "Connected. Model zz-model is available.", latency_ms: 120 },
     },
     "POST /settings/test/imap": {
-      json: { ok: false, detail: "Alerts aren't configured: set ALERTS_IMAP_PASSWORD.", latency_ms: 0 },
+      json: { ok: false, detail: "No alerts mailbox: add one in Settings, Connections.", latency_ms: 0 },
     },
     ...(extra as Record<string, Reply>),
   });
@@ -378,15 +388,36 @@ test.describe("settings", () => {
     expect(asked).toBe(true);
   });
 
-  test("connections: secret status and tests", async ({ page }) => {
-    await settingsApi(page);
+  test("connections: own key and mailbox, never shown back", async ({ page }) => {
+    const m = await settingsApi(page);
     await open(page, "connections");
-    await expect(page.locator('tr[data-secret="GROQ_API_KEY"]')).toContainText("set");
-    await expect(page.locator('tr[data-secret="ALERTS_IMAP_PASSWORD"]')).toContainText("not set");
+    await expect(page.getByTestId("groq-key").getByRole("note")).toContainText(
+      "Apta's shared key: 1,200 tokens used in the last 24 hours of your 50,000 a day",
+    );
+    await expect(page.getByTestId("mailbox").getByRole("note")).toContainText("Not set up");
+
+    await page.getByLabel("Your Groq API key").fill("gsk_zz_fixture_key");
+    await page.getByRole("button", { name: "Save key" }).click();
+    await expect(page.getByTestId("groq-key").getByRole("note")).toContainText("Using your own key");
+    await expect(page.getByLabel("Your Groq API key")).toHaveValue("");
+    await expect(page.getByRole("button", { name: "Remove my key" })).toBeVisible();
+
+    const save = page.getByRole("button", { name: "Save mailbox" });
+    await page.getByLabel("Login").fill("zz@example.com");
+    await expect(save).toBeDisabled(); // the first time needs the password
+    await page.getByLabel("App password").fill("zz-fixture-pass");
+    await save.click();
+    await expect(page.getByTestId("mailbox").getByRole("note")).toContainText("Reading zz@example.com");
+    await expect(page.getByLabel("App password")).toHaveValue("");
+    expect(m.secrets).toEqual([
+      { api_key: "gsk_zz_fixture_key" },
+      { host: "imap.gmail.com", port: 993, user: "zz@example.com", password: "zz-fixture-pass" },
+    ]);
+
     await page.getByRole("button", { name: "Test Groq" }).click();
     await expect(page.getByTestId("test-groq").getByRole("status")).toContainText("Model zz-model is available");
     await page.getByRole("button", { name: "Test Alerts mailbox" }).click();
-    await expect(page.getByTestId("test-imap").getByRole("status")).toContainText("set ALERTS_IMAP_PASSWORD");
+    await expect(page.getByTestId("test-imap").getByRole("status")).toContainText("No alerts mailbox");
   });
 
   test("settings fail to load", async ({ page }) => {

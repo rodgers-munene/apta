@@ -45,7 +45,7 @@ class _Read:
 def mailbox_from_settings() -> Mailbox:
     s = get_settings()
     if not (s.alerts_imap_host and s.alerts_imap_user and s.alerts_imap_password):
-        raise AlertsNotConfigured("set ALERTS_IMAP_HOST, ALERTS_IMAP_USER and ALERTS_IMAP_PASSWORD in .env")
+        raise AlertsNotConfigured("no alerts mailbox: add one in Settings, Connections")
     return Mailbox(s.alerts_imap_host, s.alerts_imap_user, s.alerts_imap_password,
                    s.alerts_imap_label or DEFAULT_LABEL, port=s.alerts_imap_port)
 

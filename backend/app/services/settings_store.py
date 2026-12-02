@@ -2,8 +2,9 @@
 
 Each value is the user's saved one, else .env, else the default; search preferences and
 companies are the saved document, else (for the admin only) search.json / companies.json,
-else empty. Resetting deletes the saved row. Secrets (GROQ_API_KEY, the IMAP login) stay in
-.env and are never stored or returned.
+else empty. Resetting deletes the saved row. Each user's Groq key and IMAP login are saved
+encrypted in their own table (app.services.secrets) and laid over the same way, but never
+returned.
 
 `refresh` reads the session owner's rows and lays them over get_settings() for the current
 context. The API refreshes on every signed-in request, ingest runs before they start, and the
@@ -14,7 +15,7 @@ import logging
 from datetime import datetime
 from typing import Any
 
-from pydantic import BaseModel, ValidationError
+from pydantic import BaseModel, PrivateAttr, ValidationError
 from sqlalchemy import delete, func, select
 from sqlalchemy.dialects.postgresql import insert
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -24,6 +25,7 @@ from app.ingest.scoring import SearchFileError, SearchPrefs, load_prefs, search_
 from app.ingest.sources.companies import Companies, CompaniesFileError, companies_file, read_companies_file
 from app.db.owner import own, owner_of
 from app.models import AppSetting, User
+from app.services import secrets
 from app.schemas.settings import (
     DOCUMENTS,
     ENV_FIELDS,
@@ -45,6 +47,7 @@ class Saved(BaseModel):
     updated_at: dict[str, datetime]
     warnings: list[str]
     files: bool = True  # search.json / companies.json are this user's fallback (the admin's only)
+    _secret_fields: dict[str, Any] = PrivateAttr(default_factory=dict)  # never serialized
 
 
 def _is_list(model: type[BaseModel], field: str) -> bool:
@@ -88,6 +91,7 @@ async def load(session: AsyncSession) -> Saved:
             msg = f"saved {row.key} is ignored: {e}".splitlines()[0]
             log.warning("settings: %s", msg)
             saved.warnings.append(msg)
+    saved._secret_fields = secrets.overlay(await secrets.load(session), is_admin=bool(user and user.is_admin))
     return saved
 
 
@@ -100,7 +104,7 @@ def apply(saved: Saved) -> None:
         else:
             group, _, field = key.partition(".")
             fields[ENV_FIELDS[group][field]] = _to_env(group, field, value)
-    get_settings.apply(fields, docs, files=saved.files)
+    get_settings.apply({**fields, **saved._secret_fields}, docs, files=saved.files)
 
 
 async def refresh(session: AsyncSession) -> Saved:

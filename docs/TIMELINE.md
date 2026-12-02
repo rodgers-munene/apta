@@ -502,7 +502,7 @@ Goal: a job's story continues after you approve it, and the pre-filter is tuned 
 
 ## Week 7: Accounts and several users (Phase 7)
 
-Goal: Apta can run other people's job searches next to yours, each person seeing only their own. Since Day 29 it has a login, and since Day 30 each user has their own data. The worker and the secrets are still single-user until Day 31.
+Goal: Apta can run other people's job searches next to yours, each person seeing only their own. Since Day 29 it has a login, and since Day 30 each user has their own data. Since Day 31 the worker runs every user on their own schedule, with their own Groq key and mailbox.
 
 ### Day 29: Accounts and sign-in (done, 2026-12-02)
 - `users` table and sign-in that suits non-technical people: Google sign-in, or a one-time code sent by email. No passwords to manage.
@@ -531,11 +531,17 @@ Goal: Apta can run other people's job searches next to yours, each person seeing
   - Scripts and the worker act as one user: `APTA_USER`, else `ADMIN_EMAIL` (Day 31 runs the worker for everyone).
 - Verified: 5 new tests in `tests/test_owner.py`: user B gets 404 for user A's job, drafts, application, CV and every PDF by id, and can't change or delete them; both users can add the same posting and each gets CV v1; saved settings don't cross; a session without an owner raises; removing B removes B's rows and PDFs. All 369 backend tests pass (in the api container, with WeasyPrint). The migration on the local database gave all 610 jobs, 14 drafts, 208 alert emails and 28 runs to the admin; `alembic check` finds no drift.
 
-### Day 31: Each user's ingestion and secrets
+### Day 31: Each user's ingestion and secrets (done, 2026-12-02)
 - The worker runs each user's sources and search preferences, deduplicating per user.
 - Groq: each user adds their own free key, or uses a shared key with a per-user daily token budget.
 - Alert inbox (IMAP) settings per user, with the password encrypted at rest (key from `.env`). Secrets are never sent back to the browser.
 - **Done when:** two users each get their own queue on schedule, and one user's Groq or IMAP failure doesn't stop the other's run.
+- Done:
+  - The worker (`app/ingest/worker.py`) gives every user their own loop: once a minute it reads that user's settings, and when one of their slots comes it runs their sources and auto-tailors with their key. Users invited later get a loop within a minute; removed ones lose it. Runs take turns, so job boards and the shared key see one client at a time. Any failure is logged under that user's email and stays in their loop.
+  - Table `user_secrets`: each user's Groq key and IMAP host, port, login and app password, encrypted with Fernet under `SECRETS_KEY` from `.env` (new; the deploy script makes one on the server). `PUT`/`DELETE /settings/secrets/groq` and `/settings/secrets/imap`; `GET /settings/secrets` returns which key is in use, tokens used and the mailbox host and login, never the key or password. Saving without `SECRETS_KEY` is refused (503).
+  - Whose key: a user's own, else `GROQ_API_KEY` (the admin's), which others may use up to `GROQ_SHARED_TOKENS_PER_USER` tokens a day (default 50,000). Drafts record which key made them, so the share counts only shared-key tokens. Past it, tailoring by hand returns 429 and auto-tailoring stops. `GROQ_DAILY_TOKEN_LIMIT` for the shared key counts everyone's drafts with it. `ALERTS_IMAP_*` in `.env` is the admin's mailbox only.
+  - Settings, Connections: a Groq key field and a mailbox form (the password is kept when left empty), with the existing Test buttons, now testing the user's own.
+- Verified: 6 new tests in `tests/test_user_secrets.py`: encryption round trip; keys and passwords are stored encrypted and appear in no response; nothing saved without `SECRETS_KEY`; which key and mailbox the admin and another user get; the shared-key share stops manual tailoring (429) until the user adds a key; and two users on schedule each get their own queue while the other user's revoked key and missing mailbox fail only their own run and job. Full suite in the API container: 375 passed, 1 skipped. Browser test for the Connections forms; all 14 settings tests pass. A worker turn against the local database read the admin's saved schedule and sources.
 
 ### Day 32: Onboarding without JSON
 - Upload a CV as PDF or Word. Groq turns it into the master CV, which the user checks in the existing form before saving.

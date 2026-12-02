@@ -776,12 +776,54 @@ export interface paths {
         };
         /**
          * Read Secrets
-         * @description Which secrets are set in .env. Never their values; they are changed in .env only.
+         * @description Which Groq key and mailbox the user's runs use. Never the key or the password.
          */
         get: operations["read_secrets_settings_secrets_get"];
         put?: never;
         post?: never;
         delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/settings/secrets/groq": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /**
+         * Save Groq Key
+         * @description Save the user's own Groq key, encrypted. Their tailoring then uses it instead of the shared one.
+         */
+        put: operations["save_groq_key_settings_secrets_groq_put"];
+        post?: never;
+        /** Remove Groq Key */
+        delete: operations["remove_groq_key_settings_secrets_groq_delete"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/settings/secrets/imap": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /**
+         * Save Imap
+         * @description Save the user's alerts mailbox (an app password), encrypted. Leave the password out to keep it.
+         */
+        put: operations["save_imap_settings_secrets_imap_put"];
+        post?: never;
+        /** Remove Imap */
+        delete: operations["remove_imap_settings_secrets_imap_delete"];
         options?: never;
         head?: never;
         patch?: never;
@@ -798,7 +840,7 @@ export interface paths {
         put?: never;
         /**
          * Test Groq
-         * @description Check GROQ_API_KEY and GROQ_MODEL by looking the model up (uses no tokens).
+         * @description Check the user's Groq key (or the shared one) and GROQ_MODEL by looking the model up (uses no tokens).
          */
         post: operations["test_groq_settings_test_groq_post"];
         delete?: never;
@@ -818,7 +860,7 @@ export interface paths {
         put?: never;
         /**
          * Test Imap
-         * @description Log in to the alerts mailbox and open its label, read-only.
+         * @description Log in to the user's alerts mailbox and open its label, read-only.
          */
         post: operations["test_imap_settings_test_imap_post"];
         delete?: never;
@@ -1540,6 +1582,35 @@ export interface components {
              */
             highlights: components["schemas"]["Highlight"][];
         };
+        /** GroqKeyStatus */
+        GroqKeyStatus: {
+            /**
+             * Own Key
+             * @description The user saved their own key (never returned).
+             */
+            own_key: boolean;
+            /**
+             * Source
+             * @description Which key tailoring uses now.
+             * @enum {string}
+             */
+            source: "own" | "shared" | "none";
+            /**
+             * Daily Tokens
+             * @description The user's daily share of the shared key; null = no cap.
+             */
+            daily_tokens: number | null;
+            /**
+             * Used 24H
+             * @description Tokens the user's drafts used in the last 24 hours with that key.
+             */
+            used_24h: number;
+        };
+        /** GroqKeyWrite */
+        GroqKeyWrite: {
+            /** Api Key */
+            api_key: string;
+        };
         /** HTTPValidationError */
         HTTPValidationError: {
             /** Detail */
@@ -1561,6 +1632,43 @@ export interface components {
              * @default []
              */
             keywords: string[];
+        };
+        /** ImapStatus */
+        ImapStatus: {
+            /**
+             * Source
+             * @description saved = the user's own; env = .env (admin only).
+             * @enum {string}
+             */
+            source: "saved" | "env" | "none";
+            /** Host */
+            host: string;
+            /** Port */
+            port: number;
+            /** User */
+            user: string;
+            /**
+             * Password Set
+             * @description The password itself is never returned.
+             */
+            password_set: boolean;
+        };
+        /** ImapWrite */
+        ImapWrite: {
+            /** Host */
+            host: string;
+            /**
+             * Port
+             * @default 993
+             */
+            port: number;
+            /** User */
+            user: string;
+            /**
+             * Password
+             * @description Left out = keep the saved one.
+             */
+            password?: string | null;
         };
         /** IngestRunRead */
         IngestRunRead: {
@@ -2335,17 +2443,15 @@ export interface components {
              */
             scores: number[];
         };
-        /** SecretStatus */
-        SecretStatus: {
+        /** SecretsRead */
+        SecretsRead: {
+            groq: components["schemas"]["GroqKeyStatus"];
+            imap: components["schemas"]["ImapStatus"];
             /**
-             * Name
-             * @description The .env variable.
+             * Can Save
+             * @description False until SECRETS_KEY is set in .env; nothing can be saved then.
              */
-            name: string;
-            /** Set */
-            set: boolean;
-            /** Used For */
-            used_for: string;
+            can_save: boolean;
         };
         /**
          * SettingsPatch
@@ -3374,6 +3480,13 @@ export interface operations {
                     "application/json": components["schemas"]["HTTPValidationError"];
                 };
             };
+            /** @description The user's daily share of the shared Groq key is used up. */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
         };
     };
     get_draft_drafts__draft_id__get: {
@@ -4134,7 +4247,151 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["SecretStatus"][];
+                    "application/json": components["schemas"]["SecretsRead"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    save_groq_key_settings_secrets_groq_put: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: {
+                apta_session?: string | null;
+            };
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["GroqKeyWrite"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SecretsRead"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+            /** @description SECRETS_KEY is not set in .env, so nothing can be saved. */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    remove_groq_key_settings_secrets_groq_delete: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: {
+                apta_session?: string | null;
+            };
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SecretsRead"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    save_imap_settings_secrets_imap_put: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: {
+                apta_session?: string | null;
+            };
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ImapWrite"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SecretsRead"];
+                };
+            };
+            /** @description No password sent and none saved yet. */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description SECRETS_KEY is not set in .env, so nothing can be saved. */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    remove_imap_settings_secrets_imap_delete: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: {
+                apta_session?: string | null;
+            };
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SecretsRead"];
                 };
             };
             /** @description Validation Error */

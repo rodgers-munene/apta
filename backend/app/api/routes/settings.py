@@ -6,7 +6,7 @@ from collections.abc import AsyncIterator
 
 import groq
 import httpx
-from fastapi import APIRouter, Depends, Query
+from fastapi import APIRouter, Depends, HTTPException, Query, status
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -26,12 +26,16 @@ from app.schemas.settings import (
     ScheduledRun,
     ScheduleRead,
     SearchPreview,
-    SecretStatus,
+    GroqKeyStatus,
+    GroqKeyWrite,
+    ImapStatus,
+    ImapWrite,
+    SecretsRead,
     SettingsPatch,
     SettingsRead,
 )
 from app.services import master_cv as cv_service
-from app.services import settings_store
+from app.services import groq_budget, secrets, settings_store
 
 router = APIRouter(prefix="/settings", tags=["settings"])
 
@@ -55,16 +59,82 @@ async def update_settings(patch: SettingsPatch, session: AsyncSession = Depends(
     return await settings_store.update(session, patch)
 
 
-@router.get("/secrets", response_model=list[SecretStatus])
-async def read_secrets() -> list[SecretStatus]:
-    """Which secrets are set in .env. Never their values; they are changed in .env only."""
+async def _secrets_read(session: AsyncSession) -> SecretsRead:
+    await settings_store.refresh(session)
     s = get_settings()
-    return [
-        SecretStatus(name="GROQ_API_KEY", set=bool(s.groq_api_key), used_for="Tailoring with Groq"),
-        SecretStatus(name="ALERTS_IMAP_HOST", set=bool(s.alerts_imap_host), used_for="Alert emails"),
-        SecretStatus(name="ALERTS_IMAP_USER", set=bool(s.alerts_imap_user), used_for="Alert emails"),
-        SecretStatus(name="ALERTS_IMAP_PASSWORD", set=bool(s.alerts_imap_password), used_for="Alert emails"),
-    ]
+    saved = await secrets.load(session)
+    used = await groq_budget.tokens_last_24h(
+        session, datetime.now(timezone.utc), key="own" if s.groq_key_source == "own" else "shared"
+    )
+    if secrets.has_imap(saved):
+        imap_source = "saved"
+    elif s.alerts_imap_host and s.alerts_imap_user and s.alerts_imap_password:
+        imap_source = "env"
+    else:
+        imap_source = "none"
+    return SecretsRead(
+        groq=GroqKeyStatus(
+            own_key=bool(saved.get("groq_api_key")), source=s.groq_key_source,
+            daily_tokens=s.groq_user_daily_tokens or None, used_24h=used,
+        ),
+        imap=ImapStatus(
+            source=imap_source, host=s.alerts_imap_host, port=s.alerts_imap_port, user=s.alerts_imap_user,
+            password_set=bool(s.alerts_imap_password),
+        ),
+        can_save=secrets.can_save(),
+    )
+
+
+_SAVE_ERRORS = {503: {"description": "SECRETS_KEY is not set in .env, so nothing can be saved."}}
+
+
+def _need_key() -> None:
+    if not secrets.can_save():
+        raise HTTPException(status.HTTP_503_SERVICE_UNAVAILABLE, "Set SECRETS_KEY in .env first (any long random string).")
+
+
+@router.get("/secrets", response_model=SecretsRead)
+async def read_secrets(session: AsyncSession = Depends(get_session)) -> SecretsRead:
+    """Which Groq key and mailbox the user's runs use. Never the key or the password."""
+    return await _secrets_read(session)
+
+
+@router.put("/secrets/groq", response_model=SecretsRead, responses=_SAVE_ERRORS)
+async def save_groq_key(payload: GroqKeyWrite, session: AsyncSession = Depends(get_session)) -> SecretsRead:
+    """Save the user's own Groq key, encrypted. Their tailoring then uses it instead of the shared one."""
+    _need_key()
+    await secrets.put(session, {"groq_api_key": payload.api_key.strip()})
+    return await _secrets_read(session)
+
+
+@router.delete("/secrets/groq", response_model=SecretsRead)
+async def remove_groq_key(session: AsyncSession = Depends(get_session)) -> SecretsRead:
+    await secrets.remove(session, secrets.GROQ)
+    return await _secrets_read(session)
+
+
+@router.put(
+    "/secrets/imap",
+    response_model=SecretsRead,
+    responses={**_SAVE_ERRORS, 422: {"description": "No password sent and none saved yet."}},
+)
+async def save_imap(payload: ImapWrite, session: AsyncSession = Depends(get_session)) -> SecretsRead:
+    """Save the user's alerts mailbox (an app password), encrypted. Leave the password out to keep it."""
+    _need_key()
+    password = payload.password or (await secrets.load(session)).get("alerts_imap_password")
+    if not password:
+        raise HTTPException(status.HTTP_422_UNPROCESSABLE_ENTITY, "The password is needed the first time.")
+    await secrets.put(session, {
+        "alerts_imap_host": payload.host.strip(), "alerts_imap_port": str(payload.port),
+        "alerts_imap_user": payload.user.strip(), "alerts_imap_password": password,
+    })
+    return await _secrets_read(session)
+
+
+@router.delete("/secrets/imap", response_model=SecretsRead)
+async def remove_imap(session: AsyncSession = Depends(get_session)) -> SecretsRead:
+    await secrets.remove(session, secrets.IMAP)
+    return await _secrets_read(session)
 
 
 def _scrub(text: str, *secrets: str) -> str:
@@ -76,10 +146,10 @@ def _scrub(text: str, *secrets: str) -> str:
 
 @router.post("/test/groq", response_model=ConnectionTest)
 async def test_groq() -> ConnectionTest:
-    """Check GROQ_API_KEY and GROQ_MODEL by looking the model up (uses no tokens)."""
+    """Check the user's Groq key (or the shared one) and GROQ_MODEL by looking the model up (uses no tokens)."""
     s = get_settings()
     if not s.groq_api_key:
-        return ConnectionTest(ok=False, detail="GROQ_API_KEY is not set in .env.", latency_ms=0)
+        return ConnectionTest(ok=False, detail="No Groq key: add your own below.", latency_ms=0)
     started = time.perf_counter()
     try:
         client = groq.AsyncGroq(api_key=s.groq_api_key, timeout=20, max_retries=0)
@@ -96,7 +166,7 @@ async def test_groq() -> ConnectionTest:
 
 @router.post("/test/imap", response_model=ConnectionTest)
 async def test_imap() -> ConnectionTest:
-    """Log in to the alerts mailbox and open its label, read-only."""
+    """Log in to the user's alerts mailbox and open its label, read-only."""
     s = get_settings()
     started = time.perf_counter()
     try:

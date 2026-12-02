@@ -179,9 +179,9 @@ async def test_secrets_say_set_never_the_value(client: AsyncClient, monkeypatch)
     monkeypatch.setenv("GROQ_API_KEY", FAKE_KEY)
     monkeypatch.setenv("ALERTS_IMAP_PASSWORD", "")
     get_settings.cache_clear()
-    r = await client.get("/settings/secrets")
-    status = {s["name"]: s["set"] for s in r.json()}
-    assert status["GROQ_API_KEY"] is True and status["ALERTS_IMAP_PASSWORD"] is False
+    body = (await client.get("/settings/secrets")).json()
+    assert body["groq"] == {"own_key": False, "source": "shared", "daily_tokens": None, "used_24h": 0}
+    assert body["imap"]["password_set"] is False and body["imap"]["source"] == "none"
     for path in ("/settings/secrets", "/settings", "/settings/schedule"):
         assert FAKE_KEY not in (await client.get(path)).text
 
@@ -218,7 +218,7 @@ async def test_imap_check(client: AsyncClient, monkeypatch) -> None:
     monkeypatch.setenv("ALERTS_IMAP_HOST", "")
     get_settings.cache_clear()
     body = (await client.post("/settings/test/imap")).json()
-    assert body["ok"] is False and "ALERTS_IMAP_HOST" in body["detail"]
+    assert body["ok"] is False and "No alerts mailbox" in body["detail"]
 
     box = Mailbox("h", "u", "right", "apta-alerts", connect=lambda h, p: FakeIMAP({"1": b"", "2": b""}))
     monkeypatch.setattr(routes, "mailbox_from_settings", lambda: box)

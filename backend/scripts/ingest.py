@@ -7,9 +7,10 @@
     python -m scripts.ingest --dry-run --no-links   # one line per posting (links are printed by default)
     python -m scripts.ingest --dry-run --save data/eval/postings   # also record them for scripts.score_check
     python -m scripts.ingest --list              # list the sources
-    python -m scripts.ingest --loop              # the worker: run on the schedule, forever
+    python -m scripts.ingest --loop              # the worker: every user's schedule, forever
 
-It works on one user's data and settings: APTA_USER, else ADMIN_EMAIL (see scripts/_user.py).
+A single run works on one user's data and settings: APTA_USER, else ADMIN_EMAIL (see
+scripts/_user.py). The worker runs every user on their own schedule (app/ingest/worker.py).
 """
 
 import argparse
@@ -24,7 +25,6 @@ from pathlib import Path
 
 from app.core.config import get_settings
 from app.ingest import runner
-from app.ingest.schedule import due_slot, next_run_after, run_hours
 from app.ingest.sources import REGISTRY, UnknownSource, get_source
 
 log = logging.getLogger("apta.worker")
@@ -137,70 +137,27 @@ async def load_saved_settings():
         await engine.dispose()
 
 
-CHECK_EVERY_S = 60  # how often the worker re-reads the settings
 RECORD_DIR = Path("data/eval/postings")  # where the worker records postings when that setting is on
 
 
-def _schedule(s) -> dict:
-    return dict(first_hour=s.ingest_first_hour, every_hours=s.ingest_every_hours,
-                utc_offset_hours=s.ingest_utc_offset_hours)
-
-
-def _describe(s) -> str:
-    hours = ", ".join(f"{h:02d}:00" for h in run_hours(s.ingest_first_hour, s.ingest_every_hours))
-    record = f"; recording to {RECORD_DIR}" if s.ingest_record_postings else ""
-    return (f"runs at {hours} (UTC{s.ingest_utc_offset_hours:+d}); "
-            f"sources: {', '.join(s.ingest_source_list) or 'none'}{record}")
+def _record(s, clock, reports: list[runner.SourceReport]) -> None:
+    """The admin's postings go to RECORD_DIR, anyone else's to a folder of their own."""
+    if not s.ingest_record_postings:
+        return
+    out = RECORD_DIR if clock.email == (s.admin_email or "").strip().lower() else RECORD_DIR / str(clock.user_id)
+    log.info("%s: recorded postings to %s", clock.email, save_postings(reports, out))
 
 
 async def loop() -> None:
-    """Re-read the settings every minute and run each slot as it comes; changes need no restart."""
+    """Every user's schedule; settings changes need no restart."""
     from app.db.session import SessionLocal
-    from app.ingest.auto_tailor import auto_tailor
+    from app.ingest.worker import supervise
     from app.services import settings_store
     from app.services.groq_client import GroqClient
-    from scripts._user import user_sessions
 
     await settings_store.startup(SessionLocal, get_settings().admin_email)
-    sessions = await user_sessions()
-    described, announced = "", None
-    prev = datetime.now(timezone.utc)
-    while True:
-        await settings_store.refresh_with(sessions)
-        s = get_settings()
-        if (d := _describe(s)) != described:
-            log.info("worker %s: %s", "settings changed" if described else "started", d)
-            described = d
-        now = datetime.now(timezone.utc)
-        slot = due_slot(prev, now, **_schedule(s))
-        prev = now
-        if slot is None:
-            nxt = next_run_after(now, **_schedule(s))
-            if nxt != announced:
-                log.info("next run at %s UTC", nxt.strftime("%Y-%m-%d %H:%M"))
-                announced = nxt
-            await asyncio.sleep(min(CHECK_EVERY_S, max(0.0, (nxt - now).total_seconds())))
-            continue
-        names = s.ingest_source_list
-        if not names:
-            log.info("no sources scheduled (turn one on in Settings); skipping")
-            continue
-        try:
-            reports = await runner.run(sessions, [get_source(n) for n in names], trigger="schedule")
-        except Exception:  # keep the worker alive; the next slot tries again
-            log.exception("scheduled run failed")
-        else:
-            if s.ingest_record_postings:
-                try:
-                    log.info("recorded postings to %s", save_postings(reports, RECORD_DIR))
-                except OSError:
-                    log.exception("recording postings failed")
-        try:
-            if tailored := await auto_tailor(sessions, GroqClient):
-                log.info("auto-tailored %d job(s)", len(tailored))
-        except Exception:
-            log.exception("auto-tailor failed")
-        prev = datetime.now(timezone.utc)  # a long run doesn't make up the slots it overlapped
+    log.info("worker started")
+    await supervise(SessionLocal, GroqClient, on_reports=_record)
 
 
 def main() -> int:
