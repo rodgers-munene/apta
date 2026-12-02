@@ -47,7 +47,7 @@ export function IngestView() {
 
   return (
     <div className="flex h-full flex-col overflow-auto">
-      <div className="flex h-9 shrink-0 items-center gap-3 border-b border-border px-4">
+      <div className="flex min-h-9 shrink-0 flex-wrap items-center gap-x-3 border-b border-border px-4 max-sm:py-1">
         <h1 className="text-sm font-semibold">Ingestion</h1>
         <span className="text-fg-muted">
           {scheduled.length
@@ -93,16 +93,19 @@ export function IngestView() {
                 <Th className="text-right" title="Stored as queued">
                   New
                 </Th>
-                <Th className="text-right" title="Stored as rejected by the pre-filter">
+                <Th className="text-right max-sm:hidden" title="Stored as rejected by the pre-filter">
                   Rejected
                 </Th>
-                <Th className="text-right" title="Already in Apta">
+                <Th className="text-right max-sm:hidden" title="Already in Apta">
                   Dup.
                 </Th>
-                <Th className="text-right" title="Dropped before storing: too old, title keywords, not open to Kenya">
+                <Th
+                  className="text-right max-sm:hidden"
+                  title="Dropped before storing: too old, title keywords, not open to Kenya"
+                >
                   Dropped
                 </Th>
-                <Th className="text-right">Errors</Th>
+                <Th className="text-right max-sm:hidden">Errors</Th>
                 <Th />
               </tr>
             </THead>
@@ -128,10 +131,11 @@ export function IngestView() {
                     </Td>
                     <Num v={r?.fetched} />
                     <Num v={r?.new} />
-                    <Num v={r?.rejected} />
-                    <Num v={r?.duplicate} />
-                    <Num v={r?.filtered} />
-                    <Num v={r?.errors} bad={!!r && (!r.ok || r.errors > 0)} />
+                    {/* A phone shows what came in; the breakdown needs a wider screen. */}
+                    <Num v={r?.rejected} wide />
+                    <Num v={r?.duplicate} wide />
+                    <Num v={r?.filtered} wide />
+                    <Num v={r?.errors} bad={!!r && (!r.ok || r.errors > 0)} wide />
                     <Td>
                       <Button
                         size="sm"
@@ -155,9 +159,15 @@ export function IngestView() {
   );
 }
 
-function Num({ v, bad }: { v?: number; bad?: boolean }) {
+function Num({ v, bad, wide }: { v?: number; bad?: boolean; wide?: boolean }) {
   return (
-    <Td className={cn("text-right font-mono text-xs tabular-nums", bad ? "text-danger" : "text-fg-muted")}>
+    <Td
+      className={cn(
+        "text-right font-mono text-xs tabular-nums",
+        bad ? "text-danger" : "text-fg-muted",
+        wide && "max-sm:hidden",
+      )}
+    >
       <span key={v ?? "none"} className={cn(v != null && "apta-tick")}>
         {v ?? "–"}
       </span>
@@ -205,9 +215,9 @@ function RejectedToday() {
             <tr>
               <Th className="text-right">Pre</Th>
               <Th className="w-1/3">Title</Th>
-              <Th>Company</Th>
-              <Th>Source</Th>
-              <Th>Posted</Th>
+              <Th className="max-sm:hidden">Company</Th>
+              <Th className="max-sm:hidden">Source</Th>
+              <Th className="max-sm:hidden">Posted</Th>
               <Th className="w-2/3">Why</Th>
               <Th />
             </tr>
@@ -219,8 +229,8 @@ function RejectedToday() {
                   {j.prefilter_score ?? "–"}
                 </Td>
                 <Td className="max-w-0" title={j.title}>
-                  <div className="flex items-baseline">
-                    <Link href={`/jobs/${j.id}`} className="truncate hover:underline">
+                  <div className="flex items-center">
+                    <Link href={`/jobs/${j.id}`} className="touch block truncate hover:underline max-sm:leading-[44px]">
                       {j.title}
                     </Link>
                     {j.source_url && (
@@ -229,7 +239,7 @@ function RejectedToday() {
                         target="_blank"
                         rel="noreferrer"
                         onClick={(e) => e.stopPropagation()}
-                        className="ml-1.5 shrink-0 text-fg-muted hover:text-fg"
+                        className="touch ml-1.5 inline-flex shrink-0 items-center justify-center text-fg-muted hover:text-fg"
                         title="Original posting"
                         aria-label={`Original posting: ${j.title}`}
                         data-testid="job-link"
@@ -239,11 +249,11 @@ function RejectedToday() {
                     )}
                   </div>
                 </Td>
-                <Td className="max-w-40 truncate" title={j.company}>
+                <Td className="max-w-40 truncate max-sm:hidden" title={j.company}>
                   {j.company}
                 </Td>
-                <Td className="whitespace-nowrap text-fg-muted">{sourceLabel(j.source)}</Td>
-                <Td className="whitespace-nowrap text-fg-muted" title={postedLabel(j.posted_at).title}>
+                <Td className="whitespace-nowrap text-fg-muted max-sm:hidden">{sourceLabel(j.source)}</Td>
+                <Td className="whitespace-nowrap text-fg-muted max-sm:hidden" title={postedLabel(j.posted_at).title}>
                   {postedLabel(j.posted_at).text}
                 </Td>
                 <Td className="max-w-0 truncate text-fg-muted" title={j.rejected_because?.join("\n")}>

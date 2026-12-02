@@ -105,6 +105,7 @@ pnpm e2e smoke                            # needs the full stack; makes one real
 ```
 
 - **`e2e/states.spec.ts`** checks the empty, loading and error states. Every API request is answered by the test (`page.route`), with made-up data from `e2e/fixtures.ts`, so it needs no data and makes no LLM calls. It writes nothing.
+- **`e2e/mobile.spec.ts`** runs the daily flow on a 375 px touch screen, by tapping only (mocked like `states`). On every screen it checks that nothing scrolls sideways and that every control is at least 44 px; a row meant to scroll sideways carries `data-scroll-x`.
 - **`e2e/smoke.spec.ts`** runs the main flow from the keyboard: `n` adds a job → it tailors → `i` edits the summary (the edit is checked on the server) → `⌘/Ctrl+Enter` approves → `d` downloads the PDF (checked to start with `%PDF`). It uses the real LLM on purpose: it is run by hand, and it proves the pipeline works, Groq included. That costs one call (about 5k tokens) per run.
   - It works on a throwaway job ("ZZ Smoke <timestamp>", with a unique company and URL), and only ever looks at a queue filtered to that job.
   - Afterwards it deletes the job, its drafts and its PDF through `docker compose exec`. Set `E2E_KEEP=1` to keep them.

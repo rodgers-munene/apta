@@ -34,7 +34,7 @@ export function ApplicationBar({ job }: { job: Job }) {
   const a = app.data;
   return (
     <div
-      className="flex items-center gap-3 border-b border-border bg-bg-subtle px-4 py-1.5 text-xs"
+      className="flex flex-wrap items-center gap-x-3 gap-y-1 border-b border-border bg-bg-subtle px-4 py-1.5 text-xs"
       data-testid="application-bar"
     >
       {a ? (
@@ -52,7 +52,7 @@ export function ApplicationBar({ job }: { job: Job }) {
           )}
           <Link
             href={`/applications?q=${encodeURIComponent(job.company)}`}
-            className="ml-auto text-fg-muted hover:text-fg"
+            className="touch ml-auto flex items-center text-fg-muted hover:text-fg"
           >
             Open in Applications →
           </Link>
@@ -106,7 +106,7 @@ function RecordForm({ job, onClose }: { job: Job; onClose: () => void }) {
       }}
       className="grid gap-2"
     >
-      <div className="grid grid-cols-2 gap-2">
+      <div className="grid gap-2 sm:grid-cols-2">
         <input
           name="channel"
           maxLength={100}

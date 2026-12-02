@@ -263,8 +263,8 @@ export function CvSection({
                 </Th>
                 <Th>Version</Th>
                 <Th>Label</Th>
-                <Th>Saved</Th>
-                <Th className="text-right">Drafts</Th>
+                <Th className="max-sm:hidden">Saved</Th>
+                <Th className="text-right max-sm:hidden">Drafts</Th>
                 <Th>Status</Th>
                 <Th />
               </tr>
@@ -277,19 +277,21 @@ export function CvSection({
                 return (
                   <Tr key={v.id} selected={isShown} data-version={v.version}>
                     <Td>
-                      <input
-                        type="checkbox"
-                        aria-label={`Compare v${v.version}`}
-                        checked={checked.includes(v.id)}
-                        onChange={() => toggle(v.id)}
-                      />
+                      <label className="flex justify-center">
+                        <input
+                          type="checkbox"
+                          aria-label={`Compare v${v.version}`}
+                          checked={checked.includes(v.id)}
+                          onChange={() => toggle(v.id)}
+                        />
+                      </label>
                     </Td>
                     <Td className="font-mono">v{v.version}</Td>
-                    <Td className="max-w-56 truncate" title={v.label}>
+                    <Td className="max-w-56 truncate max-sm:max-w-20" title={v.label}>
                       {v.label}
                     </Td>
-                    <Td className="text-fg-muted">{fmtDate(v.created_at)}</Td>
-                    <Td className="text-right font-mono" data-testid="drafts">
+                    <Td className="text-fg-muted max-sm:hidden">{fmtDate(v.created_at)}</Td>
+                    <Td className="text-right font-mono max-sm:hidden" data-testid="drafts">
                       {v.drafts}
                     </Td>
                     <Td>
@@ -311,7 +313,7 @@ export function CvSection({
                         </Button>
                       )}
                     </Td>
-                    <Td className="text-right">
+                    <Td className="text-right max-sm:whitespace-normal">
                       <Button
                         size="sm"
                         variant="ghost"

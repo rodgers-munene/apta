@@ -1,16 +1,19 @@
 "use client";
 
+import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useEffect, useRef, useState } from "react";
 
 import { Button, Kbd, StatePanel, useToast } from "@/components/ui";
 import { isUnreachable } from "@/lib/api";
 import { useHotkeys } from "@/lib/hotkeys";
+import { useIsMobile } from "@/lib/useIsMobile";
 import { REJECTABLE, TAILORABLE, useActiveCv, useJobs, useOnboarding, useSetJobStatus, useTailor } from "@/lib/queries";
 import type { JobListItem, JobSort } from "@/lib/types";
 
 import { SKIP_KEY } from "@/components/welcome/WelcomeView";
 
+import { JobCards } from "./JobCards";
 import { JobTable } from "./JobTable";
 import { NewJobDialog } from "./NewJobDialog";
 import { QueueFilters } from "./QueueFilters";
@@ -19,6 +22,7 @@ import { DEFAULT_ORDER, isFiltered, NO_FILTERS, useQueueParams } from "./useQueu
 /**
  * The job queue: filter, sort and triage with the keyboard.
  * j/k select, Enter opens, t tailors, x rejects (or restores), n adds a job.
+ * Each of those also has a button; on a phone the table becomes a list of cards.
  */
 export function QueueView() {
   const router = useRouter();
@@ -29,6 +33,7 @@ export function QueueView() {
   const tailor = useTailor();
   const search = useRef<HTMLInputElement>(null);
   const [adding, setAdding] = useState(false);
+  const mobile = useIsMobile();
 
   // A new user with no CV and no search yet starts with the welcome wizard (unless they skipped it).
   const [skipped] = useState(() => typeof window !== "undefined" && !!window.localStorage.getItem(SKIP_KEY));
@@ -59,29 +64,29 @@ export function QueueView() {
     });
   const open = (id: string) => router.push(`/jobs/${id}`);
 
-  const tailorCurrent = () => {
-    if (!current) return;
-    if (current.status === "in_review") {
-      toast("Already tailored. Open it (Enter) to review or regenerate.");
+  const tailorJob = (job: JobListItem | undefined = current) => {
+    if (!job) return;
+    if (job.status === "in_review") {
+      toast("Already tailored. Open it to review or regenerate.");
       return;
     }
-    if (!TAILORABLE.includes(current.status)) {
-      toast(`Can't tailor a job that is ${current.status.replace("_", " ")}.`);
+    if (!TAILORABLE.includes(job.status)) {
+      toast(`Can't tailor a job that is ${job.status.replace("_", " ")}.`);
       return;
     }
-    const { id, title } = current;
+    const { id, title } = job;
     tailor.mutate({ id }, { onSuccess: () => toast(`Tailoring: ${title}`, "ok") });
   };
 
-  const rejectCurrent = () => {
-    if (!current) return;
-    const { id, title, status } = current;
+  const rejectJob = (job: JobListItem | undefined = current) => {
+    if (!job) return;
+    const { id, title, status } = job;
     if (status === "rejected") {
       setStatus.mutate({ id, status: "queued" }, { onSuccess: () => toast(`Restored to queue: ${title}`) });
     } else if (REJECTABLE.includes(status)) {
       setStatus.mutate(
         { id, status: "rejected" },
-        { onSuccess: () => toast(`Rejected: ${title}. Press x again to restore.`) },
+        { onSuccess: () => toast(`Rejected: ${title}. Restore it from the same button.`) },
       );
     } else {
       toast(`Can't reject a job that is ${status.replace("_", " ")}.`);
@@ -96,8 +101,8 @@ export function QueueView() {
       { keys: ["j", "arrowdown"], description: "Next job", group: "Queue", handler: () => select(index + 1) },
       { keys: ["k", "arrowup"], description: "Previous job", group: "Queue", handler: () => select(index - 1) },
       { keys: "enter", description: "Open job", group: "Queue", handler: () => current && open(current.id) },
-      { keys: "t", description: "Tailor job", group: "Queue", handler: tailorCurrent },
-      { keys: "x", description: "Reject job (again to restore)", group: "Queue", handler: rejectCurrent },
+      { keys: "t", description: "Tailor job", group: "Queue", handler: () => tailorJob() },
+      { keys: "x", description: "Reject job (again to restore)", group: "Queue", handler: () => rejectJob() },
       { keys: "n", description: "New job", group: "Queue", handler: () => setAdding(true) },
       { keys: "/", description: "Search", group: "Queue", handler: () => search.current?.focus() },
       { keys: "r", description: "Refresh", group: "Queue", handler: () => void jobs.refetch() },
@@ -110,7 +115,7 @@ export function QueueView() {
 
   return (
     <div className="flex h-full flex-col">
-      <div className="flex h-9 items-center gap-3 border-b border-border px-4">
+      <div className="flex min-h-9 flex-wrap items-center gap-x-3 gap-y-1 border-b border-border px-4 max-sm:py-1">
         <h1 className="text-sm font-semibold">Queue</h1>
         {data && (
           <span key={data.total} className="apta-tick font-mono text-xs text-fg-muted tabular-nums" aria-live="polite">
@@ -120,6 +125,24 @@ export function QueueView() {
           </span>
         )}
         <div className="ml-auto flex items-center gap-1">
+          {/* The selected row's shortcuts as buttons (on a phone each card has its own). */}
+          {!mobile && current && (
+            <span className="mr-2 flex items-center gap-1" role="group" aria-label="Selected job">
+              <Button size="sm" variant="ghost" onClick={() => open(current.id)}>
+                Open <Kbd keys="enter" />
+              </Button>
+              {TAILORABLE.includes(current.status) && (
+                <Button size="sm" variant="ghost" onClick={() => tailorJob()} disabled={tailor.isPending}>
+                  Tailor <Kbd keys="t" />
+                </Button>
+              )}
+              {(current.status === "rejected" || REJECTABLE.includes(current.status)) && (
+                <Button size="sm" variant="ghost" onClick={() => rejectJob()} disabled={setStatus.isPending}>
+                  {current.status === "rejected" ? "Restore" : "Reject"} <Kbd keys="x" />
+                </Button>
+              )}
+            </span>
+          )}
           <Button size="sm" variant="ghost" onClick={() => jobs.refetch()} disabled={jobs.isFetching}>
             {jobs.isFetching ? "Refreshing…" : "Refresh"} <Kbd keys="r" />
           </Button>
@@ -169,9 +192,17 @@ export function QueueView() {
                 </>
               }
             >
-              Paste a posting with <Kbd keys="n" />, or set up your search and let Apta find jobs for you.
+              Paste a posting with New job, or set up your search and let Apta find jobs for you.
             </StatePanel>
           )
+        ) : mobile ? (
+          <JobCards
+            jobs={items}
+            onOpen={open}
+            onTailor={tailorJob}
+            onReject={rejectJob}
+            busy={tailor.isPending || setStatus.isPending}
+          />
         ) : (
           <JobTable
             jobs={items}
@@ -184,7 +215,7 @@ export function QueueView() {
           />
         )}
       </div>
-      <footer className="flex h-7 items-center gap-4 border-t border-border px-4 text-xs text-fg-muted">
+      <footer className="flex h-7 items-center gap-4 border-t border-border px-4 text-xs text-fg-muted max-sm:hidden">
         <span className="flex items-center gap-1">
           <Kbd keys="j" />
           <Kbd keys="k" /> move
@@ -216,8 +247,11 @@ function NoCvBanner() {
   if (cv.data !== null) return null;
   return (
     <p role="alert" className="border-b border-border bg-bg-subtle px-4 py-1.5 text-xs text-warn" data-testid="no-cv">
-      No active master CV, so tailoring will fail. Load one with{" "}
-      <code>docker compose exec api python -m scripts.seed_cv</code> (or <code>POST /cv</code>).
+      No active master CV, so tailoring will fail.{" "}
+      <Link href="/settings#cv" className="underline">
+        Upload your CV in Settings
+      </Link>
+      .
     </p>
   );
 }

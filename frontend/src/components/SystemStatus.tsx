@@ -107,7 +107,7 @@ export function SystemStatus() {
     <div
       aria-hidden
       data-testid="system-status"
-      className="ml-auto flex items-center gap-3 font-mono text-[11px] tracking-wider uppercase"
+      className="ml-auto flex items-center gap-3 font-mono max-sm:hidden text-[11px] tracking-wider uppercase"
     >
       <span className={cn("flex w-[17ch] items-center gap-1.5 whitespace-nowrap", tone)}>
         {spin ? (

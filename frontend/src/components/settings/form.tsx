@@ -207,7 +207,7 @@ export function Field({
   const f = useField<unknown>(path);
   return (
     <div className={cn("grid gap-1 py-2", className)} data-field={path}>
-      <div className="flex items-center gap-2">
+      <div className="flex flex-wrap items-center gap-x-2">
         <label htmlFor={id} className="font-medium">
           {label}
         </label>

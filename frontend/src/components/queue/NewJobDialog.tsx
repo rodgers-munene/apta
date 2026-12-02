@@ -73,7 +73,7 @@ function NewJobForm({ onClose, onCreated }: { onClose: () => void; onCreated: (i
       }}
       className="grid gap-2"
     >
-      <div className="grid grid-cols-2 gap-2">
+      <div className="grid gap-2 sm:grid-cols-2">
         <input
           name="title"
           required

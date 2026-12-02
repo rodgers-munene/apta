@@ -193,12 +193,14 @@ function SourceToggles() {
                 return (
                   <Tr key={s.name} data-source={s.name}>
                     <Td>
-                      <input
-                        type="checkbox"
-                        checked={on.has(s.name)}
-                        onChange={(e) => toggle(s.name, e.target.checked)}
-                        aria-label={`Run ${sourceLabel(s.name)} on the schedule`}
-                      />
+                      <label className="flex justify-center">
+                        <input
+                          type="checkbox"
+                          checked={on.has(s.name)}
+                          onChange={(e) => toggle(s.name, e.target.checked)}
+                          aria-label={`Run ${sourceLabel(s.name)} on the schedule`}
+                        />
+                      </label>
                     </Td>
                     <Td className="max-w-0">
                       <div className="truncate">{sourceLabel(s.name)}</div>
@@ -299,7 +301,7 @@ export function SearchSection() {
     >
       <Field path="search.threshold" label="Threshold" hint={null}>
         {(id) => (
-          <div className="flex items-center gap-3">
+          <div className="flex flex-wrap items-center gap-3">
             <NumberInput path="search.threshold" id={id} />
             <ThresholdSlider />
           </div>
@@ -522,8 +524,9 @@ export function CompaniesSection() {
         {() => (
           <div>
             {rows.length > 0 && (
-              <Table>
-                <THead>
+              // On a phone each company is a small card: platform and slug, then the name.
+              <Table className="max-sm:block">
+                <THead className="max-sm:hidden">
                   <tr>
                     <Th>Platform</Th>
                     <Th>Slug</Th>
@@ -531,7 +534,7 @@ export function CompaniesSection() {
                     <Th />
                   </tr>
                 </THead>
-                <TBody>
+                <TBody className="max-sm:block">
                   {rows.map((r) => (
                     <CompanyRow
                       key={`${r.platform}-${r.index}`}
@@ -575,8 +578,8 @@ function CompanyRow({
   const label = row.name || row.slug || "new company";
 
   return (
-    <Tr data-company={row.slug}>
-      <Td>
+    <Tr data-company={row.slug} className="max-sm:flex max-sm:h-auto max-sm:flex-wrap max-sm:gap-1 max-sm:py-2">
+      <Td className="max-sm:px-0">
         <select
           className={cn(inputCls, "font-sans")}
           value={row.platform}
@@ -590,9 +593,9 @@ function CompanyRow({
           ))}
         </select>
       </Td>
-      <Td>
+      <Td className="max-sm:min-w-0 max-sm:flex-1 max-sm:px-0">
         <input
-          className={cn(inputCls, "w-40")}
+          className={cn(inputCls, "w-40 max-sm:w-full")}
           value={row.slug}
           onChange={(e) => onChange({ slug: e.target.value.trim() })}
           aria-label={`Slug for ${label}`}
@@ -604,7 +607,7 @@ function CompanyRow({
           </p>
         )}
       </Td>
-      <Td className="max-w-0">
+      <Td className="max-w-0 max-sm:order-last max-sm:w-full max-sm:max-w-none max-sm:px-0 max-sm:whitespace-normal">
         <input
           className={cn(inputCls, "w-full font-sans")}
           value={row.name ?? ""}
@@ -624,7 +627,7 @@ function CompanyRow({
           </p>
         )}
       </Td>
-      <Td className="whitespace-nowrap">
+      <Td className="whitespace-nowrap max-sm:px-0">
         <Button
           size="sm"
           variant="ghost"
@@ -842,7 +845,7 @@ function Mailbox({ s }: { s: SecretsRead }) {
         below).
       </p>
       <form
-        className="grid max-w-xl grid-cols-[8rem_1fr] items-center gap-2 text-xs"
+        className="grid max-w-xl grid-cols-[8rem_minmax(0,1fr)] items-center gap-2 text-xs max-sm:grid-cols-1 max-sm:gap-1"
         onSubmit={(e) => {
           e.preventDefault();
           save.mutate(

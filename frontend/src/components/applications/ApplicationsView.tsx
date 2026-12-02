@@ -6,6 +6,7 @@ import { forwardRef, useEffect, useRef, useState } from "react";
 import { Button, cn, Kbd, StatePanel, StatusBadge, Table, TBody, Td, Th, THead, Tr, useToast } from "@/components/ui";
 import { isUnreachable } from "@/lib/api";
 import { useHotkeys } from "@/lib/hotkeys";
+import { useIsMobile } from "@/lib/useIsMobile";
 import { useApplications, useChangeApplicationStatus, useUndoApplicationStatus } from "@/lib/queries";
 import type { ApplicationCounts, ApplicationListItem, ApplicationSort, ApplicationStatus } from "@/lib/types";
 
@@ -31,6 +32,8 @@ export const NEXT: Record<ApplicationStatus, ApplicationStatus[]> = {
 /**
  * Applications you've recorded: filter by status or due follow-ups, move them on with the keyboard.
  * j/k select, Enter opens the job, i/o/x/w change status, z undoes, n notes, f follow-up.
+ * The detail panel has a button or field for each. On a phone the list is cards, and a
+ * tapped card opens its detail full screen.
  */
 export function ApplicationsView() {
   const router = useRouter();
@@ -41,6 +44,8 @@ export function ApplicationsView() {
   const undo = useUndoApplicationStatus();
   const search = useRef<HTMLInputElement>(null);
   const detail = useRef<DetailHandle>(null);
+  const mobile = useIsMobile();
+  const [detailShown, setDetailShown] = useState(false);
 
   const [selected, setSelected] = useState<{ id: string | null; index: number }>({ id: null, index: 0 });
   const items = apps.data?.items ?? [];
@@ -131,9 +136,25 @@ export function ApplicationsView() {
   );
 
   const data = apps.data;
+
+  if (mobile && detailShown && current) {
+    return (
+      <div className="flex h-full flex-col">
+        <div className="flex items-center border-b border-border px-2">
+          <Button variant="ghost" onClick={() => setDetailShown(false)}>
+            ← Applications
+          </Button>
+        </div>
+        <div className="min-h-0 flex-1 overflow-auto" data-testid="application-detail">
+          <ApplicationDetail key={current.id} ref={detail} id={current.id} onOpenJob={() => open(current)} />
+        </div>
+      </div>
+    );
+  }
+
   return (
     <div className="flex h-full flex-col">
-      <div className="flex h-9 items-center gap-3 border-b border-border px-4">
+      <div className="flex min-h-9 items-center gap-3 border-b border-border px-4">
         <h1 className="text-sm font-semibold">Applications</h1>
         {data && (
           <span className="font-mono text-xs text-fg-muted tabular-nums" aria-live="polite">
@@ -177,9 +198,18 @@ export function ApplicationsView() {
               />
             ) : (
               <StatePanel title="No applications yet.">
-                Approve a draft, send it, then press <Kbd keys="a" /> on the review screen to record it here.
+                Approve a draft, send it, then use Record application <Kbd keys="a" /> on the review screen to record it
+                here.
               </StatePanel>
             )
+          ) : mobile ? (
+            <AppCards
+              apps={items}
+              onOpen={(id) => {
+                selectId(id);
+                setDetailShown(true);
+              }}
+            />
           ) : (
             <AppTable
               apps={items}
@@ -192,7 +222,7 @@ export function ApplicationsView() {
             />
           )}
         </div>
-        {current && (
+        {current && !mobile && (
           <aside
             aria-label="Application"
             className="w-96 shrink-0 overflow-auto border-l border-border"
@@ -202,7 +232,7 @@ export function ApplicationsView() {
           </aside>
         )}
       </div>
-      <footer className="flex h-7 items-center gap-4 border-t border-border px-4 text-xs text-fg-muted">
+      <footer className="flex h-7 items-center gap-4 border-t border-border px-4 text-xs text-fg-muted max-sm:hidden">
         <span className="flex items-center gap-1">
           <Kbd keys="j" />
           <Kbd keys="k" /> move
@@ -252,52 +282,65 @@ const Filters = forwardRef<HTMLInputElement, FiltersProps>(function Filters({ pa
   const toggle = (s: ApplicationStatus) =>
     update({ status: params.status.includes(s) ? params.status.filter((x) => x !== s) : [...params.status, s] });
   const date = "h-6 rounded border border-border bg-bg px-1 text-xs text-fg";
+  // On a phone the chips and dates fold away behind a button; the search box stays.
+  const mobile = useIsMobile();
+  const [shown, setShown] = useState(false);
+  const active = params.status.length + Number(params.due) + Number(!!params.from) + Number(!!params.to);
 
   return (
     <div className="flex flex-wrap items-center gap-2 border-b border-border px-4 py-1.5">
-      <div role="group" aria-label="Filter by status" className="flex flex-wrap gap-1">
-        {APP_STATUSES.map((s) => (
+      {mobile && (
+        <Button size="sm" aria-expanded={shown} onClick={() => setShown(!shown)} data-testid="filters-toggle">
+          Filters{active ? ` (${active})` : ""} {shown ? "▴" : "▾"}
+        </Button>
+      )}
+      {(!mobile || shown) && (
+        <>
+          <div role="group" aria-label="Filter by status" className="flex flex-wrap gap-1">
+            {APP_STATUSES.map((s) => (
+              <button
+                key={s}
+                type="button"
+                aria-pressed={params.status.includes(s)}
+                onClick={() => toggle(s)}
+                onMouseDown={(e) => e.preventDefault()}
+                className={chip(params.status.includes(s))}
+              >
+                {s} <span className="font-mono tabular-nums opacity-70">{counts?.[s] ?? ""}</span>
+              </button>
+            ))}
+          </div>
           <button
-            key={s}
             type="button"
-            aria-pressed={params.status.includes(s)}
-            onClick={() => toggle(s)}
+            aria-pressed={params.due}
+            onClick={() => update({ due: !params.due })}
             onMouseDown={(e) => e.preventDefault()}
-            className={chip(params.status.includes(s))}
+            className={cn(chip(params.due), !!counts?.follow_ups_due && !params.due && "border-warn/60 text-warn")}
+            title="Open applications with a follow-up today or earlier"
+            data-testid="due-chip"
           >
-            {s} <span className="font-mono tabular-nums opacity-70">{counts?.[s] ?? ""}</span>
+            follow-ups due <span className="font-mono tabular-nums opacity-70">{counts?.follow_ups_due ?? ""}</span>
           </button>
-        ))}
-      </div>
-      <button
-        type="button"
-        aria-pressed={params.due}
-        onClick={() => update({ due: !params.due })}
-        onMouseDown={(e) => e.preventDefault()}
-        className={cn(chip(params.due), !!counts?.follow_ups_due && !params.due && "border-warn/60 text-warn")}
-        title="Open applications with a follow-up today or earlier"
-        data-testid="due-chip"
-      >
-        follow-ups due <span className="font-mono tabular-nums opacity-70">{counts?.follow_ups_due ?? ""}</span>
-      </button>
-      <label className="flex items-center gap-1.5 text-xs text-fg-muted">
-        Applied from
-        <input
-          type="date"
-          value={params.from ?? ""}
-          onChange={(e) => update({ from: e.target.value || undefined })}
-          className={date}
-        />
-      </label>
-      <label className="flex items-center gap-1.5 text-xs text-fg-muted">
-        to
-        <input
-          type="date"
-          value={params.to ?? ""}
-          onChange={(e) => update({ to: e.target.value || undefined })}
-          className={date}
-        />
-      </label>
+          <label className="flex items-center gap-1.5 text-xs text-fg-muted">
+            Applied from
+            <input
+              type="date"
+              value={params.from ?? ""}
+              onChange={(e) => update({ from: e.target.value || undefined })}
+              className={date}
+            />
+          </label>
+          <label className="flex items-center gap-1.5 text-xs text-fg-muted">
+            to
+            <input
+              type="date"
+              value={params.to ?? ""}
+              onChange={(e) => update({ to: e.target.value || undefined })}
+              className={date}
+            />
+          </label>
+        </>
+      )}
       <input
         ref={ref}
         type="search"
@@ -305,7 +348,7 @@ const Filters = forwardRef<HTMLInputElement, FiltersProps>(function Filters({ pa
         onChange={(e) => setQ(e.target.value)}
         placeholder="Search title or company  /"
         aria-label="Search applications"
-        className="ml-auto h-6 w-56 rounded border border-border bg-bg px-2 text-xs placeholder:text-fg-muted"
+        className="ml-auto h-6 w-56 rounded border border-border bg-bg px-2 text-xs placeholder:text-fg-muted max-sm:order-first max-sm:w-full"
       />
       {isAppFiltered(params) && (
         <Button size="sm" variant="ghost" onClick={() => update(NO_APP_FILTERS)}>
@@ -315,6 +358,44 @@ const Filters = forwardRef<HTMLInputElement, FiltersProps>(function Filters({ pa
     </div>
   );
 });
+
+/** Applications on a phone: one card each; tapping one opens its detail. */
+function AppCards({ apps, onOpen }: { apps: ApplicationListItem[]; onOpen: (id: string) => void }) {
+  return (
+    <ul className="divide-y divide-border" data-testid="application-cards">
+      {apps.map((a) => {
+        const closed = a.status === "rejected" || a.status === "withdrawn";
+        return (
+          <li key={a.id} data-application-id={a.id}>
+            <button
+              type="button"
+              onClick={() => onOpen(a.id)}
+              className={cn("grid w-full gap-0.5 px-4 py-2 text-left", closed && "text-fg-muted")}
+            >
+              <span className="flex items-center gap-2">
+                <StatusBadge status={a.status} />
+                <span className="font-mono text-xs text-fg-muted">applied {shortDate(a.applied_at)}</span>
+                {a.follow_up_on && (
+                  <span
+                    className={cn("ml-auto font-mono text-xs", a.follow_up_due ? "text-warn" : "text-fg-muted")}
+                    data-testid="follow-up"
+                  >
+                    {a.follow_up_due ? "● " : ""}follow up {relativeDay(a.follow_up_on)}
+                  </span>
+                )}
+              </span>
+              <span className="font-medium">{a.title}</span>
+              <span className="text-xs text-fg-muted">
+                {a.company}
+                {a.channel ? ` · ${a.channel}` : ""} · sent r{a.revision}
+              </span>
+            </button>
+          </li>
+        );
+      })}
+    </ul>
+  );
+}
 
 type TableProps = {
   apps: ApplicationListItem[];

@@ -172,9 +172,9 @@ function SettingsForm({ saved }: { saved: SettingsRead }) {
 
   return (
     <div className="flex h-full flex-col">
-      <div className="flex h-9 shrink-0 items-center gap-3 border-b border-border px-4">
+      <div className="flex min-h-9 shrink-0 flex-wrap items-center gap-x-3 border-b border-border px-4 max-sm:py-1">
         <h1 className="text-sm font-semibold">Settings</h1>
-        <span className="text-fg-muted" data-testid="save-state">
+        <span className="text-fg-muted max-sm:order-last max-sm:w-full" data-testid="save-state">
           {save.isPending
             ? "Saving…"
             : dirty
@@ -206,14 +206,18 @@ function SettingsForm({ saved }: { saved: SettingsRead }) {
         </div>
       )}
 
-      <div className="flex min-h-0 flex-1">
-        <nav aria-label="Settings sections" className="w-48 shrink-0 overflow-auto border-r border-border py-2">
-          <ul>
+      <div className="flex min-h-0 flex-1 max-sm:flex-col">
+        <nav
+          aria-label="Settings sections"
+          data-scroll-x
+          className="w-48 shrink-0 overflow-auto border-r border-border py-2 max-sm:w-full max-sm:border-r-0 max-sm:border-b max-sm:py-0"
+        >
+          <ul className="max-sm:flex">
             {SECTIONS.map((s) => {
               const changed = !!s.group && dirtyGroups.has(s.group);
               const bad = !!s.group && Object.keys(shownErrors).some((k) => sectionOf(k) === s.id);
               return (
-                <li key={s.id}>
+                <li key={s.id} className="max-sm:shrink-0">
                   <a
                     href={`#${s.id}`}
                     onClick={(e) => {
@@ -223,7 +227,7 @@ function SettingsForm({ saved }: { saved: SettingsRead }) {
                     aria-current={s.id === current.id ? "page" : undefined}
                     data-section={s.id}
                     className={cn(
-                      "flex items-center gap-2 px-4 py-1 hover:bg-bg-subtle",
+                      "touch flex items-center gap-2 px-4 py-1 whitespace-nowrap hover:bg-bg-subtle",
                       s.id === current.id ? "bg-bg-subtle font-medium text-fg" : "text-fg-muted",
                     )}
                   >

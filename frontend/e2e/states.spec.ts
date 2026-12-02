@@ -158,7 +158,7 @@ test.describe("review", () => {
     );
     await page.goto(`/jobs/${JOB_ID}`);
     await expect(page.getByText("Loading job…")).toBeVisible();
-    await expect(page.getByText("Not tailored yet. Press t to tailor it.")).toBeVisible();
+    await expect(page.getByText("Not tailored yet.")).toBeVisible();
   });
 
   test("the draft fails to load", async ({ page }) => {

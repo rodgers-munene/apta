@@ -33,7 +33,8 @@ export function Kbd({ keys, className, inverse }: { keys: string; className?: st
   const mac = useIsMac();
   const parts = keys === "+" ? ["+"] : keys.split("+");
   return (
-    <span className={cn("inline-flex items-center gap-0.5", className)}>
+    // Phones have no keyboard: the key hints disappear there.
+    <span className={cn("inline-flex items-center gap-0.5 max-sm:hidden", className)}>
       {parts.map((p, i) => (
         <kbd
           key={i}

@@ -9,6 +9,7 @@ import { Button, cn, Dialog, Kbd, Spinner, StatePanel, StatusBadge, useToast } f
 import { ApiError, isUnreachable, urls } from "@/lib/api";
 import { useHotkeys } from "@/lib/hotkeys";
 import { remoteLabel, scoreReasons, sourceLabel } from "@/lib/jobLabels";
+import { useIsMobile } from "@/lib/useIsMobile";
 import {
   keys,
   TAILORABLE,
@@ -32,12 +33,14 @@ import { PdfTab } from "./PdfTab";
 import { RegenerateDialog } from "./RegenerateDialog";
 import { fromEditable, useDraftEditor, type SaveState } from "./useDraftEditor";
 
-type Tab = "bullets" | "cover" | "pdf";
-const TABS: { id: Tab; label: string; key: string }[] = [
+/** "job" is a tab only on a phone; on a wider screen the job sits beside the draft. */
+type Tab = "job" | "bullets" | "cover" | "pdf";
+const TABS: { id: Tab; label: string; key?: string }[] = [
   { id: "bullets", label: "Bullets", key: "1" },
   { id: "cover", label: "Cover letter", key: "2" },
   { id: "pdf", label: "PDF", key: "3" },
 ];
+const PHONE_TABS: typeof TABS = [{ id: "job", label: "Job" }, ...TABS];
 
 const isTextField = (el: Element | null) =>
   el instanceof HTMLTextAreaElement ||
@@ -59,6 +62,7 @@ export function ReviewView({ jobId }: { jobId: string }) {
   const search = useSearchParams();
   const toast = useToast();
   const qc = useQueryClient();
+  const mobile = useIsMobile();
 
   const job = useJob(jobId);
   const drafts = useJobDrafts(jobId);
@@ -79,7 +83,8 @@ export function ReviewView({ jobId }: { jobId: string }) {
   const [compare, setCompare] = useState(false);
   const prevDraft = useDraft(compare ? prevSummary?.id : undefined);
 
-  const [tab, setTab] = useState<Tab>("bullets");
+  const [tabState, setTab] = useState<Tab>("bullets");
+  const tab: Tab = !mobile && tabState === "job" ? "bullets" : tabState;
   const [editing, setEditing] = useState(false);
   const [regenOpen, setRegenOpen] = useState(false);
   const [confirmApprove, setConfirmApprove] = useState(false);
@@ -170,7 +175,7 @@ export function ReviewView({ jobId }: { jobId: string }) {
   const startTailor = () => {
     if (!j) return;
     if (j.status === "in_review")
-      return toast("Already tailored. Press r to regenerate, optionally with an instruction.");
+      return toast("Already tailored. Regenerate makes a new revision, optionally with an instruction.");
     if (!TAILORABLE.includes(j.status)) return toast(`Can't tailor a job that is ${j.status}.`);
     tailor.mutate({ id: j.id }, { onSuccess: () => toast("Tailoring…", "ok") });
   };
@@ -179,7 +184,7 @@ export function ReviewView({ jobId }: { jobId: string }) {
     if (!j) return;
     if (j.status === "analyzing") return toast("Already generating a revision.");
     if (j.status !== "in_review") {
-      return toast(j.status === "approved" ? "This job is approved." : "Press t to tailor this job first.");
+      return toast(j.status === "approved" ? "This job is approved." : "Tailor this job first.");
     }
     setRegenOpen(true);
   };
@@ -229,7 +234,7 @@ export function ReviewView({ jobId }: { jobId: string }) {
 
   const doApprove = async (confirmed = false) => {
     if (!d || approve.isPending) return;
-    if (!editable) return toast(d.status === "approved" ? "Already approved. Press d to download." : notEditable());
+    if (!editable) return toast(d.status === "approved" ? "Already approved. Download the PDF." : notEditable());
     if (!(await editor.flush())) return toast("Fix the save error before approving.", "error");
     const facts = qc.getQueryData<TailoredDraft>(keys.draft(d.id))?.checks.facts ?? d.checks.facts;
     if (facts.length > 0 && !confirmed) return setConfirmApprove(true);
@@ -239,7 +244,7 @@ export function ReviewView({ jobId }: { jobId: string }) {
     approve.mutate(d.id, {
       onSuccess: (a) => {
         setTab("pdf");
-        toast(`Approved. ${a.pdf?.pages ?? "?"}-page PDF ready; press d to download.`, "ok");
+        toast(`Approved. ${a.pdf?.pages ?? "?"}-page PDF ready to download.`, "ok");
       },
     });
   };
@@ -249,7 +254,7 @@ export function ReviewView({ jobId }: { jobId: string }) {
     if (d.pdf) return window.location.assign(urls.draftPdf(d.id));
     const approved = drafts.data?.find((x) => x.status === "approved");
     if (approved) return toast(`r${approved.revision} is the approved revision; pick it in the revision list.`);
-    toast("Approve the draft first (⌘/Ctrl+Enter) to get the PDF.");
+    toast("Approve the draft first to get the PDF.");
   };
   const downloadCoverLetter = () => {
     if (d) void editor.flush().then((ok) => ok && window.location.assign(urls.coverLetter(d.id, true)));
@@ -268,7 +273,7 @@ export function ReviewView({ jobId }: { jobId: string }) {
       { keys: "[", description: "Previous job in the queue", group: "Review", handler: () => go(-1) },
       { keys: "]", description: "Next job in the queue", group: "Review", handler: () => go(1) },
       ...TABS.map((t) => ({
-        keys: t.key,
+        keys: t.key!,
         description: `${t.label} tab`,
         group: "Review",
         handler: () => showTab(t.id),
@@ -327,6 +332,118 @@ export function ReviewView({ jobId }: { jobId: string }) {
   if (!j) return <StatePanel loading title="Loading job…" />;
 
   const busy = j.status === "analyzing";
+
+  const toolbar = (
+    <Toolbar
+      tabs={mobile ? PHONE_TABS : TABS}
+      tab={tab}
+      onTab={showTab}
+      hasDraft={!!d}
+      save={editor.state}
+      editable={editable}
+      editing={editing}
+      compare={compare}
+      hasPrev={!!prevSummary}
+      approved={!!d?.pdf}
+      approving={approve.isPending}
+      onEdit={toggleEdit}
+      onEvidence={toggleAll}
+      onCompare={toggleCompare}
+      onRegenerate={openRegenerate}
+      onApprove={() => void doApprove()}
+      onDownload={download}
+    />
+  );
+
+  const banners = (
+    <>
+      {approve.isError && (
+        <div
+          role="alert"
+          className="flex items-start gap-2 border-b border-border bg-bg-subtle px-4 py-1.5 text-xs text-danger"
+          data-testid="approve-error"
+        >
+          <span className="min-w-0 flex-1">
+            <span className="block font-medium">Approve failed: {approve.error.message}</span>
+            <span className="block text-fg-muted">
+              Nothing was locked and your edits are saved. Fix the draft, then approve again.
+            </span>
+          </span>
+          <button type="button" className="text-fg-muted hover:text-fg" onClick={() => approve.reset()}>
+            Dismiss
+          </button>
+        </div>
+      )}
+      {d && cv.isError && (
+        <p role="alert" className="border-b border-border bg-bg-subtle px-4 py-1.5 text-xs text-warn">
+          Couldn&apos;t load the CV version this draft was made from ({cv.error.message}), so evidence isn&apos;t shown
+          and citations can&apos;t be edited.
+        </p>
+      )}
+      {d && busy && (
+        <p className="apta-scan border-b border-border bg-bg-subtle px-4 py-1.5 text-xs text-fg-muted" role="status">
+          <Spinner className="mr-2" />
+          Generating a new revision… it opens here, with a diff, when it&apos;s ready.
+        </p>
+      )}
+    </>
+  );
+
+  const jobPane = <JobDescription job={j} matched={d?.matched_keywords ?? []} missing={d?.missing_keywords ?? []} />;
+
+  const draftPane =
+    drafts.isError || draft.isError ? (
+      <StatePanel
+        tone="danger"
+        title="Couldn't load the draft."
+        actions={
+          <Button
+            size="sm"
+            onClick={() => void (drafts.isError ? drafts.refetch() : draft.refetch())}
+            disabled={drafts.isFetching || draft.isFetching}
+          >
+            Retry
+          </Button>
+        }
+      >
+        {(drafts.error ?? draft.error)?.message}
+      </StatePanel>
+    ) : !d ? (
+      <EmptyDraft
+        job={j}
+        loading={drafts.isPending || (!!summary && draft.isPending)}
+        onTailor={startTailor}
+        tailoring={tailor.isPending}
+      />
+    ) : tab === "cover" ? (
+      <CoverLetterTab
+        ref={coverRef}
+        text={working?.cover_letter ?? d.content.cover_letter}
+        editable={editable}
+        onChange={(cover_letter) => editor.update((c) => ({ ...c, cover_letter }))}
+        onDownload={downloadCoverLetter}
+      />
+    ) : tab === "pdf" ? (
+      <PdfTab draft={d} />
+    ) : compare ? (
+      prevDraft.data ? (
+        <DiffView
+          before={prevDraft.data.content}
+          after={working ?? d.content}
+          beforeRev={prevDraft.data.revision}
+          afterRev={d.revision}
+          instructions={d.generation_meta.instructions as string | null | undefined}
+          cv={cv.data?.data}
+        />
+      ) : (
+        <p className="p-4 text-fg-muted">Loading r{prevSummary?.revision}…</p>
+      )
+    ) : editing && editor.content ? (
+      <DraftEditor content={editor.content} cv={cv.data?.data} onChange={editor.update} />
+    ) : (
+      <DraftPane draft={d} content={working} cv={cv.data?.data} expanded={expanded} onToggle={toggle} />
+    );
+
   return (
     <div className="flex h-full flex-col">
       <Header
@@ -336,115 +453,35 @@ export function ReviewView({ jobId }: { jobId: string }) {
         onRev={(r) => void setRev(r)}
         position={pos >= 0 ? `${pos + 1} / ${items.length}` : undefined}
         onBack={backToQueue}
+        onPrev={() => go(-1)}
+        onNext={() => go(1)}
       />
       {j.status === "approved" && <ApplicationBar job={j} />}
       {d && (d.checks.facts.length > 0 || d.checks.style.length > 0) && <Checks draft={d} />}
-      <div className="grid min-h-0 flex-1 grid-cols-2 divide-x divide-border">
-        <section aria-label="Job description" className="min-h-0 overflow-auto" data-pane="job">
-          <JobDescription job={j} matched={d?.matched_keywords ?? []} missing={d?.missing_keywords ?? []} />
-        </section>
-        <section aria-label="Tailored draft" className="flex min-h-0 flex-col" data-pane="draft">
-          {d && (
-            <Toolbar
-              tab={tab}
-              onTab={showTab}
-              save={editor.state}
-              editable={editable}
-              editing={editing}
-              compare={compare}
-              hasPrev={!!prevSummary}
-              approved={!!d.pdf}
-              approving={approve.isPending}
-              onEdit={toggleEdit}
-              onCompare={toggleCompare}
-              onRegenerate={openRegenerate}
-              onApprove={() => void doApprove()}
-              onDownload={download}
-            />
-          )}
-          {approve.isError && (
-            <div
-              role="alert"
-              className="flex items-start gap-2 border-b border-border bg-bg-subtle px-4 py-1.5 text-xs text-danger"
-              data-testid="approve-error"
-            >
-              <span className="min-w-0 flex-1">
-                <span className="block font-medium">Approve failed: {approve.error.message}</span>
-                <span className="block text-fg-muted">
-                  Nothing was locked and your edits are saved. Fix the draft, then approve again.
-                </span>
-              </span>
-              <button type="button" className="text-fg-muted hover:text-fg" onClick={() => approve.reset()}>
-                Dismiss
-              </button>
-            </div>
-          )}
-          {d && cv.isError && (
-            <p role="alert" className="border-b border-border bg-bg-subtle px-4 py-1.5 text-xs text-warn">
-              Couldn&apos;t load the CV version this draft was made from ({cv.error.message}), so evidence isn&apos;t
-              shown and citations can&apos;t be edited.
-            </p>
-          )}
-          {d && busy && (
-            <p
-              className="apta-scan border-b border-border bg-bg-subtle px-4 py-1.5 text-xs text-fg-muted"
-              role="status"
-            >
-              <Spinner className="mr-2" />
-              Generating a new revision… it opens here, with a diff, when it&apos;s ready.
-            </p>
-          )}
+      {mobile ? (
+        // A phone: the job and the draft are tabs of one pane.
+        <section aria-label="Job and draft" className="flex min-h-0 flex-1 flex-col" data-pane="tabs">
+          {toolbar}
+          {banners}
           <div className="min-h-0 flex-1 overflow-auto" data-scroll="draft">
-            {drafts.isError || draft.isError ? (
-              <StatePanel
-                tone="danger"
-                title="Couldn't load the draft."
-                actions={
-                  <Button
-                    size="sm"
-                    onClick={() => void (drafts.isError ? drafts.refetch() : draft.refetch())}
-                    disabled={drafts.isFetching || draft.isFetching}
-                  >
-                    Retry
-                  </Button>
-                }
-              >
-                {(drafts.error ?? draft.error)?.message}
-              </StatePanel>
-            ) : !d ? (
-              <EmptyDraft job={j} loading={drafts.isPending || (!!summary && draft.isPending)} />
-            ) : tab === "cover" ? (
-              <CoverLetterTab
-                ref={coverRef}
-                text={working?.cover_letter ?? d.content.cover_letter}
-                editable={editable}
-                onChange={(cover_letter) => editor.update((c) => ({ ...c, cover_letter }))}
-                onDownload={downloadCoverLetter}
-              />
-            ) : tab === "pdf" ? (
-              <PdfTab draft={d} />
-            ) : compare ? (
-              prevDraft.data ? (
-                <DiffView
-                  before={prevDraft.data.content}
-                  after={working ?? d.content}
-                  beforeRev={prevDraft.data.revision}
-                  afterRev={d.revision}
-                  instructions={d.generation_meta.instructions as string | null | undefined}
-                  cv={cv.data?.data}
-                />
-              ) : (
-                <p className="p-4 text-fg-muted">Loading r{prevSummary?.revision}…</p>
-              )
-            ) : editing && editor.content ? (
-              <DraftEditor content={editor.content} cv={cv.data?.data} onChange={editor.update} />
-            ) : (
-              <DraftPane draft={d} content={working} cv={cv.data?.data} expanded={expanded} onToggle={toggle} />
-            )}
+            {tab === "job" ? <div data-pane="job">{jobPane}</div> : draftPane}
           </div>
         </section>
-      </div>
-      <footer className="flex h-7 items-center gap-4 border-t border-border px-4 text-xs text-fg-muted">
+      ) : (
+        <div className="grid min-h-0 flex-1 grid-cols-2 divide-x divide-border">
+          <section aria-label="Job description" className="min-h-0 overflow-auto" data-pane="job">
+            {jobPane}
+          </section>
+          <section aria-label="Tailored draft" className="flex min-h-0 flex-col" data-pane="draft">
+            {d && toolbar}
+            {banners}
+            <div className="min-h-0 flex-1 overflow-auto" data-scroll="draft">
+              {draftPane}
+            </div>
+          </section>
+        </div>
+      )}
+      <footer className="flex h-7 items-center gap-4 border-t border-border px-4 text-xs text-fg-muted max-sm:hidden">
         <span className="flex items-center gap-1">
           <Kbd keys="[" />
           <Kbd keys="]" /> prev/next job
@@ -505,8 +542,10 @@ const SAVE_LABEL: Record<SaveState["kind"], string> = {
 };
 
 function Toolbar(p: {
+  tabs: typeof TABS;
   tab: Tab;
   onTab: (t: Tab) => void;
+  hasDraft: boolean;
   save: SaveState;
   editable: boolean;
   editing: boolean;
@@ -515,16 +554,18 @@ function Toolbar(p: {
   approved: boolean;
   approving: boolean;
   onEdit: () => void;
+  onEvidence: () => void;
   onCompare: () => void;
   onRegenerate: () => void;
   onApprove: () => void;
   onDownload: () => void;
 }) {
   const noFocus = (e: React.MouseEvent) => e.preventDefault(); // keep shortcuts working after a click
+  const saveLabel = (p.editable || p.save.kind !== "saved") && p.hasDraft ? SAVE_LABEL[p.save.kind] : "";
   return (
-    <div className="flex items-center gap-1 border-b border-border px-2 py-1" role="toolbar">
-      <div role="tablist" className="flex gap-0.5">
-        {TABS.map((t) => (
+    <div className="flex flex-wrap items-center gap-1 border-b border-border px-2 py-1" role="toolbar">
+      <div role="tablist" className="flex gap-0.5 max-sm:w-full">
+        {p.tabs.map((t) => (
           <button
             key={t.id}
             type="button"
@@ -533,22 +574,33 @@ function Toolbar(p: {
             onMouseDown={noFocus}
             onClick={() => p.onTab(t.id)}
             className={cn(
-              "rounded px-2 py-0.5 text-xs",
+              "rounded px-2 py-0.5 text-xs max-sm:flex-1",
               p.tab === t.id ? "bg-bg-subtle font-medium text-fg" : "text-fg-muted hover:text-fg",
             )}
           >
-            {t.label} <span className="text-fg-muted">{t.key}</span>
+            {t.label} {t.key && <span className="text-fg-muted max-sm:hidden">{t.key}</span>}
           </button>
         ))}
       </div>
       <span
-        className={cn("ml-auto text-xs", p.save.kind === "error" ? "text-danger" : "text-fg-muted")}
+        className={cn("ml-auto text-xs max-sm:ml-0", p.save.kind === "error" ? "text-danger" : "text-fg-muted")}
         title={p.save.kind === "error" ? p.save.message : undefined}
         data-testid="save-state"
       >
-        {p.editable || p.save.kind !== "saved" ? SAVE_LABEL[p.save.kind] : ""}
+        {saveLabel}
         {p.save.kind === "error" && `: ${p.save.message}`}
       </span>
+      {p.hasDraft && p.tab === "bullets" && !p.editing && !p.compare && (
+        <Button
+          size="sm"
+          variant="ghost"
+          onMouseDown={noFocus}
+          onClick={p.onEvidence}
+          title="Show or hide all evidence"
+        >
+          Evidence <Kbd keys="e" />
+        </Button>
+      )}
       {p.hasPrev && (
         <Button size="sm" variant={p.compare ? "default" : "ghost"} onMouseDown={noFocus} onClick={p.onCompare}>
           Compare <Kbd keys="c" />
@@ -583,6 +635,8 @@ function Header({
   onRev,
   position,
   onBack,
+  onPrev,
+  onNext,
 }: {
   job: Job;
   draft: TailoredDraft | undefined;
@@ -590,15 +644,31 @@ function Header({
   onRev: (r: number) => void;
   position?: string;
   onBack: () => void;
+  onPrev: () => void;
+  onNext: () => void;
 }) {
+  const step = "rounded px-1 text-fg-muted hover:bg-bg-subtle hover:text-fg";
   return (
-    <div className="border-b border-border px-4 py-2">
-      <div className="flex items-center gap-3">
+    <div className="border-b border-border px-4 py-2 max-sm:py-1">
+      <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
         <button type="button" onClick={onBack} className="text-fg-muted hover:text-fg" title="Back to the queue (Esc)">
           ← Queue
         </button>
-        {position && <span className="text-xs text-fg-muted tabular-nums">{position}</span>}
-        <h1 className="min-w-0 truncate text-sm font-semibold" title={job.title}>
+        {position && (
+          <span className="flex items-center gap-1 text-xs text-fg-muted tabular-nums">
+            <button type="button" onClick={onPrev} className={step} title="Previous job in the queue ([)">
+              ‹ <span className="sr-only">Previous job</span>
+            </button>
+            {position}
+            <button type="button" onClick={onNext} className={step} title="Next job in the queue (])">
+              › <span className="sr-only">Next job</span>
+            </button>
+          </span>
+        )}
+        <h1
+          className="min-w-0 truncate text-sm font-semibold max-sm:order-last max-sm:w-full max-sm:whitespace-normal"
+          title={job.title}
+        >
           {job.title}
           <span className="ml-2 font-normal text-fg-muted">
             {job.company}
@@ -607,7 +677,7 @@ function Header({
         </h1>
         <StatusBadge status={job.status} />
         {draft && (
-          <span className="ml-auto flex shrink-0 items-center gap-3 text-xs text-fg-muted">
+          <span className="ml-auto flex shrink-0 flex-wrap items-center gap-x-3 text-xs text-fg-muted">
             <span>
               Match <strong className="text-sm text-fg tabular-nums">{draft.match_score ?? "–"}</strong>
             </span>
@@ -628,7 +698,9 @@ function Header({
               </select>
             </label>
             <StatusBadge status={draft.status} />
-            <span title={`prompt ${draft.prompt_version}`}>{draft.model}</span>
+            <span title={`prompt ${draft.prompt_version}`} className="max-sm:hidden">
+              {draft.model}
+            </span>
           </span>
         )}
       </div>
@@ -677,15 +749,35 @@ function Checks({ draft }: { draft: TailoredDraft }) {
   );
 }
 
-function EmptyDraft({ job, loading }: { job: Job; loading: boolean }) {
+function EmptyDraft({
+  job,
+  loading,
+  onTailor,
+  tailoring,
+}: {
+  job: Job;
+  loading: boolean;
+  onTailor: () => void;
+  tailoring: boolean;
+}) {
   if (loading) return <StatePanel loading title="Loading draft…" />;
   const text: Record<string, string> = {
     analyzing: "Tailoring… this updates by itself.",
-    queued: "Not tailored yet. Press t to tailor it.",
-    failed: "Tailoring failed (see above). Press t to try again.",
+    queued: "Not tailored yet.",
+    failed: "Tailoring failed (see above).",
   };
   return (
-    <StatePanel loading={job.status === "analyzing"} title={text[job.status] ?? "This job has no draft."}>
+    <StatePanel
+      loading={job.status === "analyzing"}
+      title={text[job.status] ?? "This job has no draft."}
+      actions={
+        TAILORABLE.includes(job.status) && (
+          <Button size="sm" variant="primary" onClick={onTailor} disabled={tailoring}>
+            {job.status === "failed" ? "Try again" : "Tailor"} <Kbd keys="t" inverse />
+          </Button>
+        )
+      }
+    >
       {job.status === "queued" && "Tailoring takes several seconds and uses one Groq call."}
     </StatePanel>
   );
@@ -709,7 +801,12 @@ function JobOrigin({ job }: { job: Job }) {
         </span>
       )}
       {job.source_url && (
-        <a href={job.source_url} target="_blank" rel="noopener noreferrer" className="text-accent hover:underline">
+        <a
+          href={job.source_url}
+          target="_blank"
+          rel="noopener noreferrer"
+          className="touch inline-flex items-center text-accent hover:underline"
+        >
           Original posting ↗
         </a>
       )}

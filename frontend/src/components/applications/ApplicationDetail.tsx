@@ -3,6 +3,7 @@
 import { forwardRef, useEffect, useImperativeHandle, useRef, useState } from "react";
 
 import { Button, cn, Kbd, Spinner, StatusBadge, useToast } from "@/components/ui";
+import { PdfActions } from "@/components/review/PdfActions";
 import { urls } from "@/lib/api";
 import {
   useApplication,
@@ -50,7 +51,8 @@ export const ApplicationDetail = forwardRef<DetailHandle, { id: string; onOpenJo
             <button
               type="button"
               onClick={onOpenJob}
-              className="min-w-0 truncate text-sm font-semibold hover:underline"
+              className="min-w-0 truncate text-left text-sm font-semibold hover:underline max-sm:whitespace-normal"
+              title="Open the job"
             >
               {a.title}
             </button>
@@ -78,14 +80,14 @@ export const ApplicationDetail = forwardRef<DetailHandle, { id: string; onOpenJo
             </>
           )}
           <dt className="text-fg-muted">Sent</dt>
-          <dd className="flex items-center gap-2">
+          <dd className="flex flex-wrap items-center gap-2">
             <span>r{a.revision}</span>
-            <a href={urls.applicationPdf(a.id, true)} target="_blank" rel="noreferrer" className="hover:underline">
-              View PDF
-            </a>
-            <a href={urls.applicationPdf(a.id)} className="hover:underline" data-testid="application-pdf">
-              Download
-            </a>
+            <PdfActions
+              queryKey={["applications", a.id, "pdf-blob"]}
+              viewUrl={urls.applicationPdf(a.id, true)}
+              downloadUrl={urls.applicationPdf(a.id)}
+              filename={a.pdf_filename}
+            />
           </dd>
         </dl>
 
@@ -114,7 +116,7 @@ export const ApplicationDetail = forwardRef<DetailHandle, { id: string; onOpenJo
               <span className={cn("ml-1", a.follow_up_due && "text-warn")}>{relativeDay(a.follow_up_on)}</span>
             )}
           </span>
-          <span className="flex items-center gap-1">
+          <span className="flex flex-wrap items-center gap-1">
             <input
               ref={followRef}
               type="date"

@@ -19,7 +19,7 @@ export function SignInView() {
   const message = error ? (ERRORS[error] ?? "Sign-in failed. Try again.") : null;
   return (
     <div className="grid h-full place-items-center">
-      <div className="grid w-80 gap-3 rounded border border-border p-6">
+      <div className="grid w-80 max-w-[calc(100vw-2rem)] gap-3 rounded border border-border p-6">
         <h1 className="text-base font-semibold">Sign in to Apta</h1>
         <p className="text-xs text-fg-muted">Apta is invite-only. Use the Google account you were invited with.</p>
         {message && <StatePanel tone="danger" title={message} className="p-0" />}
@@ -27,7 +27,7 @@ export function SignInView() {
         <a
           href={urls.signIn}
           data-testid="google-sign-in"
-          className="flex h-8 items-center justify-center rounded border border-accent bg-accent font-medium text-white hover:opacity-90"
+          className="touch flex h-8 items-center justify-center rounded border border-accent bg-accent font-medium text-white hover:opacity-90"
         >
           Sign in with Google
         </a>

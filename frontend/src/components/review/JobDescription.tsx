@@ -26,7 +26,12 @@ export function JobDescription({ job, matched, missing }: { job: Job; matched: s
           <mark className={cn("px-1", KEYWORD_STYLES.missing)}>missing</mark> from your CV ({missing.length})
         </span>
         {job.source_url && (
-          <a href={job.source_url} target="_blank" rel="noreferrer" className="ml-auto text-accent hover:underline">
+          <a
+            href={job.source_url}
+            target="_blank"
+            rel="noreferrer"
+            className="touch ml-auto inline-flex items-center text-accent hover:underline"
+          >
             Original posting ↗
           </a>
         )}

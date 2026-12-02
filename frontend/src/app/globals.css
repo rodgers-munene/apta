@@ -53,6 +53,48 @@ body {
   outline-offset: 1px;
 }
 
+/* --- Phones (Day 33) ------------------------------------------------------------
+   Fingers, not a mouse: every control is at least 44 px tall and wide. Text fields use
+   16 px type so iOS doesn't zoom in when one is focused. A coarse pointer (a tablet, a
+   phone held sideways) gets the same targets at any width. */
+@media (max-width: 639.98px), (pointer: coarse) {
+  button,
+  select,
+  summary,
+  [role="tab"],
+  .touch,
+  input:not([type="checkbox"], [type="radio"], [type="hidden"]) {
+    min-height: 44px;
+  }
+  button,
+  [role="tab"],
+  .touch,
+  input:not([type="checkbox"], [type="radio"], [type="hidden"]) {
+    min-width: 44px;
+  }
+  summary {
+    display: flex;
+    align-items: center;
+  }
+  /* A checkbox or radio is tapped through its label. */
+  label:has(> input[type="checkbox"]),
+  label:has(> input[type="radio"]) {
+    min-height: 44px;
+    min-width: 44px;
+    display: flex;
+    align-items: center;
+  }
+}
+
+@media (max-width: 639.98px) {
+  input,
+  select,
+  textarea {
+    font-size: 16px;
+    max-width: 100%;
+  }
+}
+
 /* --- Mechanical layer (Day 21) ------------------------------------------------
    Motion that says "the machine is working". Nothing here changes layout:
    every effect is a transform, an overlay or a colour. */

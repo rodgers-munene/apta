@@ -6,6 +6,9 @@ import { useEffect, useRef, useState } from "react";
 import { Button, StatePanel } from "@/components/ui";
 import { ApiError, BASE_URL, errorMessage, toApiError, urls } from "@/lib/api";
 import type { TailoredDraft } from "@/lib/types";
+import { useIsMobile } from "@/lib/useIsMobile";
+
+import { PdfActions } from "./PdfActions";
 
 /**
  * An approved draft shows its PDF. Before that, the HTML preview from the same
@@ -13,9 +16,13 @@ import type { TailoredDraft } from "@/lib/types";
  *
  * Both are fetched here rather than pointed at by an iframe `src`, so a failed
  * render shows its reason instead of the API's JSON inside the frame.
+ *
+ * A phone's browser won't show a PDF inside a page, so there the approved PDF is opened
+ * in the browser's own viewer, shared, or downloaded instead.
  */
 export function PdfTab({ draft }: { draft: TailoredDraft }) {
   const pdf = draft.pdf;
+  const mobile = useIsMobile();
   return (
     <div className="flex h-full flex-col">
       <p className="flex flex-wrap items-center gap-x-3 border-b border-border px-4 py-1.5 text-xs text-fg-muted">
@@ -31,13 +38,26 @@ export function PdfTab({ draft }: { draft: TailoredDraft }) {
                 {w}
               </span>
             ))}
+            <PdfActions
+              className="ml-auto max-sm:ml-0 max-sm:w-full"
+              queryKey={["drafts", draft.id, "pdf-blob"]}
+              viewUrl={urls.draftPdf(draft.id, true)}
+              downloadUrl={urls.draftPdf(draft.id)}
+              filename={pdf.filename}
+            />
           </>
         ) : (
           <span>Preview of the resume as it will render. Approve to produce the PDF.</span>
         )}
       </p>
       {pdf ? (
-        <PdfFrame key={pdf.rendered_at} draftId={draft.id} />
+        mobile ? (
+          <p className="p-4 text-xs text-fg-muted">
+            Open the PDF to read it, Share it to send it from your phone (email, WhatsApp, Drive…), or Download it.
+          </p>
+        ) : (
+          <PdfFrame key={pdf.rendered_at} draftId={draft.id} />
+        )
       ) : (
         // Reload when the content changes (a save bumps updated_at).
         <ScaledPreview

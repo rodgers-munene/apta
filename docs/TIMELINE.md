@@ -558,11 +558,21 @@ Goal: Apta can run other people's job searches next to yours, each person seeing
 
 Goal: someone who isn't technical can use Apta on their phone, with a short manual to follow.
 
-### Day 33: Mobile layout
+### Day 33: Mobile layout (done, 2026-12-02)
 - The queue, review screen, Applications and Settings work at 375 px wide. The review screen shows the job and the draft as tabs instead of side by side.
 - Every keyboard shortcut also has a visible button (phones have no keyboard): tailor, approve, record the application, change a status, undo, notes, follow-up.
 - Touch targets at least 44 px. The PDF opens or shares from the phone.
 - **Done when:** the daily flow passes as an e2e test on a phone-sized viewport, and by hand on a real phone.
+- Done:
+  - Below 640 px: the header's links get their own row; the queue and Applications show cards instead of tables; their filters fold behind a "Filters" button; Applications opens a full-screen detail with a back button. Shortcut hints and footers are hidden, since phones have no keyboard.
+  - The review screen is one pane with tabs Job, Bullets, Cover letter and PDF, the toolbar always shown, and ‹ › buttons for the previous and next job. "Not tailored yet" has a Tailor button.
+  - Buttons for what was keyboard-only: on the queue, Open, Tailor and Reject/Restore for the selected job (desktop) and on every card (phone); Evidence on the review screen; each status, Undo, notes and follow-up in the Applications detail (these were already buttons).
+  - Touch targets: under 640 px or with a touch pointer, buttons, links marked `touch`, tabs, selects, inputs and checkbox labels are at least 44 × 44 px. Text fields use 16 px type so iOS doesn't zoom in.
+  - The PDF: "Open PDF" opens it in the phone's own viewer (phones can't show a PDF inside the page), "Share" hands the file to the share sheet (WhatsApp, email, Drive) where the browser supports it, and Download saves it. Same on the review screen and in Applications.
+  - Settings: sections become a row of links, the companies table becomes stacked rows, the mailbox form a single column, and the CV versions table drops the date and draft-count columns. The ingestion page drops the breakdown columns.
+  - The "no CV" banner links to Settings instead of a docker command.
+- Verified: `e2e/mobile.spec.ts` runs at 375 × 812 with touch: queue card → Tailor → open → Job, Bullets and Cover letter tabs → Approve → Open/Share/Download the PDF (share stubbed and checked for the file) → Record application → Applications card → status, Undo, notes, follow-up → back. Every screen on the way, plus the empty queue, each Settings section, Ingestion and Welcome, is checked for sideways overflow and for controls under 44 px. All mocked browser specs pass (49; the auth spec timed out once on the first page compile and passed on re-run). Full suite in the API container: 406 passed, 1 skipped.
+- Still to do by hand: the same flow on a real phone over Tailscale.
 
 ### Day 34: User manual
 - `docs/MANUAL.md` and an in-app Help page, written for non-technical users, with screenshots:

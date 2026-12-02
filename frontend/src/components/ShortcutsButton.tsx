@@ -9,7 +9,7 @@ export function ShortcutsButton() {
     <button
       type="button"
       onClick={() => setOpen(true)}
-      className="flex items-center gap-1.5 text-xs text-fg-muted hover:text-fg"
+      className="flex items-center gap-1.5 text-xs text-fg-muted hover:text-fg max-sm:hidden"
     >
       Shortcuts <Kbd keys="?" />
     </button>
