@@ -25,6 +25,7 @@ from app.ingest.alerts.mailbox import Mail, Mailbox, MailboxError, imap_date, me
 from app.ingest.alerts.page import description_from_page
 from app.ingest.alerts.parsers import parser_for
 from app.ingest.alerts.parsers.common import posted_from_age
+from app.ingest.alerts.parsers.google import posted as google_posted
 from app.ingest.alerts.parsers.wellfound import place as wellfound_place
 from app.ingest.alerts.source import AlertsNotConfigured, AlertsSource
 from app.ingest.base import RawPosting
@@ -146,6 +147,57 @@ def test_wellfound_emails_without_job_links_yield_nothing() -> None:
     msg = EmailMessage()
     msg["From"] = "Wellfound <team@hi.wellfound.com>"
     msg.set_content("Hi! Alex viewed your profile.\n\nLearn More <https://wellfound.com/profile>")
+    assert parser_for(msg).parse(msg, datetime.now(timezone.utc)) == []
+
+
+# --- Google Jobs -------------------------------------------------------------------------
+
+
+def test_google_alert_yields_each_job_card() -> None:
+    msg = load("google.eml")
+    parser = parser_for(msg)
+    assert parser is not None and parser.board == "google" and parser.fetch_description is False
+    got = received(msg)
+    items = parser.parse(msg, got)
+    assert [(i.company, i.title) for i in items] == [
+        ("Career.zycto", "IT Trainer – Computer School Specialist"),
+        ("ZZ Example Ltd", "Backend Developer (Python)"),  # made up: remote, "3 days ago", long via line
+    ]
+    first, fake = items
+    # The job id comes out of the compressed redirect; the link opens it on Google Jobs.
+    assert first.external_id == "Oms3-OtwKF_VTw2kAAAAAA==" and first.source == "google"
+    assert first.url.startswith("https://www.google.com/search?q=IT+Trainer") and first.url.endswith(
+        "&ibp=htl;jobs#htivrt=jobs&htidocid=Oms3-OtwKF_VTw2kAAAAAA%3D%3D")
+    assert first.meta == {"needs_description": True, "alert": "tech jobs in Meru", "via": "Career.zycto",
+                          "employment_type": "Full-time"}
+    assert (first.location, first.remote) == ("Kenya", False)  # no "Work from home" chip: on-site
+    assert first.posted_at.date() == date(2026, 11, 30)
+    assert "Found by Google on Career.zycto" in first.description and "paste the description" in first.description
+    assert (fake.location, fake.remote, fake.meta["chips"]) == ("Nairobi, Kenya", True, ["Work from home"])
+    assert fake.meta["via"] == "ZZ Jobs Board · zzjobs.example" and fake.posted_at == got - timedelta(days=3)
+
+
+def test_google_jobs_are_judged_for_kenya() -> None:
+    msg = load("google.eml")
+    first, fake = parser_for(msg).parse(msg, received(msg))
+    onsite = runner.to_job_values(first, "alerts")
+    assert (onsite["remote_scope"], onsite["ingest_meta"]["remote_why"]) == (RemoteScope.onsite, "on-site in Kenya")
+    assert runner.to_job_values(fake, "alerts")["ingest_meta"]["remote_eligible"] is True
+
+
+def test_google_posted_chip() -> None:
+    got = datetime(2027, 1, 2, 8, tzinfo=timezone.utc)
+    assert google_posted("30 Dec", got).date() == date(2026, 12, 30)  # last year, across new year
+    assert google_posted("2 Jan", got).date() == date(2027, 1, 2)
+    assert google_posted("5 hours ago", got) == got - timedelta(hours=5)
+    assert google_posted("soon", got) is None and google_posted(None, got) is None
+
+
+def test_other_google_emails_yield_nothing() -> None:
+    msg = EmailMessage()
+    msg["From"] = "Google <no-reply@accounts.google.com>"
+    msg.set_content("<p>Security alert</p><a href='https://notifications.googleapis.com/email/redirect?t=x'>Check</a>",
+                    subtype="html")
     assert parser_for(msg).parse(msg, datetime.now(timezone.utc)) == []
 
 
