@@ -2,7 +2,7 @@
 
 A parser knows its sender domains, turns one email into postings, and says whether the
 board's posting pages may be fetched for the full description (`fetch_description`).
-Boards that forbid automated access (LinkedIn, Glassdoor) keep the alert's short text and
+Boards that forbid automated access (LinkedIn, Glassdoor, Wellfound) keep the alert's short text and
 are flagged `needs_description`; pasting the description into the job fills it in.
 """
 
@@ -14,6 +14,7 @@ from email.utils import getaddresses
 from typing import Protocol
 
 from app.ingest.alerts.parsers.glassdoor import GlassdoorParser
+from app.ingest.alerts.parsers.wellfound import WellfoundParser
 from app.ingest.base import RawPosting
 
 
@@ -25,7 +26,7 @@ class AlertParser(Protocol):
     def parse(self, msg: EmailMessage, received: datetime) -> list[RawPosting]: ...
 
 
-PARSERS: Sequence[AlertParser] = (GlassdoorParser(),)
+PARSERS: Sequence[AlertParser] = (GlassdoorParser(), WellfoundParser())
 
 # The original sender inside a forwarded message ("From: Glassdoor <noreply@glassdoor.com>").
 _FORWARDED_FROM = re.compile(r"From:\s*(?:<[^>]*>|[^<\n]){0,120}?<?([\w.+-]+@[\w-]+(?:\.[\w-]+)+)>?", re.I)

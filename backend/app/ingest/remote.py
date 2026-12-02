@@ -4,7 +4,7 @@ Rules, in order, on the posting's location text (and the description when the lo
 says nothing useful):
 - on-site / hybrid: eligible only if it is in Kenya;
 - Kenya, Africa, EMEA, East Africa: eligible;
-- anywhere / worldwide / global: eligible (unless "anywhere in <country>");
+- anywhere / everywhere / worldwide / global: eligible (unless "anywhere in <country>");
 - a timezone range (UTC+0 to UTC+4, "CET +/- 3 hours"): eligible if it covers UTC+3;
 - named countries or other regions (US, Canada, Europe, LATAM...): not eligible;
 - "US only", "must reside in the US", "authorized to work in the United States", "EU work
@@ -26,7 +26,7 @@ HOME_OFFSET = 3  # EAT, UTC+3
 KENYA = ("kenya", "nairobi", "mombasa", "kisumu", "nakuru", "eldoret", "thika")
 ELIGIBLE_REGIONS = ("east africa", "sub-saharan africa", "africa", "emea")
 WORLDWIDE = (
-    "anywhere", "worldwide", "world wide", "global", "globally", "any location", "any country",
+    "anywhere", "everywhere", "worldwide", "world wide", "global", "globally", "any location", "any country",
     "all countries", "any timezone", "any time zone", "all timezones", "international",
 )
 OTHER_REGIONS = (

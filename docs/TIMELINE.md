@@ -558,6 +558,8 @@ Goal: someone who isn't technical can use Apta on their phone, with a short manu
 
 - Application tracking moved to Week 6 (Days 26–27).
 - Parsers for the alert senders the worker leaves unread (seen 1 Dec: jobindex.space, google.com, FlexJobs, Wellfound), once a sample of each is in `data/alert_samples/`. Check first whether the jobindex.space emails only repeat what the JobIndex API source already fetches. LinkedIn, BrighterMonday, Fuzu and MyJobMag alerts haven't been seen yet.
+  - Wellfound: done (2 Dec). It reads the plain-text part, which links `wellfound.com/jobs/<id>-<slug>`; jobs are flagged `needs_description`.
+  - FlexJobs: no parser. Its emails (notify@mg.flexjobs.com, 3 in 30 days) are marketing. One listed 3 jobs, each only a title, "US National" and a tracking link: no company, no job id, and all US-only. Apply needs a paid FlexJobs plan. Its "no parser" warning in the worker log is expected.
 
 ## Risks and open questions
 

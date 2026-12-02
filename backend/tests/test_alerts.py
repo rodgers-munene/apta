@@ -25,6 +25,7 @@ from app.ingest.alerts.mailbox import Mail, Mailbox, MailboxError, imap_date, me
 from app.ingest.alerts.page import description_from_page
 from app.ingest.alerts.parsers import parser_for
 from app.ingest.alerts.parsers.common import posted_from_age
+from app.ingest.alerts.parsers.wellfound import place as wellfound_place
 from app.ingest.alerts.source import AlertsNotConfigured, AlertsSource
 from app.ingest.base import RawPosting
 from app.models import AlertEmail, Job, RemoteScope
@@ -86,6 +87,66 @@ def test_glassdoor_jobs_are_stored_under_glassdoor_and_judged_for_kenya() -> Non
     nairobi = runner.to_job_values(items[6], "alerts")
     assert (nairobi["remote_scope"], nairobi["ingest_meta"]["remote_why"]) == (RemoteScope.onsite, "on-site in Nairobi")
     assert nairobi["ingest_meta"]["needs_description"] is True
+
+
+# --- Wellfound ---------------------------------------------------------------------------
+
+
+def test_wellfound_alert_yields_each_job_from_the_plain_text() -> None:
+    msg = load("wellfound.eml")
+    parser = parser_for(msg)
+    assert parser is not None and parser.board == "wellfound" and parser.fetch_description is False
+    items = parser.parse(msg, received(msg))
+    assert [(i.company, i.title) for i in items] == [
+        ("drytis.com", "AI Computer Science Engineer"),
+        ("drytis", "AI Computer Science Engineer"),
+        ("Vagmine Tech IT Pty", "MID-LEVEL SOLUTION ARCHITECT"),
+    ]
+    first = items[0]
+    # The opaque tracking redirect is replaced by the job's own page.
+    assert first.url == "https://wellfound.com/jobs/5105654-ai-computer-science-engineer"
+    assert first.external_id == "5105654" and first.source == "wellfound"
+    assert first.meta == {"needs_description": True, "company_size": "11-50 Employees",
+                          "employment_type": "Full-time", "experience": "1 years of exp"}
+    assert (first.location, first.remote, first.posted_at) == ("Remote, Everywhere", True, None)
+    assert "Wellfound's take: Drytis offers" in first.description and "paste the description" in first.description
+    assert items[1].location == "Remote, Israel, Africa, Egypt, Phillipine"
+    assert items[1].meta["employment_type"] == "Contract"
+    # "Onsite or remote, Johannesburg, Remote (Everywhere)": remote from anywhere, office kept aside.
+    assert (items[2].location, items[2].remote, items[2].meta["office"]) == ("Remote, Everywhere", True, "Johannesburg")
+    assert "Wellfound's take" not in items[2].description
+
+
+def test_wellfound_jobs_are_judged_for_kenya() -> None:
+    msg = load("wellfound.eml")
+    items = parser_for(msg).parse(msg, received(msg))
+    why = [runner.to_job_values(i, "alerts")["ingest_meta"] for i in items]
+    assert [(w["remote_eligible"], w["remote_why"]) for w in why] == [
+        (True, "remote, everywhere"),
+        (True, "remote within Africa"),
+        (True, "remote, everywhere"),
+    ]
+    assert all(w["needs_description"] for w in why)
+
+
+@pytest.mark.parametrize("field, expected", [
+    ("Remote only, Everywhere", ("Remote, Everywhere", True, None)),
+    ("Remote only", ("Remote", True, None)),
+    ("Onsite or remote, Johannesburg, Remote (Everywhere)", ("Remote, Everywhere", True, "Johannesburg")),
+    ("Onsite or remote, Nairobi", ("Remote", True, "Nairobi")),
+    ("Onsite only, Nairobi", ("On-site, Nairobi", False, "Nairobi")),
+    ("Hybrid, Berlin", ("Hybrid, Berlin", False, "Berlin")),
+    ("Nairobi", ("Nairobi", None, None)),
+])
+def test_wellfound_location_field(field, expected) -> None:
+    assert wellfound_place(field) == expected
+
+
+def test_wellfound_emails_without_job_links_yield_nothing() -> None:
+    msg = EmailMessage()
+    msg["From"] = "Wellfound <team@hi.wellfound.com>"
+    msg.set_content("Hi! Alex viewed your profile.\n\nLearn More <https://wellfound.com/profile>")
+    assert parser_for(msg).parse(msg, datetime.now(timezone.utc)) == []
 
 
 def test_a_forwarded_alert_is_matched_by_the_original_sender() -> None:
