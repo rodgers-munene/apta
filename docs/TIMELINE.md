@@ -448,7 +448,7 @@ Goal: the interface feels like a machine at work, while keeping every button, sh
   - Import reads `master_cv.json` (or a saved version's `{data: …}`), fills in missing lists, and opens it in the editor with a list of its changes against the active version. Nothing is saved until you press Save. Export downloads a version's body as `master_cv.json`, the format `scripts.seed_cv` reads.
 - Verified: backend 317 passed, 1 skipped (4 new in `test_cv.py`: draft counts, `master_content`, preview and PDF of a version, preview of an unsaved body). Mocked e2e: 6 new in `e2e/cv.spec.ts`, all passing; `settings.spec.ts` 14 of 14 (one timed out on the first run while the dev server compiled, then passed); `states.spec.ts` 18 of 18. Live and read-only: `/cv/versions` lists the real version with its 9 drafts, and its preview (2 pages) and PDF (1.5 s) render.
 
-### Day 25: Go live (from the Settings page) (in progress)
+### Day 25: Go live (from the Settings page) (done, 2026-12-02)
 - Turn the sources on and add real companies, from Settings.
 - Replace the Glassdoor alerts with Nairobi and worldwide-remote ones. Set up LinkedIn, BrighterMonday, Fuzu and MyJobMag alerts.
 - Daily `--save data/eval/postings` recordings start, for Day 28.
@@ -461,7 +461,8 @@ Goal: the interface feels like a machine at work, while keeping every button, sh
   - First scheduled run with every source (22 Nov, 12:00): 147 new jobs (greenhouse 33, jobindex_kenya 32, weworkremotely 50, ashby 18, workingnomads 7, alerts 3, remoteok 3, jobindex 1), 0 fetch errors, recorded to `data/eval/postings/2026-11-22.jsonl`. The worker picked up the new sources without a restart.
   - Hosting (2026-11-30): the stack was found down again (containers removed, volumes intact), so nothing ran from 22 Nov until it was restarted on 30 Nov. To stop depending on this machine, Apta moves to a server reached over Tailscale (`docs/HOSTING.md`, `deploy/deploy.sh`). Oracle Always Free rejected a prepaid card, so it's an AWS EC2 t4g.small (Ireland, Arm) on Free plan credits, which end by about 1 Jun 2027. Compose ports are now published on 127.0.0.1 only. The prod worker's `data/eval` mount is writable; it had been read-only, so recordings would have failed there.
   - Deployed 2026-12-01 to https://apta.taild1646a.ts.net. The laptop stack had stopped again when it shut down (30 Nov), so the first deploy failed on an empty dump; the script now starts the local database itself. After the second deploy, the server matched the laptop: 610 jobs, 0 applications, 208 alert emails, 4 PDFs, and all three recordings. The Queue, Applications and Settings pages return 200 over HTTPS, CORS allows the web origin, the bundle points at the `:8443` API, and the worker can write recordings. The local worker is stopped.
-  - Still to do: set up the new alerts, write a parser for each new sender once its sample is in `data/alert_samples/` (only `glassdoor.eml` so far), and confirm the exit check over a few more runs.
+  - Exit check (2026-12-02): three clean scheduled runs in a row on the server, 1 Dec 18:00, 2 Dec 00:00 and 06:00 (UTC+3). Each had 0 fetch errors and was recorded to `data/eval/postings/`, with 22, 9 and 6 new jobs. hn_hiring and jobindex skip runs inside their 12 h and 24 h minimum gaps, as designed. Settings were already all in the browser (Days 22–24), so the Week 5 exit is met.
+  - Alert senders without a parser moved to the Backlog. The 18:00 run left 33 emails unread: jobindex.space 15, google.com 14, FlexJobs 3, Wellfound 1.
 - Verified so far: backend 319 passed, 1 skipped (2 new in `test_settings.py`). Mocked e2e: `settings.spec.ts` 14 of 14 (the schedule test now ticks "Record postings"), `cv.spec.ts` 6 of 6. Lint and typecheck clean. The restarted worker started cleanly.
 
 ---
@@ -556,7 +557,7 @@ Goal: someone who isn't technical can use Apta on their phone, with a short manu
 ## Backlog
 
 - Application tracking moved to Week 6 (Days 26–27).
-- Parsers for any further alert senders, as their samples arrive.
+- Parsers for the alert senders the worker leaves unread (seen 1 Dec: jobindex.space, google.com, FlexJobs, Wellfound), once a sample of each is in `data/alert_samples/`. Check first whether the jobindex.space emails only repeat what the JobIndex API source already fetches. LinkedIn, BrighterMonday, Fuzu and MyJobMag alerts haven't been seen yet.
 
 ## Risks and open questions
 
