@@ -30,14 +30,17 @@ git archive HEAD | ssh "$host" "tar -x -C $dir"
 rsync --ignore-existing --chmod=F600 .env "$host:$dir/.env"
 
 echo "== config and build"
-ssh "$host" bash -s -- "$dir" "$ts" "$public" "$compose" <<'EOF'
+# ssh joins these into one command line, so each must be a single word ("-" for not public).
+ssh "$host" bash -s -- "$dir" "$ts" "${public:--}" <<'EOF'
 set -euo pipefail
 cd "$1"
+files="-f docker-compose.yml -f docker-compose.prod.yml"
+[ "$3" = - ] || files="$files -f docker-compose.public.yml"
 setkey() { if grep -q "^$1=" .env; then sed -i "s|^$1=.*|$1=$2|" .env; else echo "$1=$2" >> .env; fi; }
 setkey PUBLIC_API_URL "https://$2:8443"
 setkey PUBLIC_WEB_URL "https://$2"
 setkey CORS_ORIGINS "https://$2"
-if [ -n "$3" ]; then
+if [ "$3" != - ]; then
   setkey APTA_DOMAIN "$2"
   if sudo -n tailscale serve status 2>/dev/null | grep -q 127.0.0.1; then
     echo "note: tailscale serve still holds ports 443/8443; run: sudo tailscale serve reset" >&2
@@ -48,7 +51,7 @@ grep -q "^SECRETS_KEY=." .env || setkey SECRETS_KEY "$(openssl rand -hex 32)"
 for k in GOOGLE_CLIENT_ID GOOGLE_CLIENT_SECRET ADMIN_EMAIL; do
   grep -q "^$k=." .env || echo "note: $k is empty in ~/apta/.env, so nobody can sign in (docs/HOSTING.md, Sign-in)" >&2
 done
-$4 build
+docker compose $files build
 EOF
 
 if [ "$with_data" = --with-data ]; then
