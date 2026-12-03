@@ -28,8 +28,10 @@ def google_client(monkeypatch):
     monkeypatch.setenv("PUBLIC_API_URL", "http://test")
     monkeypatch.setenv("PUBLIC_WEB_URL", WEB)
     get_settings.cache_clear()
+    auth.sign_in_limit.reset()
     yield
     get_settings.cache_clear()
+    auth.sign_in_limit.reset()
 
 
 class FakeGoogle:
@@ -124,6 +126,28 @@ async def test_login_redirects_to_google(client: AsyncClient):
     assert q["redirect_uri"] == [CALLBACK]
     assert q["scope"] == ["openid email profile"]
     assert q["state"] == [client.cookies[auth.STATE_COOKIE]]
+
+
+async def test_too_many_sign_ins_from_one_address(client: AsyncClient, monkeypatch):
+    monkeypatch.setenv("AUTH_RATE_LIMIT", "3")
+    get_settings.cache_clear()
+    for _ in range(3):
+        r = await client.get("/auth/google/login")
+        assert r.headers["location"].startswith(auth.AUTH_URL)
+    # The 4th request, here Google's callback, is turned away before anything else is checked.
+    r = await client.get("/auth/google/callback?code=x&state=y")
+    assert r.headers["location"] == f"{WEB}/signin?error=too_many"
+    r = await client.get("/auth/google/login")
+    assert r.headers["location"] == f"{WEB}/signin?error=too_many"
+
+
+def test_rate_limit_window():
+    limit = auth.RateLimit(window=60)
+    assert [limit.allow("a", 2, now=t) for t in (0, 1, 2)] == [True, True, False]
+    assert limit.allow("b", 2, now=2)  # per address
+    assert limit.allow("a", 2, now=60.5)  # the first hit has left the window
+    assert not limit.allow("a", 2, now=60.8)  # the second hasn't
+    assert all(limit.allow("a", 0, now=62) for _ in range(5))  # 0: no limit
 
 
 async def test_login_without_a_google_client(client: AsyncClient, monkeypatch):

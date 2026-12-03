@@ -589,12 +589,23 @@ Goal: someone who isn't technical can use Apta on their phone, with a short manu
 - Verified: `e2e/help.spec.ts`: the copy matches the docs, the headings and all six screenshots load, the contents links jump to their section, the page fits 375 px with 44 px targets, and it's reachable signed out. All mocked browser specs pass (51, plus the screenshot test skipped; on a just-started dev server three timed out on first page compiles and passed on re-run). Typecheck and lint pass. Full suite in the API container: 406 passed, 1 skipped.
 - Still to do by hand: a non-technical tester applies for one real job using only the manual.
 
-### Day 35: Running it for several people
+### Day 35: Running it for several people (done, 2026-12-03)
 - Decide on access: Tailscale sharing per person (private, but each person installs an app), or a public HTTPS address (needs a domain, rate limiting on sign-in and a security review first).
 - Automatic daily database backups off the server.
 - A short privacy note, and account deletion that removes the user's data and PDFs.
 - Check server size (the t4g.small has 2 GB) and AWS credits against the number of users.
 - **Done when:** a second real person has used Apta for a week with their own data, and a backup has been restored as a test.
+- Decided: **a public HTTPS address** on a free DuckDNS name, so invited people need only a browser and their Google account. Backups go to **S3**.
+- Done:
+  - Caddy in front (`docker-compose.public.yml`, `deploy/Caddyfile`): Let's Encrypt certificates, the web app on 443 and the API on 8443 (the same layout as behind Tailscale), HSTS, `nosniff`, a referrer policy, no framing by other sites, 10 MB request bodies. `deploy/deploy.sh` switches to it when the name isn't `*.ts.net`, sets `APTA_DOMAIN`, and removes Caddy again if you go back.
+  - Sign-in rate limit per address (`AUTH_RATE_LIMIT`, 30 requests per 10 minutes; a sign-in is two), with "Too many sign-in attempts" on the sign-in page. The API trusts Caddy's `X-Forwarded-For` (`FORWARDED_ALLOW_IPS`), and Caddy discards any a client sends.
+  - Security review for going public: only health and sign-in are open without a session; session tokens are stored hashed; cookies are HttpOnly, Secure and SameSite=Lax; the OAuth state is checked; uploads are capped at 5 MB; Next.js 15.5.29 has the React Server Components fix; no route fetches a URL a user controls (alert parsers build their own links on fixed hosts and fetch no pages), so the server's AWS role can't be reached that way; HOSTING asks for IMDSv2 with hop limit 1 as well, so containers can't reach it at all.
+  - Backups: `deploy/backup.sh` dumps the database and packs the PDFs, checks the dump with `pg_restore --list`, and uploads both to S3 nightly from cron. The bucket is private, versioned, in another region, with 30-day expiry; the server's role may only add objects. `deploy/restore-test.sh` restores a dump into a scratch database and compares row counts per table with the live one (counts only), and checks the PDF archive.
+  - Privacy: the manual's section 7 is now the privacy note (what's stored, what goes to Groq and Google, backups and how long they're kept, one cookie, no trackers, deletion), linked from the sign-in page. Section 1 no longer needs Tailscale.
+  - Account deletion was already complete (`DELETE /auth/users/{id}` removes the account, all its rows and its PDF folder; `test_removing_a_user_removes_their_data_and_pdfs`). HOSTING now says the data leaves the backups within 30 days.
+  - Server size: HOSTING has the check (memory, swap, per-container use, disk, load), the limits, and the step up to t4g.medium; plus the credits it draws on.
+- Verified: backend tests for the rate limit (window, per address, the redirect to `too_many`). Caddy run locally against the stack (`APTA_DOMAIN=localhost`): the web app and the API both answer over HTTPS with the headers above. `deploy/backup.sh` to a local folder, then `deploy/restore-test.sh` on it: every table's count matched the live database, and the PDF archive unpacked (the copies were deleted afterwards). `e2e/help.spec.ts` follows the sign-in page's Privacy link to section 7; the help, auth, mobile and states specs pass (one mobile test timed out on a first page compile and passed on re-run). Typecheck and lint pass. Full suite in the API container: 408 passed, 1 skipped.
+- Still to do by you on AWS and the server (HOSTING sections 4 and Backups): Elastic IP, DuckDNS name, security group, `tailscale serve reset`, the Google redirect URI, deploy with the new name; the S3 bucket, role and cron; a restore test from a real S3 backup; the size check after a week with a second person.
 
 ---
 

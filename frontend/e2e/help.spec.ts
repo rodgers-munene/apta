@@ -42,7 +42,7 @@ test("Help shows the manual with its screenshots, on a phone, signed in or not",
     "1. Getting in",
     "3. The daily flow",
     "4. What the scores mean",
-    "7. What Apta stores, and deleting it",
+    "7. Privacy: what Apta stores, and deleting it",
   ])
     await expect(manual.getByRole("heading", { name: h })).toBeVisible();
 
@@ -65,6 +65,9 @@ test("Help shows the manual with its screenshots, on a phone, signed in or not",
   // The sign-in page points here.
   await page.goto("/signin");
   await expect(page.getByRole("link", { name: "How to get in" })).toHaveAttribute("href", "/help#1-getting-in");
+  await page.getByRole("link", { name: "Privacy" }).tap();
+  await expect(page).toHaveURL(/\/help#7-privacy-what-apta-stores-and-deleting-it$/);
+  await expect(page.getByRole("heading", { name: "7. Privacy: what Apta stores, and deleting it" })).toBeInViewport();
 });
 
 async function shot(page: Page, name: string) {

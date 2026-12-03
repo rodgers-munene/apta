@@ -12,8 +12,9 @@ name: apta
 #           INGEST_SOURCES is set in .env
 # - web: Next.js dev server, hot-reloading from ./frontend
 #
-# Ports are published on 127.0.0.1 only: Apta has no login. To reach it from
-# other devices, put Tailscale in front (`tailscale serve`, see docs/HOSTING.md).
+# Ports are published on 127.0.0.1 only. Other devices reach Apta through Tailscale
+# (`tailscale serve`) or, on a public address, Caddy (docker-compose.public.yml);
+# see docs/HOSTING.md.
 
 services:
   db:

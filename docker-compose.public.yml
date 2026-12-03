@@ -1,0 +1,36 @@
+# A public HTTPS address, on top of the production stack (docs/HOSTING.md, "Public address"):
+#
+#   docker compose -f docker-compose.yml -f docker-compose.prod.yml -f docker-compose.public.yml up -d
+#
+# deploy/deploy.sh adds this file by itself when the name it's given isn't a Tailscale one.
+# Caddy answers on 80, 443 and 8443 and passes requests to the web app and the API inside
+# Docker's network. The other ports stay on 127.0.0.1, as before.
+
+services:
+  caddy:
+    image: caddy:2-alpine
+    restart: unless-stopped
+    environment:
+      APTA_DOMAIN: ${APTA_DOMAIN:?set APTA_DOMAIN in .env}
+    ports:
+      - "80:80"
+      - "443:443"
+      - "443:443/udp"
+      - "8443:8443"
+    volumes:
+      - ./deploy/Caddyfile:/etc/caddy/Caddyfile:ro
+      - caddy_data:/data # the certificate; kept, so restarts don't ask Let's Encrypt again
+      - caddy_config:/config
+    depends_on:
+      - web
+      - api
+
+  api:
+    environment:
+      # Trust X-Forwarded-For from Caddy, so the sign-in rate limit counts real addresses.
+      # Only Caddy and the server itself can reach the API's port.
+      FORWARDED_ALLOW_IPS: "*"
+
+volumes:
+  caddy_data:
+  caddy_config:

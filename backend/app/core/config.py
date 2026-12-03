@@ -44,6 +44,9 @@ class Settings(BaseSettings):
     public_api_url: str = "http://localhost:8000"
     public_web_url: str = "http://localhost:3000"
     session_days: int = 30  # how long a sign-in lasts
+    # Sign-in requests (start + Google's callback, so two per sign-in) allowed from one
+    # address in 10 minutes. Matters once the address is public; 0 turns it off.
+    auth_rate_limit: int = 30
     # Encrypts the Groq keys and IMAP logins users save in Settings (any long random string,
     # e.g. `openssl rand -base64 32`). Changing it makes the saved ones unreadable: re-enter them.
     secrets_key: str = ""

@@ -4,7 +4,7 @@ import uuid
 from typing import Annotated
 
 import httpx
-from fastapi import APIRouter, Cookie, Depends, HTTPException, Response, status
+from fastapi import APIRouter, Cookie, Depends, HTTPException, Request, Response, status
 from fastapi.responses import RedirectResponse
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -29,10 +29,22 @@ def _back(error: str | None = None) -> RedirectResponse:
     return resp
 
 
+def _too_many(request: Request) -> bool:
+    """Over AUTH_RATE_LIMIT sign-in requests from this address in 10 minutes. Behind a proxy
+    the address comes from X-Forwarded-For (uvicorn --proxy-headers, FORWARDED_ALLOW_IPS)."""
+    ip = request.client.host if request.client else "?"
+    if auth.sign_in_limit.allow(ip, get_settings().auth_rate_limit):
+        return False
+    log.warning("sign-in refused: too many attempts from %s", ip)
+    return True
+
+
 @router.get("/google/login", response_class=RedirectResponse, status_code=302)
-async def google_login() -> RedirectResponse:
+async def google_login(request: Request) -> RedirectResponse:
     """Start signing in: redirects to Google. Open it in the browser (Swagger can't follow it)."""
     s = get_settings()
+    if _too_many(request):
+        return _back("too_many")
     if not s.google_client_id or not s.google_client_secret:
         return _back("not_configured")
     state = secrets.token_urlsafe(24)
@@ -44,6 +56,7 @@ async def google_login() -> RedirectResponse:
 
 @router.get("/google/callback", include_in_schema=False)
 async def google_callback(
+    request: Request,
     code: str | None = None,
     state: str | None = None,
     error: str | None = None,
@@ -53,6 +66,8 @@ async def google_callback(
 ) -> RedirectResponse:
     """Where Google sends the browser back. Errors go to /signin?error=<why>."""
     s = get_settings()
+    if _too_many(request):
+        return _back("too_many")
     if error or not code:
         return _back("cancelled")
     if not (state and state_cookie and secrets.compare_digest(state, state_cookie)):

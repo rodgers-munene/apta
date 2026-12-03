@@ -1,0 +1,35 @@
+# Apta on a public address (docs/HOSTING.md, "Public address"). Caddy gets and renews the
+# Let's Encrypt certificate for APTA_DOMAIN by itself; ports 80 and 443 must be open.
+#
+#   https://APTA_DOMAIN        the web app
+#   https://APTA_DOMAIN:8443   the API (the same layout as behind Tailscale)
+#
+# Caddy replaces any X-Forwarded-For a client sends with the real address, so the API's
+# sign-in rate limit sees who is really asking.
+
+(common) {
+	encode zstd gzip
+	request_body {
+		max_size 10MB
+	}
+	header {
+		Strict-Transport-Security "max-age=31536000"
+		X-Content-Type-Options "nosniff"
+		Referrer-Policy "strict-origin-when-cross-origin"
+		-Server
+		-X-Powered-By
+	}
+}
+
+{$APTA_DOMAIN} {
+	import common
+	header X-Frame-Options "SAMEORIGIN"
+	reverse_proxy web:3000
+}
+
+{$APTA_DOMAIN}:8443 {
+	import common
+	# The PDF tab shows the API's PDF inside the web app; nobody else may frame it.
+	header Content-Security-Policy "frame-ancestors https://{$APTA_DOMAIN}"
+	reverse_proxy api:8000
+}

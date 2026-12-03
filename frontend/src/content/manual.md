@@ -6,21 +6,20 @@ This manual is also in the app: tap **Help** in the top bar.
 
 ## 1. Getting in
 
-Apta is private. Two things let you in: a private network called Tailscale, and your Google account. The person who runs Apta (the admin) sets up both for you.
+Apta is private: only people the admin (the person who runs Apta) has invited can sign in, with their Google account.
 
 1. **Tell the admin which Google account you'll use.** They invite that address. Any other account is turned away.
-2. **Install Tailscale** on your phone (App Store or Google Play) or computer (tailscale.com/download).
-3. **Accept the share.** The admin shares Apta with you from Tailscale, and you get an email from Tailscale. Open its link, sign in to Tailscale (with the same Google account is easiest), and accept.
-4. **Open Apta.** The admin sends you its address; it ends in `.ts.net`. Tailscale must be switched on in the app for the address to work. Bookmark it, or on a phone use "Add to Home Screen".
-5. **Sign in with Google**, using the invited account. You stay signed in for 30 days.
+2. **Open Apta.** The admin sends you its address; it ends in `.duckdns.org`. Bookmark it, or on a phone use "Add to Home Screen".
+3. **Sign in with Google**, using the invited account. Google may say the app is unverified or in testing: that's expected for a small private app, so continue. You stay signed in for 30 days.
 
 ![The sign-in page](../frontend/public/help/signin.png)
 
 **If it doesn't work:**
 
-- The page doesn't load at all: switch Tailscale on, and check you accepted the share.
 - "That Google account isn't invited": you used another Google account. Sign out of Google or pick the right account, or ask the admin to invite this one.
+- Google says you don't have access ("Access blocked" or "has not completed the Google verification process"): the admin still needs to add you on Google's side too. Ask them.
 - "The sign-in took too long": start again from the Apta page, in one tab.
+- "Too many sign-in attempts": wait 10 minutes, then try again.
 
 ## 2. First time: your CV and what you're looking for
 
@@ -134,7 +133,7 @@ If it's wrong in many places, **Regenerate** with an instruction is quicker than
 
 An application moves forward from applied to interviewing to offer, and can end as rejected or withdrawn at any point. Moving it to rejected or withdrawn clears its follow-up date. Each change is dated, and **Undo** takes back the last one.
 
-## 7. What Apta stores, and deleting it
+## 7. Privacy: what Apta stores, and deleting it
 
 Apta stores, for your account only:
 
@@ -147,6 +146,13 @@ Apta stores, for your account only:
 
 Other people using Apta can't see any of it. The admin runs the server, so they can technically reach the data, as with any service.
 
-To write a CV, Apta sends the job posting and your CV **without your name, email, phone or links** to Groq, the AI service it uses. Reading an uploaded CV the first time sends the whole file's text.
+Where it goes:
 
-**To delete everything,** ask the admin to delete your account. That removes your account and all of the above, PDFs included, at once. It can't be undone, so download any PDFs you want to keep first.
+- **The server** is in Ireland (Amazon Web Services), and the connection to it is encrypted (HTTPS).
+- **Groq**, the AI service Apta uses, gets the job posting and your CV **without your name, email, phone or links** each time a CV is written. Reading an uploaded CV the first time sends the whole file's text.
+- **Google** only tells Apta your email address and name when you sign in.
+- **Backups** of everything are made every night and kept for 30 days, encrypted, in a private Amazon storage bucket.
+
+Apta sets one cookie, to keep you signed in. There are no ads, trackers or analytics.
+
+**To delete everything,** ask the admin to delete your account. That removes your account and all of the above, PDFs included, at once; copies in the backups disappear within 30 days. It can't be undone, so download any PDFs you want to keep first.

@@ -13,6 +13,8 @@ import asyncio
 import hashlib
 import secrets
 import shutil
+import time
+from collections import deque
 from collections.abc import AsyncIterator
 from datetime import datetime, timedelta, timezone
 from urllib.parse import urlencode
@@ -35,6 +37,36 @@ USERINFO_URL = "https://openidconnect.googleapis.com/v1/userinfo"
 
 class SignInError(Exception):
     """Google refused the code, or the account has no verified email."""
+
+
+class RateLimit:
+    """At most `limit` requests per `window` seconds from one address. In memory: the API is
+    one process, and a restart forgetting the counts is fine for slowing down abuse."""
+
+    def __init__(self, window: float = 600) -> None:
+        self.window = window
+        self._hits: dict[str, deque[float]] = {}
+
+    def allow(self, key: str, limit: int, now: float | None = None) -> bool:
+        if limit <= 0:
+            return True
+        now = time.monotonic() if now is None else now
+        if len(self._hits) > 10_000:  # forget addresses that have gone quiet
+            self._hits = {k: q for k, q in self._hits.items() if q and q[-1] > now - self.window}
+        hits = self._hits.setdefault(key, deque())
+        while hits and hits[0] <= now - self.window:
+            hits.popleft()
+        if len(hits) >= limit:
+            return False
+        hits.append(now)
+        return True
+
+    def reset(self) -> None:
+        self._hits.clear()
+
+
+# Starting a sign-in and Google's callback, per client address (AUTH_RATE_LIMIT per 10 minutes).
+sign_in_limit = RateLimit()
 
 
 def redirect_uri(settings: Settings) -> str:

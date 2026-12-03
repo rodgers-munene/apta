@@ -12,6 +12,7 @@ const ERRORS: Record<string, string> = {
   failed: "Google didn't complete the sign-in. Try again.",
   expired: "The sign-in took too long, or was started in another tab. Try again.",
   cancelled: "Sign-in was cancelled.",
+  too_many: "Too many sign-in attempts from this network. Wait 10 minutes, then try again.",
   not_configured: "Sign-in isn't set up: GOOGLE_CLIENT_ID and GOOGLE_CLIENT_SECRET are missing from the API's .env.",
 };
 
@@ -32,12 +33,14 @@ export function SignInView() {
         >
           Sign in with Google
         </a>
-        <Link
-          href="/help#1-getting-in"
-          className="touch flex items-center justify-center text-xs text-fg-muted underline"
-        >
-          How to get in
-        </Link>
+        <div className="flex justify-center gap-4 text-xs text-fg-muted">
+          <Link href="/help#1-getting-in" className="touch flex items-center underline">
+            How to get in
+          </Link>
+          <Link href="/help#7-privacy-what-apta-stores-and-deleting-it" className="touch flex items-center underline">
+            Privacy
+          </Link>
+        </div>
       </div>
     </div>
   );
