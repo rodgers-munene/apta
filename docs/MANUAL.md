@@ -148,7 +148,7 @@ Other people using Apta can't see any of it. The admin runs the server, so they 
 
 Where it goes:
 
-- **The server** is in Ireland (Amazon Web Services), and the connection to it is encrypted (HTTPS).
+- **The server** is in the United States (Amazon Web Services, N. Virginia), and the connection to it is encrypted (HTTPS).
 - **Groq**, the AI service Apta uses, gets the job posting and your CV **without your name, email, phone or links** each time a CV is written. Reading an uploaded CV the first time sends the whole file's text.
 - **Google** only tells Apta your email address and name when you sign in.
 - **Backups** of everything are made every night and kept for 30 days, encrypted, in a private Amazon storage bucket.

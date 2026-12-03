@@ -1,6 +1,6 @@
 # Hosting Apta
 
-Apta runs on a small AWS EC2 server (`apta`, Ireland, t4g.small) so the worker never misses a run. It can be reached two ways; every page and API route needs a Google sign-in from an invited account either way (see "Sign-in"):
+Apta runs on a small AWS EC2 server (`apta`, US East (N. Virginia), us-east-1, t4g.small) so the worker never misses a run. It can be reached two ways; every page and API route needs a Google sign-in from an invited account either way (see "Sign-in"):
 
 - **Public (from Day 35):** `https://<name>.duckdns.org`, with Caddy in front for HTTPS (section 4). People just open the address; nobody needs Tailscale. The API is on port 8443 of the same name.
 - **Private (before):** only devices on your tailnet, through `tailscale serve`, at https://apta.taild1646a.ts.net (API on :8443). Sections 2 and 3 set this up first.
@@ -16,7 +16,7 @@ Oracle Cloud Always Free would be free with no time limit, but it rejected a pre
 1. Sign up at aws.amazon.com and choose the Free plan. New accounts get $100 in credits, plus up to $100 more for trying listed services (a cost budget and an EC2 instance count).
    - If the SMS code doesn't arrive, try the voice-call option or another phone number.
 2. Billing and Cost Management → Budgets → create a monthly cost budget with an email alert.
-3. Region (top right): **Europe (Ireland)**.
+3. Region (top right): **US East (N. Virginia)**. Everything below (Elastic IP, security group, IAM role) is in this region; only the backup bucket is elsewhere.
 4. EC2 → Key Pairs → Actions → **Import key pair**. Paste `~/.ssh/id_ed25519.pub` (the public key only).
 5. EC2 → **Launch instance**:
    - Ubuntu Server 24.04 LTS, 64-bit (Arm), **t4g.small**.
@@ -152,7 +152,7 @@ The server's database is the only copy of everyone's applications. `deploy/backu
 
 **Set up once** (AWS console):
 
-1. **S3 → Create bucket**, e.g. `apta-backups-<something>`, in another region than the server (e.g. Europe (Frankfurt)). Leave "Block all public access" on and default encryption on. Turn **Bucket Versioning** on, so nothing on the server can overwrite an older backup for good.
+1. **S3 → Create bucket**, e.g. `apta-backups-<something>`, in another region than the server (e.g. US West (Oregon), us-west-2). Leave "Block all public access" on and default encryption on. Turn **Bucket Versioning** on, so nothing on the server can overwrite an older backup for good.
 2. The bucket → Management → **Create lifecycle rule**, for all objects: expire current versions after **30 days**, and permanently delete noncurrent versions after **1 day**.
 3. **IAM → Roles → Create role** for EC2, named `apta-backup`, with this inline policy (put only: the server can add backups but not read, list or delete them):
 
