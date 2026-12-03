@@ -43,8 +43,11 @@ Outcome = Literal["new", "rejected", "duplicate", "filtered", "error"]
 
 # Postgres advisory lock id for "an ingest run is being claimed" (any constant works).
 _CLAIM_LOCK = 0x41707461  # "Apta"
-# A run unfinished for this long is assumed dead (process killed) and no longer blocks.
-STALE_AFTER = timedelta(minutes=30)
+# A run unfinished for this long is assumed dead and no longer blocks. Restarts are cleared at
+# startup (recover_interrupted) and each source has a time limit (INGEST_SOURCE_TIMEOUT_S), so
+# this is only the last resort; it is long enough not to cut short a slow run of many sources.
+STALE_AFTER = timedelta(hours=2)
+INTERRUPTED = "interrupted (Apta restarted before the run finished)"
 NO_DESCRIPTION = "(No description came with this posting. Open the posting link and paste it here.)"
 USER_AGENT = "Apta/0.1 (personal job search; low volume)"
 
@@ -208,7 +211,7 @@ async def claim(session_factory: SessionFactory, sources: Sequence[Source], trig
         await session.execute(
             update(IngestRun)
             .where(IngestRun.finished_at.is_(None), IngestRun.started_at < now - STALE_AFTER)
-            .values(finished_at=now, error="interrupted (the process stopped before the run finished)")
+            .values(finished_at=now, error="interrupted (the run stopped without finishing)", ok=False)
         )
         running = await session.scalar(
             select(IngestRun.source).where(IngestRun.finished_at.is_(None)).limit(1)
@@ -223,6 +226,22 @@ async def claim(session_factory: SessionFactory, sources: Sequence[Source], trig
             ids.append(run.id)
         await session.commit()
         return ids
+
+
+async def recover_interrupted(session, triggers: Sequence[Trigger]) -> int:
+    """Close runs a restart cut short. A run lives in the process that started it (the worker
+    for `schedule`, the API's background tasks for `api`), so when that process starts, its
+    unfinished runs are dead. Pass a system session to cover every user."""
+    ids = (
+        await session.scalars(
+            update(IngestRun)
+            .where(IngestRun.finished_at.is_(None), IngestRun.trigger.in_(list(triggers)))
+            .values(finished_at=func.now(), error=INTERRUPTED, errors=1, ok=False)
+            .returning(IngestRun.id)
+        )
+    ).all()
+    await session.commit()
+    return len(ids)
 
 
 async def _fetch(src: Source, http: httpx.AsyncClient) -> list[RawPosting]:
@@ -394,9 +413,15 @@ async def process(
             for src, run_id in zip(sources, run_ids, strict=True):
                 await failed(src, run_id, str(e))
             return reports
+        limit = settings.ingest_source_timeout_s
         for src, run_id in zip(sources, run_ids, strict=True):
             try:
-                reports.append(await _process_one(session_factory, src, http, run_id, scorer))
+                reports.append(
+                    await asyncio.wait_for(_process_one(session_factory, src, http, run_id, scorer), limit)
+                )
+            except TimeoutError:
+                log.error("ingest %s: no result after %.0f s; stopped it", src.name, limit)
+                await failed(src, run_id, f"timed out after {limit:.0f} s (INGEST_SOURCE_TIMEOUT_S)")
             except Exception as e:  # a bug or DB error in one source: record it and move on
                 log.exception("ingest %s crashed", src.name)
                 await failed(src, run_id, f"{type(e).__name__}: {e}")

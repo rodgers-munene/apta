@@ -150,12 +150,16 @@ def _record(s, clock, reports: list[runner.SourceReport]) -> None:
 
 async def loop() -> None:
     """Every user's schedule; settings changes need no restart."""
+    from app.db.owner import system
     from app.db.session import SessionLocal
     from app.ingest.worker import supervise
     from app.services import settings_store
     from app.services.groq_client import GroqClient
 
     await settings_store.startup(SessionLocal, get_settings().admin_email)
+    async with SessionLocal() as session:  # scheduled runs the last worker didn't finish
+        if n := await runner.recover_interrupted(system(session), ["schedule"]):
+            log.warning("closed %d scheduled ingest run(s) interrupted by the restart", n)
     log.info("worker started")
     await supervise(SessionLocal, GroqClient, on_reports=_record)
 

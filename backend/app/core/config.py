@@ -70,6 +70,10 @@ class Settings(BaseSettings):
     ingest_dedupe_days: int = 30  # same company + title within this window = duplicate
     ingest_http_timeout_s: float = 30.0
     ingest_fetch_attempts: int = 2
+    # One source's whole turn (fetch, retries, descriptions, saving) may take this long; past it
+    # the source is recorded as failed and the run moves on, so a hung board or mailbox can't
+    # hold up the run (or, in the worker, every other user's run).
+    ingest_source_timeout_s: float = 300.0
     # Cheap title filter before scoring: a posting is kept only if its title contains one of
     # these (word starts, case-insensitive). Empty = keep every title.
     ingest_title_keywords: str = (

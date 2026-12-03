@@ -12,6 +12,7 @@ from app.api.routes import applications, auth, cv, drafts, health, ingest, jobs,
 from app.core.config import get_settings
 from app.db.owner import system
 from app.db.session import SessionLocal
+from app.ingest import runner
 from app.services import auth as auth_service, pipeline, settings_store
 from app.services.pdf import STATIC_DIR
 
@@ -31,6 +32,8 @@ async def lifespan(_: FastAPI):
         async with SessionLocal() as session:
             if n := await pipeline.recover_interrupted(system(session)):  # every user's jobs
                 log.warning("marked %d interrupted tailoring job(s) as failed", n)
+            if n := await runner.recover_interrupted(system(session), ["api"]):  # "Ingest now" runs
+                log.warning("closed %d ingest run(s) interrupted by the restart", n)
     except Exception:
         log.exception("startup recovery skipped")
     await auth_service.ensure_admin(SessionLocal, settings)

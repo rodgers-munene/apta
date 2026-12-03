@@ -3,6 +3,7 @@
 Sources here are fakes; nothing touches the network.
 """
 
+import asyncio
 from contextlib import asynccontextmanager
 from datetime import datetime, timedelta, timezone
 
@@ -13,6 +14,7 @@ from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.api.deps import base_session_factory
+from app.core.config import get_settings
 from app.ingest import runner
 from app.ingest.base import RawPosting
 from app.ingest.schedule import next_run_after, run_hours
@@ -238,11 +240,50 @@ async def test_claim_refuses_while_a_run_is_in_progress(session, factory) -> Non
 
 
 async def test_a_stale_unfinished_run_no_longer_blocks(session, factory) -> None:
-    session.add(IngestRun(source="fake", trigger="api", started_at=NOW - timedelta(hours=2)))
+    session.add(IngestRun(source="fake", trigger="api", started_at=NOW - timedelta(hours=3)))
     await session.flush()
     [run_id] = await runner.claim(factory, [FakeSource("fake", [])], "cli")
     stale = await session.scalar(select(IngestRun).where(IngestRun.id != run_id))
     assert stale.finished_at is not None and stale.error.startswith("interrupted")
+
+
+async def test_a_restart_closes_its_own_unfinished_runs(session, factory) -> None:
+    session.add_all([
+        IngestRun(source="a", trigger="schedule"),
+        IngestRun(source="b", trigger="schedule"),
+        IngestRun(source="c", trigger="api"),
+        IngestRun(source="d", trigger="schedule", finished_at=NOW, ok=True),
+    ])
+    await session.flush()
+    assert await runner.recover_interrupted(session, ["schedule"]) == 2  # the worker restarted
+    by_source = {r.source: r for r in await runs(session)}
+    for name in "ab":
+        assert by_source[name].finished_at is not None and by_source[name].ok is False
+        assert by_source[name].error == runner.INTERRUPTED
+    assert by_source["c"].finished_at is None  # the API's run isn't the worker's to close
+    assert by_source["d"].error is None
+    assert await runner.recover_interrupted(session, ["api"]) == 1
+    [run_id] = await runner.claim(factory, [FakeSource("e", [])], "schedule")
+    assert run_id
+
+
+class HangingSource(FakeSource):
+    async def fetch(self, http: httpx.AsyncClient) -> list[RawPosting]:
+        self.calls += 1
+        await asyncio.Event().wait()  # never returns, like a board that stops answering
+        return []
+
+
+async def test_a_hung_source_times_out_and_the_others_still_run(session, factory, monkeypatch) -> None:
+    monkeypatch.setenv("INGEST_SOURCE_TIMEOUT_S", "0.2")
+    get_settings.cache_clear()
+    hung, ok = HangingSource("hung", []), FakeSource("fake", [posting(1)])
+    reps = await runner.run(factory, [hung, ok], trigger="schedule")
+    assert reps[0].error == "timed out after 0 s (INGEST_SOURCE_TIMEOUT_S)" and reps[1].count("new") == 1
+    by_source = {r.source: r for r in await runs(session)}
+    assert by_source["hung"].finished_at is not None and by_source["hung"].ok is False
+    assert by_source["fake"].ok is True
+    assert not any(r.finished_at is None for r in by_source.values())
 
 
 async def test_sample_source_reads_its_file() -> None:
