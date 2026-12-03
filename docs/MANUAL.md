@@ -42,6 +42,7 @@ The **Queue** lists the jobs to look at, best first. Each card shows the job, it
 - Tap **Reject** for a job you don't want. **Restore** brings it back.
 - **Original posting ↗** opens the job ad where it was found.
 - **New job** adds a posting you found yourself: its title, company, link and text.
+- The Queue shows 50 jobs at a time. **Next** and **Previous** at the bottom move between pages; the top says which ones you're seeing, such as "51–100 of 342".
 
 ![The queue on a phone](../frontend/public/help/queue.png)
 

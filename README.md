@@ -86,8 +86,8 @@ pnpm typecheck && pnpm lint
 
 - Data fetching goes through the hooks in `src/lib/queries.ts` (TanStack Query over the typed client in `src/lib/api.ts`). Components don't call `fetch` directly.
 - Shared UI lives in `src/components/ui`.
-- The queue (`/`) is keyboard-first: `j`/`k` move, `Enter` opens, `t` tailors, `x` rejects or restores, `n` adds a job, `/` searches. Press `?` for the full list. Filters and sort are kept in the URL.
-- The review screen (`/jobs/{id}`) shows the posting beside the draft. `[`/`]` move through the queue you came from, `e` shows the CV evidence behind every bullet, `Esc` goes back, and `?rev=N` opens an older revision.
+- The queue (`/`) is keyboard-first: `j`/`k` move, `Enter` opens, `t` tailors, `x` rejects or restores, `n` adds a job, `/` searches, `[`/`]` change page. Press `?` for the full list. Filters, sort and page are kept in the URL. The queue and Applications show 50 rows a page (`PAGE_SIZE` in `src/components/ui/Pager.tsx`), with the range ("51–100 of 342") in the header and Previous/Next under the list; new filters or a new sort go back to page 1.
+- The review screen (`/jobs/{id}`) shows the posting beside the draft. `[`/`]` move through the queue you came from, onto the next or previous page at its edge, `e` shows the CV evidence behind every bullet, `Esc` goes back, and `?rev=N` opens an older revision.
 - On the review screen, `i` edits the draft (it saves as you type), `c` compares a revision with the previous one, `r` regenerates with an optional instruction, `⌘/Ctrl+Enter` approves and renders the PDF, and `d` downloads it. `1` `2` `3` switch between Bullets, Cover letter and PDF.
 - Keyboard shortcuts are registered with `useHotkeys` from `src/lib/hotkeys.tsx`. Give a binding a `description` and it appears in the `?` cheat sheet.
 - In Docker, the `web` service keeps `node_modules` in an anonymous volume. After adding a dependency, recreate it with `docker compose up --build -V web`.
@@ -105,6 +105,7 @@ pnpm e2e smoke                            # needs the full stack; makes one real
 ```
 
 - **`e2e/states.spec.ts`** checks the empty, loading and error states. Every API request is answered by the test (`page.route`), with made-up data from `e2e/fixtures.ts`, so it needs no data and makes no LLM calls. It writes nothing.
+- **`e2e/paging.spec.ts`** checks the pages in the queue and Applications (mocked like `states`, with 120 made-up jobs): 50 a page, the page in the URL, `[`/`]`, back to page 1 on a new filter, a page past the end, and the review screen's `]` crossing onto the next page.
 - **`e2e/mobile.spec.ts`** runs the daily flow on a 375 px touch screen, by tapping only (mocked like `states`). On every screen it checks that nothing scrolls sideways and that every control is at least 44 px; a row meant to scroll sideways carries `data-scroll-x`.
 - **`e2e/help.spec.ts`** checks the in-app manual (`/help`, open without signing in): it matches `docs/MANUAL.md`, every screenshot loads, and it fits a phone. The page reads a copy of the manual, `src/content/manual.md`; after editing `docs/MANUAL.md`, run `pnpm manual` to refresh it. `HELP_SHOTS=1 pnpm e2e help` retakes the screenshots in `public/help/`, with made-up "ZZ" data at phone size.
 - **`e2e/smoke.spec.ts`** runs the main flow from the keyboard: `n` adds a job → it tailors → `i` edits the summary (the edit is checked on the server) → `⌘/Ctrl+Enter` approves → `d` downloads the PDF (checked to start with `%PDF`). It uses the real LLM on purpose: it is run by hand, and it proves the pipeline works, Groq included. That costs one call (about 5k tokens) per run.

@@ -1,10 +1,11 @@
 "use client";
 
-// The queue's filters and sort live in the URL (?status=queued&source=remotive&new=1&sort=match_score),
+// The queue's filters, sort and page live in the URL (?status=queued&source=remotive&new=1&sort=match_score&page=2),
 // so a filtered view survives a reload, Back from the review screen, and can be bookmarked.
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import { useCallback, useEffect, useMemo } from "react";
 
+import { PAGE_SIZE, parsePage } from "@/components/ui";
 import type { JobsParams } from "@/lib/queries";
 import type { JobSort, JobStatus, SortOrder } from "@/lib/types";
 
@@ -29,6 +30,8 @@ export type QueueParams = {
   fresh: boolean;
   sort: JobSort;
   order: SortOrder;
+  /** From 1; PAGE_SIZE jobs a page. */
+  page: number;
 };
 
 /** Read queue filters from a query string, ignoring anything invalid. */
@@ -45,6 +48,7 @@ export function parseQueueParams(search: URLSearchParams): QueueParams {
     fresh: search.get("new") === "1",
     sort: s,
     order: order === "asc" || order === "desc" ? order : DEFAULT_ORDER[s],
+    page: parsePage(search.get("page")),
   };
 }
 
@@ -59,6 +63,7 @@ export function queueQueryString(p: QueueParams): string {
     sp.set("sort", p.sort);
     sp.set("order", p.order);
   }
+  if (p.page > 1) sp.set("page", String(p.page));
   return sp.toString();
 }
 
@@ -72,7 +77,8 @@ export function toApiParams(p: QueueParams): JobsParams {
     new_within_hours: p.fresh ? 24 : undefined,
     sort: p.sort,
     order: p.order,
-    limit: 200,
+    limit: PAGE_SIZE,
+    offset: (p.page - 1) * PAGE_SIZE,
   };
 }
 
@@ -107,7 +113,8 @@ export function useQueueParams() {
 
   const update = useCallback(
     (patch: Partial<QueueParams>) => {
-      const qs = queueQueryString({ ...params, ...patch });
+      // New filters or a new sort start again at page 1.
+      const qs = queueQueryString({ ...params, page: 1, ...patch });
       router.replace(qs ? `${pathname}?${qs}` : pathname, { scroll: false });
     },
     [params, pathname, router],

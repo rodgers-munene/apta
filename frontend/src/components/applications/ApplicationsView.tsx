@@ -3,7 +3,23 @@
 import { useRouter } from "next/navigation";
 import { forwardRef, useEffect, useRef, useState } from "react";
 
-import { Button, cn, Kbd, StatePanel, StatusBadge, Table, TBody, Td, Th, THead, Tr, useToast } from "@/components/ui";
+import {
+  Button,
+  cn,
+  Kbd,
+  pageCount,
+  Pager,
+  rangeLabel,
+  StatePanel,
+  StatusBadge,
+  Table,
+  TBody,
+  Td,
+  Th,
+  THead,
+  Tr,
+  useToast,
+} from "@/components/ui";
 import { isUnreachable } from "@/lib/api";
 import { useHotkeys } from "@/lib/hotkeys";
 import { useIsMobile } from "@/lib/useIsMobile";
@@ -31,7 +47,8 @@ export const NEXT: Record<ApplicationStatus, ApplicationStatus[]> = {
 
 /**
  * Applications you've recorded: filter by status or due follow-ups, move them on with the keyboard.
- * j/k select, Enter opens the job, i/o/x/w change status, z undoes, n notes, f follow-up.
+ * j/k select, Enter opens the job, i/o/x/w change status, z undoes, n notes, f follow-up,
+ * [ and ] change page (PAGE_SIZE a page; the page is in the URL with the filters).
  * The detail panel has a button or field for each. On a phone the list is cards, and a
  * tapped card opens its detail full screen.
  */
@@ -66,6 +83,22 @@ export function ApplicationsView() {
       ),
     });
   const open = (a: ApplicationListItem) => router.push(`/jobs/${a.job_id}`);
+
+  // A new page starts at its top, with its first application selected.
+  const list = useRef<HTMLDivElement>(null);
+  const goToPage = (page: number) => {
+    const to = Math.max(1, Math.min(page, pageCount(apps.data?.total ?? 0)));
+    if (to === params.page) return;
+    setSelected({ id: null, index: 0 });
+    list.current?.scrollTo({ top: 0 });
+    update({ page: to });
+  };
+  // Past the last page (a bookmarked page, or fewer applications now): go to the last one.
+  const total = apps.data?.total;
+  useEffect(() => {
+    if (total !== undefined && params.page > pageCount(total) && !apps.isPlaceholderData)
+      update({ page: pageCount(total) });
+  }, [total, params.page, apps.isPlaceholderData, update]);
 
   const moveTo = (status: ApplicationStatus) => {
     if (!current) return;
@@ -124,6 +157,8 @@ export function ApplicationsView() {
       },
       { keys: "/", description: "Search", group: "Applications", handler: () => search.current?.focus() },
       { keys: "r", description: "Refresh", group: "Applications", handler: () => void apps.refetch() },
+      { keys: "[", description: "Previous page", group: "Applications", handler: () => goToPage(params.page - 1) },
+      { keys: "]", description: "Next page", group: "Applications", handler: () => goToPage(params.page + 1) },
       {
         keys: "escape",
         description: "Leave a field",
@@ -158,9 +193,7 @@ export function ApplicationsView() {
         <h1 className="text-sm font-semibold">Applications</h1>
         {data && (
           <span className="font-mono text-xs text-fg-muted tabular-nums" aria-live="polite">
-            {data.items.length < data.total
-              ? `${data.items.length} of ${data.total}`
-              : `${data.total} ${data.total === 1 ? "application" : "applications"}`}
+            {rangeLabel(params.page, data.items.length, data.total, ["application", "applications"])}
           </span>
         )}
         <div className="ml-auto">
@@ -171,7 +204,7 @@ export function ApplicationsView() {
       </div>
       <Filters ref={search} params={params} update={update} counts={data?.counts} />
       <div className="flex min-h-0 flex-1">
-        <div className="min-h-0 min-w-0 flex-1 overflow-auto">
+        <div ref={list} className="min-h-0 min-w-0 flex-1 overflow-auto">
           {apps.isPending ? (
             <StatePanel loading title="Loading applications…" />
           ) : apps.isError ? (
@@ -186,6 +219,8 @@ export function ApplicationsView() {
             >
               {apps.error.message}
             </StatePanel>
+          ) : items.length === 0 && params.page > 1 ? (
+            <StatePanel loading title="Loading applications…" />
           ) : items.length === 0 ? (
             isAppFiltered(params) ? (
               <StatePanel
@@ -232,6 +267,7 @@ export function ApplicationsView() {
           </aside>
         )}
       </div>
+      {data && <Pager page={params.page} total={data.total} onPage={goToPage} busy={apps.isPlaceholderData} />}
       <footer className="flex h-7 items-center gap-4 border-t border-border px-4 text-xs text-fg-muted max-sm:hidden">
         <span className="flex items-center gap-1">
           <Kbd keys="j" />
@@ -254,6 +290,10 @@ export function ApplicationsView() {
         </span>
         <span className="flex items-center gap-1">
           <Kbd keys="f" /> follow-up
+        </span>
+        <span className="flex items-center gap-1">
+          <Kbd keys="[" />
+          <Kbd keys="]" /> page
         </span>
         <span className="ml-auto flex items-center gap-1">
           <Kbd keys="?" /> all shortcuts

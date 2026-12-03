@@ -64,11 +64,17 @@ export const REJECTABLE: readonly JobStatus[] = ["queued", "in_review", "failed"
 
 // --- reads ---------------------------------------------------------------------------
 
+/** One page of GET /jobs, for useJobs and for fetching a neighbouring page (the review screen's [ and ]). */
+export const jobsQuery = (params: JobsParams) => ({
+  queryKey: keys.jobList(params),
+  queryFn: ({ signal }: { signal?: AbortSignal }) =>
+    unwrap<JobPage>(client.GET("/jobs", { params: { query: params }, signal })),
+});
+
 export function useJobs(params: JobsParams = {}, { enabled = true }: { enabled?: boolean } = {}) {
   return useQuery({
     enabled,
-    queryKey: keys.jobList(params),
-    queryFn: ({ signal }) => unwrap<JobPage>(client.GET("/jobs", { params: { query: params }, signal })),
+    ...jobsQuery(params),
     placeholderData: keepPreviousData,
     // Poll only while something is being tailored; idle queues cost nothing.
     refetchInterval: (q) => (q.state.data?.items.some((j: JobListItem) => j.status === "analyzing") ? POLL_MS : false),

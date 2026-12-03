@@ -4,7 +4,7 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useEffect, useRef, useState } from "react";
 
-import { Button, Kbd, StatePanel, useToast } from "@/components/ui";
+import { Button, Kbd, pageCount, Pager, rangeLabel, StatePanel, useToast } from "@/components/ui";
 import { isUnreachable } from "@/lib/api";
 import { useHotkeys } from "@/lib/hotkeys";
 import { useIsMobile } from "@/lib/useIsMobile";
@@ -21,8 +21,9 @@ import { DEFAULT_ORDER, isFiltered, NO_FILTERS, useQueueParams } from "./useQueu
 
 /**
  * The job queue: filter, sort and triage with the keyboard.
- * j/k select, Enter opens, t tailors, x rejects (or restores), n adds a job.
+ * j/k select, Enter opens, t tailors, x rejects (or restores), n adds a job, [ and ] change page.
  * Each of those also has a button; on a phone the table becomes a list of cards.
+ * PAGE_SIZE jobs a page; the page is in the URL with the filters.
  */
 export function QueueView() {
   const router = useRouter();
@@ -63,6 +64,23 @@ export function QueueView() {
       ),
     });
   const open = (id: string) => router.push(`/jobs/${id}`);
+
+  // A new page starts at its top, with its first job selected.
+  const list = useRef<HTMLDivElement>(null);
+  const goToPage = (page: number) => {
+    const last = pageCount(jobs.data?.total ?? 0);
+    const to = Math.max(1, Math.min(page, last));
+    if (to === params.page) return;
+    setSelected({ id: null, index: 0 });
+    list.current?.scrollTo({ top: 0 });
+    update({ page: to });
+  };
+  // Past the last page (the last jobs on it were rejected, or a bookmarked page): go to the last one.
+  const total = jobs.data?.total;
+  useEffect(() => {
+    if (total !== undefined && params.page > pageCount(total) && !jobs.isPlaceholderData)
+      update({ page: pageCount(total) });
+  }, [total, params.page, jobs.isPlaceholderData, update]);
 
   const tailorJob = (job: JobListItem | undefined = current) => {
     if (!job) return;
@@ -106,6 +124,8 @@ export function QueueView() {
       { keys: "n", description: "New job", group: "Queue", handler: () => setAdding(true) },
       { keys: "/", description: "Search", group: "Queue", handler: () => search.current?.focus() },
       { keys: "r", description: "Refresh", group: "Queue", handler: () => void jobs.refetch() },
+      { keys: "[", description: "Previous page", group: "Queue", handler: () => goToPage(params.page - 1) },
+      { keys: "]", description: "Next page", group: "Queue", handler: () => goToPage(params.page + 1) },
     ],
     [],
   );
@@ -119,9 +139,7 @@ export function QueueView() {
         <h1 className="text-sm font-semibold">Queue</h1>
         {data && (
           <span key={data.total} className="apta-tick font-mono text-xs text-fg-muted tabular-nums" aria-live="polite">
-            {data.items.length < data.total
-              ? `${data.items.length} of ${data.total}`
-              : `${data.total} ${data.total === 1 ? "job" : "jobs"}`}
+            {rangeLabel(params.page, data.items.length, data.total, ["job", "jobs"])}
           </span>
         )}
         <div className="ml-auto flex items-center gap-1">
@@ -153,7 +171,7 @@ export function QueueView() {
       </div>
       <QueueFilters ref={search} params={params} update={update} />
       <NoCvBanner />
-      <div className="min-h-0 flex-1 overflow-auto">
+      <div ref={list} className="min-h-0 flex-1 overflow-auto">
         {jobs.isPending ? (
           <StatePanel loading title="Loading jobs…" />
         ) : jobs.isError ? (
@@ -168,6 +186,8 @@ export function QueueView() {
           >
             {jobs.error.message}
           </StatePanel>
+        ) : items.length === 0 && params.page > 1 ? (
+          <StatePanel loading title="Loading jobs…" />
         ) : items.length === 0 ? (
           filtered ? (
             <StatePanel
@@ -215,6 +235,7 @@ export function QueueView() {
           />
         )}
       </div>
+      {data && <Pager page={params.page} total={data.total} onPage={goToPage} busy={jobs.isPlaceholderData} />}
       <footer className="flex h-7 items-center gap-4 border-t border-border px-4 text-xs text-fg-muted max-sm:hidden">
         <span className="flex items-center gap-1">
           <Kbd keys="j" />
@@ -231,6 +252,10 @@ export function QueueView() {
         </span>
         <span className="flex items-center gap-1">
           <Kbd keys="n" /> new
+        </span>
+        <span className="flex items-center gap-1">
+          <Kbd keys="[" />
+          <Kbd keys="]" /> page
         </span>
         <span className="ml-auto flex items-center gap-1">
           <Kbd keys="?" /> all shortcuts

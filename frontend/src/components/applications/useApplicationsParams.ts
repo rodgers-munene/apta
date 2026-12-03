@@ -1,10 +1,11 @@
 "use client";
 
-// Filters for the Applications view live in the URL (?status=interviewing&due=1&q=acme),
+// Filters, sort and page for the Applications view live in the URL (?status=interviewing&due=1&q=acme&page=2),
 // like the queue's, so a filtered view survives a reload and Back from the review screen.
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import { useCallback, useMemo } from "react";
 
+import { PAGE_SIZE, parsePage } from "@/components/ui";
 import type { ApplicationsParams } from "@/lib/queries";
 import type { ApplicationSort, ApplicationStatus, SortOrder } from "@/lib/types";
 
@@ -28,6 +29,8 @@ export type AppParams = {
   due: boolean;
   sort: ApplicationSort;
   order: SortOrder;
+  /** From 1; PAGE_SIZE applications a page. */
+  page: number;
 };
 
 const isDay = (s: string | null): s is string => !!s && /^\d{4}-\d{2}-\d{2}$/.test(s);
@@ -48,6 +51,7 @@ export function parseAppParams(search: URLSearchParams): AppParams {
     due: search.get("due") === "1",
     sort: s,
     order: order === "asc" || order === "desc" ? order : DEFAULT_ORDER[s],
+    page: parsePage(search.get("page")),
   };
 }
 
@@ -62,6 +66,7 @@ export function appQueryString(p: AppParams): string {
     sp.set("sort", p.sort);
     sp.set("order", p.order);
   }
+  if (p.page > 1) sp.set("page", String(p.page));
   return sp.toString();
 }
 
@@ -74,7 +79,8 @@ export function toAppApiParams(p: AppParams): ApplicationsParams {
     follow_up_due: p.due || undefined,
     sort: p.sort,
     order: p.order,
-    limit: 200,
+    limit: PAGE_SIZE,
+    offset: (p.page - 1) * PAGE_SIZE,
   };
 }
 
@@ -95,7 +101,8 @@ export function useApplicationsParams() {
   const params = useMemo(() => parseAppParams(search), [search]);
   const update = useCallback(
     (patch: Partial<AppParams>) => {
-      const qs = appQueryString({ ...params, ...patch });
+      // New filters or a new sort start again at page 1.
+      const qs = appQueryString({ ...params, page: 1, ...patch });
       router.replace(qs ? `${pathname}?${qs}` : pathname, { scroll: false });
     },
     [params, pathname, router],

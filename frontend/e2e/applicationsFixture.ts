@@ -83,7 +83,9 @@ export function fakeApplications(apps: Application[]) {
         counts[a.status] += 1;
         if (a.follow_up_due) counts.follow_ups_due += 1;
       });
-      return { json: { items, total: items.length, limit: 200, offset: 0, counts } };
+      const limit = Number(sp.get("limit") ?? 50);
+      const offset = Number(sp.get("offset") ?? 0);
+      return { json: { items: items.slice(offset, offset + limit), total: items.length, limit, offset, counts } };
     },
   };
   for (const id of [APP_ID, APP_ID2]) {

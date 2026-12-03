@@ -7,3 +7,4 @@ export { StatePanel } from "./StatePanel";
 export { StatusBadge } from "./StatusBadge";
 export { Table, TBody, Td, Th, THead, Tr } from "./Table";
 export { ToastProvider, useToast } from "./Toast";
+export { PAGE_SIZE, Pager, pageCount, parsePage, rangeLabel } from "./Pager";

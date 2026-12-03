@@ -4,8 +4,14 @@ import { useQueryClient } from "@tanstack/react-query";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import { useEffect, useMemo, useRef, useState } from "react";
 
-import { lastQueue, parseQueueParams, toApiParams } from "@/components/queue/useQueueParams";
-import { Button, cn, Dialog, Kbd, Spinner, StatePanel, StatusBadge, useToast } from "@/components/ui";
+import {
+  lastQueue,
+  parseQueueParams,
+  queueQueryString,
+  rememberQueue,
+  toApiParams,
+} from "@/components/queue/useQueueParams";
+import { Button, cn, Dialog, Kbd, PAGE_SIZE, Spinner, StatePanel, StatusBadge, useToast } from "@/components/ui";
 import { ApiError, isUnreachable, urls } from "@/lib/api";
 import { useHotkeys } from "@/lib/hotkeys";
 import { remoteLabel, scoreReasons, sourceLabel } from "@/lib/jobLabels";
@@ -17,6 +23,7 @@ import {
   useCv,
   useDraft,
   useJob,
+  jobsQuery,
   useJobDrafts,
   useJobs,
   useTailor,
@@ -115,24 +122,46 @@ export function ReviewView({ jobId }: { jobId: string }) {
   const shownId = draft.data?.id;
   useEffect(() => setEditing(false), [shownId]);
 
-  // [ and ] follow the queue you came from (its filters and sort).
+  // [ and ] follow the queue you came from (its filters, sort and page), and carry on onto
+  // the next or previous page at its edge; Back then returns to that page.
   // sessionStorage is read after mount (it doesn't exist on the server); until then
   // the queue isn't fetched, so a default-queue placeholder can't steer the keys.
   const [queueQs, setQueueQs] = useState<string | null>(null);
   useEffect(() => setQueueQs(lastQueue()), []);
+  const queueParams = useMemo(() => parseQueueParams(new URLSearchParams(queueQs ?? "")), [queueQs]);
   const queue = useJobs(
-    useMemo(() => toApiParams(parseQueueParams(new URLSearchParams(queueQs ?? ""))), [queueQs]),
+    useMemo(() => toApiParams(queueParams), [queueParams]),
     { enabled: queueQs !== null },
   );
   const queueReady = queue.isSuccess && !queue.isPlaceholderData;
   const items = queueReady ? queue.data.items : [];
   const pos = items.findIndex((j) => j.id === jobId);
-  const go = (delta: number) => {
+  const go = async (delta: number) => {
     if (!queueReady) return;
     if (pos < 0) return toast("This job isn't in the current queue view.");
-    const next = items[pos + delta];
-    if (!next) return toast(delta > 0 ? "Last job in the queue." : "First job in the queue.");
-    void editor.flush().then((ok) => ok && router.push(`/jobs/${next.id}`));
+    let next = items[pos + delta];
+    let qs = queueQs ?? "";
+    if (!next) {
+      const page = queueParams.page + delta;
+      if (page < 1 || (delta > 0 && queueParams.page * PAGE_SIZE >= queue.data.total))
+        return toast(delta > 0 ? "Last job in the queue." : "First job in the queue.");
+      const other = { ...queueParams, page };
+      let found;
+      try {
+        found = await qc.fetchQuery(jobsQuery(toApiParams(other)));
+      } catch {
+        return toast(`Couldn't load page ${page} of the queue.`);
+      }
+      next = delta > 0 ? found.items[0] : found.items[found.items.length - 1];
+      if (!next) return toast(delta > 0 ? "Last job in the queue." : "First job in the queue.");
+      qs = queueQueryString(other);
+    }
+    if (!(await editor.flush())) return;
+    if (qs !== queueQs) {
+      rememberQueue(qs);
+      setQueueQs(qs);
+    }
+    router.push(`/jobs/${next.id}`);
   };
   const backToQueue = () => void editor.flush().then((ok) => ok && router.push(queueQs ? `/?${queueQs}` : "/"));
 
@@ -270,8 +299,8 @@ export function ReviewView({ jobId }: { jobId: string }) {
 
   useHotkeys(
     [
-      { keys: "[", description: "Previous job in the queue", group: "Review", handler: () => go(-1) },
-      { keys: "]", description: "Next job in the queue", group: "Review", handler: () => go(1) },
+      { keys: "[", description: "Previous job in the queue", group: "Review", handler: () => void go(-1) },
+      { keys: "]", description: "Next job in the queue", group: "Review", handler: () => void go(1) },
       ...TABS.map((t) => ({
         keys: t.key!,
         description: `${t.label} tab`,
