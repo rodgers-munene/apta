@@ -17,9 +17,12 @@ export function Providers({ children }: { children: ReactNode }) {
   );
 }
 
+/** Pages anyone can read: signing in, and the manual, which explains how to get in. */
+const PUBLIC = ["/signin", "/help"];
+
 /** Signed out (no session, or it expired): a full load of /signin, which also drops the cache. */
 function toSignIn() {
-  if (window.location.pathname !== "/signin") window.location.assign("/signin");
+  if (!PUBLIC.includes(window.location.pathname)) window.location.assign("/signin");
 }
 
 function QueryProvider({ children }: { children: ReactNode }) {

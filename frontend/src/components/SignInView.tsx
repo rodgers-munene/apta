@@ -1,5 +1,6 @@
 "use client";
 
+import Link from "next/link";
 import { useSearchParams } from "next/navigation";
 
 import { StatePanel } from "@/components/ui";
@@ -31,6 +32,12 @@ export function SignInView() {
         >
           Sign in with Google
         </a>
+        <Link
+          href="/help#1-getting-in"
+          className="touch flex items-center justify-center text-xs text-fg-muted underline"
+        >
+          How to get in
+        </Link>
       </div>
     </div>
   );

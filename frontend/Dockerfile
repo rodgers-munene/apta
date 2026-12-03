@@ -27,6 +27,8 @@ ENV NODE_ENV=production NEXT_TELEMETRY_DISABLED=1
 COPY package.json pnpm-lock.yaml ./
 RUN pnpm install --frozen-lockfile --prod
 COPY --from=build /app/.next ./.next
+# Static files: the manual's screenshots (public/help).
+COPY --from=build /app/public ./public
 COPY next.config.mjs ./
 EXPOSE 3000
 CMD ["pnpm", "start", "--hostname", "0.0.0.0", "--port", "3000"]

@@ -574,13 +574,20 @@ Goal: someone who isn't technical can use Apta on their phone, with a short manu
 - Verified: `e2e/mobile.spec.ts` runs at 375 × 812 with touch: queue card → Tailor → open → Job, Bullets and Cover letter tabs → Approve → Open/Share/Download the PDF (share stubbed and checked for the file) → Record application → Applications card → status, Undo, notes, follow-up → back. Every screen on the way, plus the empty queue, each Settings section, Ingestion and Welcome, is checked for sideways overflow and for controls under 44 px. All mocked browser specs pass (49; the auth spec timed out once on the first page compile and passed on re-run). Full suite in the API container: 406 passed, 1 skipped.
 - Still to do by hand: the same flow on a real phone over Tailscale.
 
-### Day 34: User manual
+### Day 34: User manual (done, 2026-12-03)
 - `docs/MANUAL.md` and an in-app Help page, written for non-technical users, with screenshots:
   - getting in: the invite, signing in, and installing Tailscale while access is private;
   - the daily flow: queue → tailor → review and approve → send the PDF → record the application → follow up;
   - what the score means, and what to check in a draft before approving it;
   - statuses and follow-ups; what Apta stores about you, and how to get it deleted.
 - **Done when:** a non-technical tester applies for one real job using only the manual.
+- Done:
+  - `docs/MANUAL.md` in seven sections: getting in (Tailscale share + Google invite, and what to do when it fails), first-time CV and search setup, the daily flow, the two scores (pre and match), a seven-point check before approving, job and application statuses, and what Apta stores, what goes to Groq, and how to get everything deleted.
+  - Six phone-size screenshots in `frontend/public/help/` (sign-in, queue, review with evidence, approved PDF, recording an application, an application with notes and a follow-up), made by `e2e/help.spec.ts` with `HELP_SHOTS=1` from made-up "ZZ" data. They show up on GitHub too.
+  - `/help` in the app: a Help link in the top bar, a contents list, and the manual rendered from a copy (`src/content/manual.md`, refreshed by `pnpm manual`) by a small Markdown renderer that builds React elements (no new dependency). It opens without signing in, and the sign-in page links to "How to get in".
+  - The production image now includes `public/`, which it didn't before, so the screenshots are served.
+- Verified: `e2e/help.spec.ts`: the copy matches the docs, the headings and all six screenshots load, the contents links jump to their section, the page fits 375 px with 44 px targets, and it's reachable signed out. All mocked browser specs pass (51, plus the screenshot test skipped; on a just-started dev server three timed out on first page compiles and passed on re-run). Typecheck and lint pass. Full suite in the API container: 406 passed, 1 skipped.
+- Still to do by hand: a non-technical tester applies for one real job using only the manual.
 
 ### Day 35: Running it for several people
 - Decide on access: Tailscale sharing per person (private, but each person installs an app), or a public HTTPS address (needs a domain, rate limiting on sign-in and a security review first).

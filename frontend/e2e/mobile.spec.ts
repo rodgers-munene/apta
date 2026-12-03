@@ -1,9 +1,10 @@
 import { expect, test, type Page } from "@playwright/test";
 
-import type { Application, JobStatus } from "../src/lib/types";
-import { APP_ID, application, fakeApplications } from "./applicationsFixture";
-import { CV_ID, cv, draft, DRAFT_ID, job, JOB_ID, listItem, summary } from "./fixtures";
-import { mockApi, type Handler, type Reply } from "./mock";
+import { APP_ID } from "./applicationsFixture";
+import { dailyApi, ONBOARDED } from "./dailyFixture";
+import { CV_ID, cv, DRAFT_ID, job, JOB_ID, listItem } from "./fixtures";
+import { mockApi } from "./mock";
+import { fits, PHONE } from "./phone";
 import { initial, SECRETS } from "./settingsFixture";
 
 /**
@@ -12,130 +13,11 @@ import { initial, SECRETS } from "./settingsFixture";
  * All API calls are answered from an in-memory fake with "ZZ" data; nothing is written.
  */
 
-test.use({ viewport: { width: 375, height: 812 }, isMobile: true, hasTouch: true });
-
-const PDF = {
-  url: `/drafts/${DRAFT_ID}/pdf`,
-  filename: "ZZ_Fixture.pdf",
-  pages: 1,
-  density: "normal",
-  page_size: "A4",
-  warnings: [],
-  rendered_at: "2026-01-01T13:00:00Z",
-};
-
-/** Controls smaller than 44 × 44 px. A checkbox counts by its label; links inside text are exempt. */
-async function smallTargets(page: Page): Promise<string[]> {
-  return page.evaluate(() => {
-    const small: string[] = [];
-    const sel = "button, a[href], select, input, textarea, summary, [role=tab]";
-    for (const el of Array.from(document.querySelectorAll<HTMLElement>(sel))) {
-      if (el.closest("p, li > span, [data-inline-links]") && el.tagName === "A") continue;
-      if (el instanceof HTMLInputElement && el.type === "hidden") continue;
-      let target: HTMLElement = el;
-      if (el instanceof HTMLInputElement && ["checkbox", "radio", "file"].includes(el.type)) {
-        if (el.type === "file") continue; // a file input sits behind its own button
-        target = el.closest("label") ?? el;
-      }
-      const r = target.getBoundingClientRect();
-      const style = getComputedStyle(target);
-      if (r.width === 0 || r.height === 0 || style.visibility === "hidden") continue;
-      if (r.height < 43.5 || r.width < 43.5) {
-        const name =
-          (el.getAttribute("aria-label") ?? el.textContent ?? el.tagName).trim().slice(0, 40) ||
-          `${el.getAttribute("type") ?? ""} in ${el.closest("[data-field]")?.getAttribute("data-field") ?? "?"}`;
-        small.push(`${el.tagName.toLowerCase()} "${name}" ${Math.round(r.width)}×${Math.round(r.height)}`);
-      }
-    }
-    return small;
-  });
-}
-
-/** Elements that make the page, or a box not meant to scroll sideways, wider than the screen. */
-async function overflow(page: Page): Promise<string[]> {
-  return page.evaluate(() => {
-    const out: string[] = [];
-    const doc = document.documentElement;
-    if (doc.scrollWidth > window.innerWidth) out.push(`page ${doc.scrollWidth}px wide`);
-    for (const el of Array.from(document.querySelectorAll<HTMLElement>("body *"))) {
-      const ox = getComputedStyle(el).overflowX;
-      if ((ox === "auto" || ox === "scroll") && el.scrollWidth > el.clientWidth + 1 && !el.closest("[data-scroll-x]")) {
-        // Name the widest thing inside, which is what needs fixing.
-        const right = el.getBoundingClientRect().right;
-        const wide = Array.from(el.querySelectorAll<HTMLElement>("*")).filter(
-          (c) => c.getBoundingClientRect().right > right + 1 && c.children.length === 0,
-        )[0];
-        const where = wide?.closest("[data-field], [data-testid]");
-        const at = where ? ` in ${where.getAttribute("data-field") ?? where.getAttribute("data-testid")}` : "";
-        const what = wide
-          ? `${wide.tagName.toLowerCase()} "${(wide.textContent ?? "").trim().slice(0, 30)}"${at}`
-          : "?";
-        out.push(`${el.tagName.toLowerCase()}.${el.className.toString().slice(0, 40)} scrolls sideways: ${what}`);
-      }
-    }
-    return out;
-  });
-}
-
-async function fits(page: Page, what: string) {
-  expect(await overflow(page), `${what}: too wide`).toEqual([]);
-  expect(await smallTargets(page), `${what}: targets under 44 px`).toEqual([]);
-}
+test.use(PHONE);
 
 async function hydrated(page: Page, selector: string) {
   await page.waitForSelector(selector);
   await page.waitForTimeout(800);
-}
-
-/** A queued job that gets tailored, approved and applied to, as the real API would answer. */
-async function dailyApi(page: Page) {
-  let status: JobStatus = "queued";
-  let d = draft();
-  let drafted = false;
-  const apps: Application[] = [];
-  const { routes: appRoutes, calls } = fakeApplications(apps);
-  const j = () => job({ status, match_score: drafted ? 80 : null });
-  const routes: Record<string, Reply | Handler> = {
-    ...appRoutes,
-    "GET /settings/onboarding": {
-      json: {
-        needed: false,
-        cv_version: 1,
-        has_mailbox: false,
-        suggested: { titles: [], levels: [], remote_only: false, onsite_locations: [] },
-      },
-    },
-    "GET /jobs": () => ({ json: { items: [listItem(j())], total: 1, limit: 100, offset: 0 } }),
-    "GET /jobs/sources": { json: ["manual"] },
-    "GET /cv/active": { json: cv },
-    [`GET /cv/${CV_ID}`]: { json: cv },
-    [`GET /jobs/${JOB_ID}`]: () => ({ json: j() }),
-    [`POST /jobs/${JOB_ID}/tailor`]: () => {
-      // The worker's result, at once.
-      status = "in_review";
-      drafted = true;
-      return { status: 202, json: j() };
-    },
-    [`GET /jobs/${JOB_ID}/drafts`]: () => ({ json: drafted ? [summary(d)] : [] }),
-    [`GET /drafts/${DRAFT_ID}`]: () => ({ json: d }),
-    [`GET /drafts/${DRAFT_ID}/preview`]: { body: "<html><body><h1>ZZ preview</h1></body></html>" },
-    [`POST /drafts/${DRAFT_ID}/approve`]: () => {
-      status = "approved";
-      d = draft({ status: "approved", approved_at: "2026-01-01T13:00:00Z", pdf: PDF });
-      return { json: d };
-    },
-    [`GET /drafts/${DRAFT_ID}/pdf`]: { body: "%PDF-1.4 zz" },
-    [`GET /applications/${APP_ID}/pdf`]: { body: "%PDF-1.4 zz" },
-    [`GET /jobs/${JOB_ID}/application`]: () =>
-      apps.length ? { json: apps[0] } : { status: 404, json: { detail: "no application" } },
-    [`POST /jobs/${JOB_ID}/application`]: (route) => {
-      const body = route.request().postDataJSON() as { channel: string };
-      apps.push(application({ channel: body.channel }));
-      return { status: 201, json: apps[0] };
-    },
-  };
-  await mockApi(page, routes);
-  return { calls };
 }
 
 // Never press keys in some other app that happens to hold the port.
@@ -239,14 +121,7 @@ test("the daily flow on a phone: tailor, check, approve, share, record, follow u
 test("the other screens fit a phone too", async ({ page }) => {
   const settings = initial();
   await mockApi(page, {
-    "GET /settings/onboarding": {
-      json: {
-        needed: false,
-        cv_version: 1,
-        has_mailbox: false,
-        suggested: { titles: [], levels: [], remote_only: false, onsite_locations: [] },
-      },
-    },
+    "GET /settings/onboarding": ONBOARDED,
     // The queue is empty; Ingestion lists one job the pre-filter turned down.
     "GET /jobs": (route) => {
       const rejected = new URL(route.request().url()).searchParams.get("status") === "rejected";

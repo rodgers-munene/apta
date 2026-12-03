@@ -23,6 +23,7 @@ const NAV = [
   ["/applications", "Applications"],
   ["/ingest", "Ingestion"],
   ["/settings", "Settings"],
+  ["/help", "Help"],
 ] as const;
 
 export default function RootLayout({ children }: Readonly<{ children: React.ReactNode }>) {
