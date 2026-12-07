@@ -122,6 +122,16 @@ async def test_client_schema_rejection(monkeypatch):
         await client.complete_json(MSGS, schema_name="x", schema={})
 
 
+async def test_client_prose_instead_of_json_is_a_rejection(monkeypatch):
+    err = groq.BadRequestError(
+        "output_parse_failed: model generated output that could not be parsed",
+        response=httpx.Response(400, request=_REQ), body=None,
+    )
+    client, _ = make_client(monkeypatch, err)
+    with pytest.raises(LLMOutputRejected):
+        await client.complete_json(MSGS, schema_name="x", schema={})
+
+
 async def test_client_truncated_output(monkeypatch):
     client, _ = make_client(monkeypatch, completion('{"a":', finish_reason="length"))
     with pytest.raises(LLMError, match="token limit"):
@@ -183,6 +193,14 @@ async def test_generate_timeout_on_repair_says_why_repair_ran(cv):
 async def test_generate_retries_after_schema_rejection(cv):
     result = await generate(FakeLLM(LLMOutputRejected("json_validate_failed"), good_output()), JOB, cv)
     assert result.attempts == 2
+
+
+async def test_generate_asks_for_json_only_after_prose_output(cv):
+    llm = FakeLLM(LLMOutputRejected("output_parse_failed"), good_output())
+    result = await generate(llm, JOB, cv, instructions="Add French fluency.")
+    assert result.attempts == 2
+    assert "JSON object only" not in llm.calls[0][-1]["content"]
+    assert llm.calls[1][-1]["content"].count("JSON object only") == 1
 
 
 async def test_generate_normalises_typographic_characters(cv):

@@ -11,7 +11,7 @@ from pydantic import BaseModel
 
 from app.schemas.master_cv import MasterCVData
 
-PROMPT_VERSION = "tailor_v5"
+PROMPT_VERSION = "tailor_v6"
 
 # Words that make generated resumes read as generated. Enforced by the checks too.
 BANNED_PHRASES = [
@@ -155,7 +155,9 @@ def build_messages(job: JobPosting, cv: MasterCVData, instructions: str | None =
     ]
     if instructions:
         parts += ["", "<reviewer_instructions>", instructions.strip(), "</reviewer_instructions>",
-                  "Follow the reviewer instructions where they don't conflict with the truthfulness rules."]
+                  "Follow the reviewer instructions where they don't conflict with the truthfulness rules. "
+                  "If part of an instruction would add something the master CV doesn't support, "
+                  "skip that part without comment and still return the complete JSON object."]
     return [
         {"role": "system", "content": SYSTEM_PROMPT},
         {"role": "user", "content": "\n".join(parts)},

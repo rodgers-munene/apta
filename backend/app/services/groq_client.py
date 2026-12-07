@@ -110,7 +110,9 @@ class GroqClient:
                 extra_body=extra or None,
             )
         except groq.BadRequestError as e:
-            if "json_validate_failed" in str(e):
+            # json_validate_failed: JSON that breaks the schema.
+            # output_parse_failed: not JSON at all (e.g. the model "thinks out loud").
+            if "json_validate_failed" in str(e) or "output_parse_failed" in str(e):
                 raise LLMOutputRejected(str(e)) from e
             raise LLMError(f"Groq rejected the request: {e}") from e
         except groq.APIError as e:

@@ -330,6 +330,11 @@ async def generate(
             problems = [f"output did not match the JSON schema ({str(e)[:300]})"]
             history += problems
             log.warning("tailor attempt=%d rejected by schema check", attempt)
+            nudge = "\n\nRespond with the JSON object only, no commentary."
+            last = messages[-1]
+            if "output_parse_failed" in str(e) and last["role"] == "user" and not last["content"].endswith(nudge):
+                # The model wrote prose instead of JSON; say so plainly on the retry.
+                messages = [*messages[:-1], {"role": "user", "content": last["content"] + nudge}]
             continue
         except LLMError as e:
             if attempt == 1:
