@@ -449,7 +449,11 @@ type TableProps = {
 
 function AppTable({ apps, selectedId, onSelect, onOpen, sort, order, onSort }: TableProps) {
   const selectedRow = useRef<HTMLTableRowElement>(null);
-  useEffect(() => selectedRow.current?.scrollIntoView({ block: "nearest" }), [selectedId]);
+  // Braces, not an arrow expression: newer Chromium returns a Promise from scrollIntoView,
+  // and React would call that as the effect's cleanup ("u is not a function").
+  useEffect(() => {
+    selectedRow.current?.scrollIntoView({ block: "nearest" });
+  }, [selectedId]);
 
   const sortable = (key: ApplicationSort, label: string) => (
     <Th aria-sort={sort === key ? (order === "asc" ? "ascending" : "descending") : "none"}>
