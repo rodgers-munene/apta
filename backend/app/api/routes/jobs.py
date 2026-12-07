@@ -169,8 +169,9 @@ async def tailor_job(
         raise HTTPException(status.HTTP_409_CONFLICT, str(e)) from e
     response = _read(row)
     instructions = ((payload.instructions or "").strip() if payload else "") or None
+    language = payload.language if payload else "en"
     background.add_task(
         pipeline.run, job_id, cv_id,
-        instructions=instructions, session_factory=session_factory, llm_factory=llm_factory,
+        instructions=instructions, language=language, session_factory=session_factory, llm_factory=llm_factory,
     )
     return response

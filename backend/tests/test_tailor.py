@@ -153,6 +153,27 @@ async def test_regenerate_supersedes_and_passes_instructions(client, session, cv
     assert job["match_score"] == 80 and job["revision_count"] == 2
 
 
+async def test_french_draft_is_written_and_rendered_in_french(client, session, cv, use_llm):
+    fake = use_llm(FakeLLM(good_output(), good_output()))
+    job_id = await make_job(client)
+    await client.post(f"/jobs/{job_id}/tailor")
+    await client.post(f"/jobs/{job_id}/tailor", json={"language": "fr"})
+
+    first, second = await drafts(session, job_id)
+    assert first.generation_meta["language"] == "en"
+    assert second.generation_meta["language"] == "fr"
+    assert "<output_language>" not in fake.calls[0][1]["content"]
+    assert "<output_language>French</output_language>" in fake.calls[1][1]["content"]
+    html = (await client.get(f"/drafts/{second.id}/preview?density=normal")).text
+    assert '<html lang="fr">' in html and "<h2>Expérience professionnelle</h2>" in html
+
+
+async def test_unknown_language_is_rejected(client, cv, use_llm):
+    use_llm(FakeLLM(good_output()))
+    r = await client.post(f"/jobs/{await make_job(client)}/tailor", json={"language": "de"})
+    assert r.status_code == 422
+
+
 async def test_repair_call_fixes_bad_source_ids(client, session, cv, use_llm):
     bad = good_output()
     bad["experience"][0]["bullets"][0]["source_ids"] = ["made-up-id"]

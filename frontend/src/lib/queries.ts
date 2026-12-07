@@ -257,14 +257,21 @@ export function useSetJobStatus() {
   });
 }
 
+export type DraftLanguage = "en" | "fr";
+
+/** The language a draft was written in (drafts from before the option are English). */
+export function draftLanguage(meta: Record<string, unknown> | undefined): DraftLanguage {
+  return meta?.language === "fr" ? "fr" : "en";
+}
+
 export function useTailor() {
   const qc = useQueryClient();
   return useMutation({
-    mutationFn: ({ id, instructions }: { id: string; instructions?: string }) =>
+    mutationFn: ({ id, instructions, language }: { id: string; instructions?: string; language?: DraftLanguage }) =>
       unwrap(
         client.POST("/jobs/{job_id}/tailor", {
           params: { path: { job_id: id } },
-          body: instructions ? { instructions } : undefined,
+          body: instructions || language ? { instructions: instructions || null, language: language ?? "en" } : undefined,
         }),
       ),
     onSuccess: () => qc.invalidateQueries({ queryKey: keys.jobs }),

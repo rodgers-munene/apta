@@ -94,6 +94,13 @@ class Certification(BaseModel):
     url: HttpUrl | None = None
 
 
+class SpokenLanguage(BaseModel):
+    """A human language the candidate speaks (programming languages go in skills)."""
+
+    language: str  # "French"
+    fluency: str | None = None  # "Fluent", "Native", "B2", ...
+
+
 class MasterCVData(BaseModel):
     basics: Basics
     skills: list[SkillGroup] = []
@@ -101,6 +108,7 @@ class MasterCVData(BaseModel):
     projects: list[Project] = []
     education: list[Education] = []
     certifications: list[Certification] = []
+    languages: list[SpokenLanguage] = []
 
     @model_validator(mode="after")
     def _check_ids_and_dates(self) -> "MasterCVData":

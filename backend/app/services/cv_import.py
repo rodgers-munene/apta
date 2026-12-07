@@ -224,6 +224,8 @@ def to_master(x: ExtractedCV) -> tuple[dict, list[str]]:
         } for ed in x.education],
         "certifications": [{"name": c.name.strip(), "issuer": _clean(c.issuer), "date": _clean(c.date),
                             "url": _url(c.url)} for c in x.certifications],
+        "languages": [{"language": lang.language.strip(), "fluency": _clean(lang.fluency)}
+                      for lang in x.languages if lang.language.strip()],
     }
     if not experience:
         warnings.append("No jobs found. Add your experience: drafts are tailored from it.")

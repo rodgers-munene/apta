@@ -99,7 +99,7 @@ def test_contact_separators_have_no_stray_pipes(view):
 
 # --- view model from CV + draft --------------------------------------------------
 
-from app.schemas.master_cv import MasterCVData  # noqa: E402
+from app.schemas.master_cv import MasterCVData, SpokenLanguage  # noqa: E402
 from app.schemas.tailoring import TailoredContent  # noqa: E402
 from app.services.render import (  # noqa: E402
     RenderError,
@@ -251,3 +251,28 @@ async def test_preview_auto_density_reports_pages(client, session, cv, use_llm):
     r = await client.get(f"/drafts/{draft_id}/preview")
     assert r.status_code == 200
     assert r.headers["x-resume-density"] == "normal" and r.headers["x-resume-pages"] == "1"
+
+
+# --- spoken languages and French drafts -----------------------------------------
+
+def test_spoken_languages_get_their_own_section(example_cv):
+    cv = example_cv.model_copy(update={"languages": [
+        SpokenLanguage(language="English", fluency="Native"), SpokenLanguage(language="French"),
+    ]})
+    view = build_view(cv, _content())
+    assert view["languages"] == ["English (Native)", "French"]
+    html = render_resume_html(view)
+    assert "<h2>Languages</h2>" in html and "English (Native), French" in html
+
+
+def test_french_draft_translates_headings_and_dates(example_cv):
+    view = build_view(example_cv, _content(skills_to_emphasize=["Kafka"]), RenderOptions(language="fr"))
+    assert view["experience"][0]["dates"] == "mars 2022 - aujourd'hui"
+    assert view["experience"][1]["dates"] == "juin 2019 - févr. 2022"
+    assert view["skills"][0]["category"] == "Compétences clés"
+    assert view["experience"][0]["company"] == "Northwind Logistics"  # CV facts stay as written
+    html = render_resume_html(view)
+    assert '<html lang="fr">' in html
+    for heading in ("Profil", "Expérience professionnelle", "Compétences", "Formation"):
+        assert f"<h2>{heading}</h2>" in html
+    assert "<h2>Experience</h2>" not in html

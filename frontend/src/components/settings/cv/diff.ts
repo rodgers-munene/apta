@@ -25,6 +25,7 @@ const SECTION_LABEL: Record<string, string> = {
   projects: "Projects",
   education: "Education",
   certifications: "Certifications",
+  languages: "Languages",
   highlights: "Highlight",
   links: "Link",
   metrics: "Metric",
@@ -38,7 +39,7 @@ function itemKey(item: Json, index: number): { key: string; label: string } {
       const name = item.company ?? item.name;
       return { key: `id:${item.id}`, label: typeof name === "string" ? name : item.id };
     }
-    for (const k of ["category", "label", "name", "institution"]) {
+    for (const k of ["category", "label", "name", "institution", "language"]) {
       if (typeof item[k] === "string") return { key: `${k}:${item[k]}`, label: item[k] as string };
     }
   }

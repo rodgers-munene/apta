@@ -25,10 +25,31 @@ from app.schemas.tailoring import TailoredBullet, TailoredContent, TailoredSecti
 TEMPLATES_DIR = Path(__file__).resolve().parents[1] / "templates"
 
 PageSize = Literal["A4", "Letter"]
+Language = Literal["en", "fr"]
+LANGUAGES: tuple[Language, ...] = ("en", "fr")
 Density = Literal["normal", "compact"]
 DENSITIES: tuple[Density, ...] = ("normal", "compact")
 
 _YEAR_MONTH = re.compile(r"^(\d{4})-(\d{2})$")
+
+# Fixed text on the resume, per draft language. CV facts (titles, companies,
+# skill group names) are shown as the master CV writes them.
+LABELS: dict[Language, dict[str, str]] = {
+    "en": {
+        "summary": "Summary", "experience": "Experience", "projects": "Projects", "skills": "Skills",
+        "education": "Education", "certifications": "Certifications", "languages": "Languages",
+        "key_skills": "Key Skills", "present": "Present", "resume": "Resume",
+    },
+    "fr": {
+        "summary": "Profil", "experience": "Expérience professionnelle", "projects": "Projets",
+        "skills": "Compétences", "education": "Formation", "certifications": "Certifications",
+        "languages": "Langues", "key_skills": "Compétences clés", "present": "aujourd'hui", "resume": "CV",
+    },
+}
+_MONTHS: dict[Language, tuple[str, ...]] = {
+    "en": ("Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"),
+    "fr": ("janv.", "févr.", "mars", "avr.", "mai", "juin", "juil.", "août", "sept.", "oct.", "nov.", "déc."),
+}
 
 
 class RenderError(Exception):
@@ -39,24 +60,27 @@ class RenderError(Exception):
 class RenderOptions:
     # Skill groups to leave off the resume, matched case-insensitively (e.g. {"Soft Skills"}).
     omit_skill_groups: set[str] = field(default_factory=set)
-    key_skills_label: str = "Key Skills"
+    language: Language = "en"
 
 
 # --- formatting ------------------------------------------------------------------
 
-def format_month(value: str | None) -> str | None:
-    """"2026-03" -> "Mar 2026"; anything else is passed through as written."""
+def format_month(value: str | None, language: Language = "en") -> str | None:
+    """"2026-03" -> "Mar 2026" ("mars 2026" in French); anything else is passed through as written."""
     if not value:
         return None
     if m := _YEAR_MONTH.match(value.strip()):
-        return date(int(m[1]), int(m[2]), 1).strftime("%b %Y")
+        month = date(int(m[1]), int(m[2]), 1)
+        return f"{_MONTHS[language][month.month - 1]} {month.year}"
     return value.strip()
 
 
-def format_range(start: str | None, end: str | None, *, open_ended: bool) -> str | None:
+def format_range(
+    start: str | None, end: str | None, *, open_ended: bool, language: Language = "en"
+) -> str | None:
     """open_ended: a missing end means "Present" (jobs), not "unknown" (education)."""
-    a = format_month(start)
-    b = format_month(end) or ("Present" if open_ended and a else None)
+    a = format_month(start, language)
+    b = format_month(end, language) or (LABELS[language]["present"] if open_ended and a else None)
     if a and b:
         return a if a == b else f"{a} - {b}"
     return a or b
@@ -95,7 +119,7 @@ def _skills(cv: MasterCVData, emphasize: list[str], opts: RenderOptions) -> list
             key.append(s)
     taken = {k.lower() for k in key}
 
-    groups = [{"category": opts.key_skills_label, "items": key}] if key else []
+    groups = [{"category": LABELS[opts.language]["key_skills"], "items": key}] if key else []
     for g in cv.skills:
         if g.category.lower() in omit:
             continue
@@ -109,6 +133,7 @@ def build_view(
     cv: MasterCVData, content: TailoredContent, options: RenderOptions | None = None
 ) -> dict:
     opts = options or RenderOptions()
+    lang = opts.language
     b = cv.basics
     experience = {e.id: e for e in cv.experience}
     projects = {p.id: p for p in cv.projects}
@@ -120,7 +145,7 @@ def build_view(
             "title": e.title,
             "company": e.company,
             "location": e.location,
-            "dates": format_range(e.start, e.end, open_ended=True),
+            "dates": format_range(e.start, e.end, open_ended=True, language=lang),
             "bullets": _bullets(s),
         })
 
@@ -130,7 +155,7 @@ def build_view(
         view_projects.append({
             "name": p.name,
             "role": p.role,
-            "dates": format_range(p.start, p.end, open_ended=False),
+            "dates": format_range(p.start, p.end, open_ended=False, language=lang),
             "tech": list(p.tech),
             "url": str(p.url) if p.url else None,
             "url_text": link_text(p.url) if p.url else None,
@@ -138,6 +163,8 @@ def build_view(
         })
 
     return {
+        "lang": lang,
+        "labels": LABELS[lang],
         "name": b.name,
         "headline": b.headline,
         "contact": [x for x in (b.email, b.phone, b.location) if x],
@@ -148,17 +175,19 @@ def build_view(
         "skills": _skills(cv, content.skills_to_emphasize, opts),
         "education": [
             {
-                "degree": f"{e.degree} in {e.field}" if e.field else e.degree,
+                "degree": (f"{e.degree} in {e.field}" if lang == "en" else f"{e.degree} - {e.field}")
+                if e.field else e.degree,
                 "institution": e.institution,
                 "location": e.location,
-                "dates": format_range(e.start, e.end, open_ended=False),
+                "dates": format_range(e.start, e.end, open_ended=False, language=lang),
                 "details": list(e.details),
             }
             for e in cv.education
         ],
         "certifications": [
-            {"name": c.name, "issuer": c.issuer, "date": format_month(c.date)} for c in cv.certifications
+            {"name": c.name, "issuer": c.issuer, "date": format_month(c.date, lang)} for c in cv.certifications
         ],
+        "languages": [f"{x.language} ({x.fluency})" if x.fluency else x.language for x in cv.languages],
     }
 
 
@@ -199,4 +228,6 @@ def get_env() -> Environment:
 
 
 def render_resume_html(view: dict, page_size: PageSize = "A4", density: Density = "normal") -> str:
+    # Views built before languages existed (or by hand in tests) are English with no Languages section.
+    view = {"lang": "en", "labels": LABELS["en"], "languages": [], **view}
     return get_env().get_template("resume.html.j2").render(resume=view, page_size=page_size, density=density)

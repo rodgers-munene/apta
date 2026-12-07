@@ -86,6 +86,7 @@ async def _save_draft(
     cv: MasterCVData,
     instructions: str | None,
     jd: CleanedJD,
+    language: str = "en",
 ) -> TailoredDraft:
     # Row lock serialises revision numbering per job.
     await session.execute(select(Job.id).where(Job.id == job_id).with_for_update())
@@ -124,6 +125,7 @@ async def _save_draft(
             "warnings": result.warnings,
             "auto_fixes": result.auto_fixes,
             "instructions": instructions,
+            "language": language,
             "job_description": {
                 "original_chars": jd.original_chars,
                 "sent_chars": len(jd.text),
@@ -155,6 +157,7 @@ async def run(
     instructions: str | None,
     session_factory: SessionFactory,
     llm_factory: LLMFactory,
+    language: str = "en",
 ) -> None:
     """Background task. Never raises; failures end up on the job row."""
     async with session_factory() as session:
@@ -171,8 +174,8 @@ async def run(
             cv = MasterCVData.model_validate(cv_row.data)
             await session.commit()  # don't hold a transaction open during the LLM call
 
-            result = await generate(llm_factory(), posting, cv, instructions=instructions)
-            draft = await _save_draft(session, job_id, cv_id, result, cv, instructions, jd)
+            result = await generate(llm_factory(), posting, cv, instructions=instructions, language=language)
+            draft = await _save_draft(session, job_id, cv_id, result, cv, instructions, jd, language)
             log.info(
                 "tailored job=%s revision=%s model=%s prompt=%s attempts=%s tokens=%s+%s latency_ms=%s warnings=%d",
                 job_id, draft.revision, result.model, result.prompt_version, result.attempts,

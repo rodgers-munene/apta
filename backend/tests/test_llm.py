@@ -253,6 +253,38 @@ def test_prompt_lists_allowed_ids_per_section(cv):
     assert "<allowed_skills>" in prompt and "GitHub Actions" in prompt
 
 
+def test_prompt_asks_for_french_only_when_chosen(cv):
+    english = build_messages(JOB, cv)[1]["content"]
+    french = build_messages(JOB, cv, language="fr")[1]["content"]
+    assert "<output_language>" not in english
+    assert "<output_language>French</output_language>" in french and "Madame, Monsieur," in french
+
+
+async def test_generate_passes_the_language_to_every_call(cv):
+    out = good_output()
+    out["experience"][0]["bullets"][0]["source_ids"] = ["invented-id"]
+    llm = FakeLLM(out, good_output())
+    await generate(llm, JOB, cv, language="fr")
+    assert all("<output_language>French" in call[1]["content"] for call in llm.calls)
+
+
+def test_metric_values_count_as_cv_numbers_in_free_text(cv):
+    # Each highlight's metrics are facts too, so the summary and cover letter may quote them.
+    metrics = [(h, m) for e in cv.experience for h in e.highlights for m in h.metrics]
+    if not metrics:
+        pytest.skip("example CV has no metrics")
+    _, m = metrics[0]
+    out = good_output(summary=f"Cut a key cost by {m.value:g}%.")
+    problems = check_against_cv(TailoredContent.model_validate(out), cv, JOB)
+    assert not any(p.startswith("summary: numbers") for p in problems)
+
+
+def test_french_third_person_cover_letter_is_an_error(cv):
+    out = good_output(cover_letter="Le candidat a construit des pipelines.")
+    problems = check_against_cv(TailoredContent.model_validate(out), cv, JOB)
+    assert any("third person" in p for p in problems)
+
+
 # --- attribution and auto-fixes --------------------------------------------------
 
 def test_tool_from_another_role_in_bullet_is_an_error(cv):

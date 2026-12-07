@@ -57,6 +57,8 @@ Tap a card to open it. On a phone the screen has four tabs:
 
 **Edit** changes the text yourself. **Regenerate** asks Apta to write it again, with an instruction if you like ("shorter summary", "lead with the data work").
 
+Regenerate can also write the CV and cover letter in **French**: pick it under **Language**. Section headings and dates switch to French too; names of tools, employers and job titles stay as your CV writes them. An instruction can't add facts: a job or a language that isn't in your master CV is left out, so add it there first (spoken languages go under **Languages** in the CV form).
+
 ![Reviewing the bullets, with their evidence](../frontend/public/help/review.png)
 
 ### Approve and send the PDF

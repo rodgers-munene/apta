@@ -9,14 +9,15 @@
     projects: [{name, role?, dates?, tech: [str], url?, bullets: [str]}],
     skills: [{category, items: [str]}],
     education: [{degree, institution, location?, dates?, details: [str]}],
-    certifications: [{name, issuer?, date?}]
+    certifications: [{name, issuer?, date?}],
+    languages: [str], lang ("en" or "fr"), labels: {heading key: text}
   plus `page_size` ("A4" or "Letter") and `density` ("normal" or "compact").
 -#}
 <!doctype html>
-<html lang="en">
+<html lang="{{ resume.lang }}">
 <head>
 <meta charset="utf-8">
-<title>{{ resume.name }} - Resume</title>
+<title>{{ resume.name }} - {{ resume.labels.resume }}</title>
 <meta name="author" content="{{ resume.name }}">
 <style>
 @page { size: {{ page_size | default("A4") }}; }
@@ -37,14 +38,14 @@
 
 {%- if resume.summary %}
 <section class="summary">
-  <h2>Summary</h2>
+  <h2>{{ resume.labels.summary }}</h2>
   <p>{{ resume.summary }}</p>
 </section>
 {%- endif %}
 
 {%- if resume.experience %}
 <section class="experience">
-  <h2>Experience</h2>
+  <h2>{{ resume.labels.experience }}</h2>
   {%- for job in resume.experience %}
   <article class="entry">
     <div class="entry-head">
@@ -67,7 +68,7 @@
 
 {%- if resume.projects %}
 <section class="projects">
-  <h2>Projects</h2>
+  <h2>{{ resume.labels.projects }}</h2>
   {%- for project in resume.projects %}
   <article class="entry">
     <div class="entry-head">
@@ -97,7 +98,7 @@
 
 {%- if resume.skills %}
 <section class="skills">
-  <h2>Skills</h2>
+  <h2>{{ resume.labels.skills }}</h2>
   {%- for group in resume.skills %}
   <p><span class="label">{{ group.category }}:</span> {{ group["items"] | join(", ") }}</p>
   {%- endfor %}
@@ -106,7 +107,7 @@
 
 {%- if resume.education %}
 <section class="education">
-  <h2>Education</h2>
+  <h2>{{ resume.labels.education }}</h2>
   {%- for edu in resume.education %}
   <article class="entry">
     <div class="entry-head">
@@ -129,12 +130,19 @@
 
 {%- if resume.certifications %}
 <section class="certifications">
-  <h2>Certifications</h2>
+  <h2>{{ resume.labels.certifications }}</h2>
   <ul>
     {%- for cert in resume.certifications %}
     <li>{{ cert.name }}{% if cert.issuer %}, {{ cert.issuer }}{% endif %}{% if cert.date %} ({{ cert.date }}){% endif %}</li>
     {%- endfor %}
   </ul>
+</section>
+{%- endif %}
+
+{%- if resume.languages %}
+<section class="languages">
+  <h2>{{ resume.labels.languages }}</h2>
+  <p>{{ resume.languages | join(", ") }}</p>
 </section>
 {%- endif %}
 </body>

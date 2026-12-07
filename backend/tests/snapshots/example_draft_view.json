@@ -1,4 +1,17 @@
 {
+  "lang": "en",
+  "labels": {
+    "summary": "Summary",
+    "experience": "Experience",
+    "projects": "Projects",
+    "skills": "Skills",
+    "education": "Education",
+    "certifications": "Certifications",
+    "languages": "Languages",
+    "key_skills": "Key Skills",
+    "present": "Present",
+    "resume": "Resume"
+  },
   "name": "Alex Rivera",
   "headline": "Backend Engineer, distributed systems and data pipelines",
   "contact": [
@@ -101,5 +114,6 @@
       "issuer": "Amazon Web Services",
       "date": "Apr 2023"
     }
-  ]
+  ],
+  "languages": []
 }

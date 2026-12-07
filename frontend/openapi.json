@@ -6399,6 +6399,14 @@
             "type": "array",
             "title": "Certifications",
             "default": []
+          },
+          "languages": {
+            "items": {
+              "$ref": "#/components/schemas/SpokenLanguage"
+            },
+            "type": "array",
+            "title": "Languages",
+            "default": []
           }
         },
         "type": "object",
@@ -6450,6 +6458,14 @@
             },
             "type": "array",
             "title": "Certifications",
+            "default": []
+          },
+          "languages": {
+            "items": {
+              "$ref": "#/components/schemas/SpokenLanguage"
+            },
+            "type": "array",
+            "title": "Languages",
             "default": []
           }
         },
@@ -7652,6 +7668,31 @@
         ],
         "title": "SortOrder"
       },
+      "SpokenLanguage": {
+        "properties": {
+          "language": {
+            "type": "string",
+            "title": "Language"
+          },
+          "fluency": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Fluency"
+          }
+        },
+        "type": "object",
+        "required": [
+          "language"
+        ],
+        "title": "SpokenLanguage",
+        "description": "A human language the candidate speaks (programming languages go in skills)."
+      },
       "StatusChange": {
         "properties": {
           "status": {
@@ -7709,6 +7750,16 @@
             ],
             "title": "Instructions",
             "description": "Guidance for a regeneration, e.g. 'lead with the AWS work'."
+          },
+          "language": {
+            "type": "string",
+            "enum": [
+              "en",
+              "fr"
+            ],
+            "title": "Language",
+            "description": "Language the resume and cover letter are written in.",
+            "default": "en"
           }
         },
         "type": "object",

@@ -29,6 +29,7 @@ HEADINGS = {
     "skills": "Skills",
     "education": "Education",
     "certifications": "Certifications",
+    "languages": "Languages",
 }
 
 
@@ -53,6 +54,7 @@ def _squash(text: str) -> str:
 
 def expected_items(view: dict) -> list[tuple[str, str]]:
     """(label, text) for everything the resume shows, in reading order."""
+    headings = view.get("labels") or HEADINGS
     items: list[tuple[str, str]] = [("name", view["name"])]
     if view.get("headline"):
         items.append(("headline", view["headline"]))
@@ -60,40 +62,44 @@ def expected_items(view: dict) -> list[tuple[str, str]]:
     items += [("link", link["text"]) for link in view["links"]]
 
     if view.get("summary"):
-        items += [("heading", HEADINGS["summary"]), ("summary", view["summary"])]
+        items += [("heading", headings["summary"]), ("summary", view["summary"])]
 
     def entry(kind: str, head: Iterable[str | None], bullets: list[str], label: str) -> None:
         items.extend((f"{kind} {label}", h) for h in head if h)
         items.extend((f"{kind} {label} bullet {i + 1}", b) for i, b in enumerate(bullets))
 
     if view["experience"]:
-        items.append(("heading", HEADINGS["experience"]))
+        items.append(("heading", headings["experience"]))
         for job in view["experience"]:
             head = (job["title"], job["company"], job.get("location"), job.get("dates"))
             entry("experience", head, job["bullets"], f"'{job['company']}'")
 
     if view["projects"]:
-        items.append(("heading", HEADINGS["projects"]))
+        items.append(("heading", headings["projects"]))
         for p in view["projects"]:
             head = (p["name"], p.get("role"), p.get("dates"), *p["tech"], p.get("url_text") or p.get("url"))
             entry("project", head, p["bullets"], f"'{p['name']}'")
 
     if view["skills"]:
-        items.append(("heading", HEADINGS["skills"]))
+        items.append(("heading", headings["skills"]))
         for group in view["skills"]:
             items.append(("skills", f"{group['category']}:"))
             items += [("skills", s) for s in group["items"]]
 
     if view["education"]:
-        items.append(("heading", HEADINGS["education"]))
+        items.append(("heading", headings["education"]))
         for e in view["education"]:
             head = (e["degree"], e["institution"], e.get("location"), e.get("dates"))
             entry("education", head, e["details"], f"'{e['institution']}'")
 
     if view["certifications"]:
-        items.append(("heading", HEADINGS["certifications"]))
+        items.append(("heading", headings["certifications"]))
         for c in view["certifications"]:
             items += [("certification", x) for x in (c["name"], c.get("issuer"), c.get("date")) if x]
+
+    if view.get("languages"):
+        items.append(("heading", headings["languages"]))
+        items += [("language", x) for x in view["languages"]]
     return items
 
 

@@ -125,5 +125,6 @@ export const cv: MasterCV = {
     projects: [],
     education: [],
     certifications: [],
+    languages: [],
   },
 };

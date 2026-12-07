@@ -172,8 +172,17 @@ async def draft_view(session: AsyncSession, draft: TailoredDraft) -> dict:
         content = TailoredContent.model_validate(draft.content)
     except ValidationError as e:
         raise render.RenderError(str(e)) from e
-    options = render.RenderOptions(omit_skill_groups=get_settings().resume_omit_skill_group_set)
+    options = render.RenderOptions(
+        omit_skill_groups=get_settings().resume_omit_skill_group_set,
+        language=draft_language(draft),
+    )
     return render.build_view(cv, content, options)
+
+
+def draft_language(draft: TailoredDraft) -> render.Language:
+    """The language the draft was written in; drafts from before the option are English."""
+    lang = (draft.generation_meta or {}).get("language")
+    return lang if lang in render.LANGUAGES else "en"
 
 
 async def render_draft_pdf(

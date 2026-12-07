@@ -1,7 +1,7 @@
 import uuid
 from datetime import date, datetime
 from enum import Enum
-from typing import Any
+from typing import Any, Literal
 
 from pydantic import BaseModel, ConfigDict, Field, HttpUrl
 
@@ -113,4 +113,7 @@ class SortOrder(str, Enum):
 class TailorRequest(BaseModel):
     instructions: str | None = Field(
         None, max_length=2000, description="Guidance for a regeneration, e.g. 'lead with the AWS work'."
+    )
+    language: Literal["en", "fr"] = Field(
+        "en", description="Language the resume and cover letter are written in."
     )

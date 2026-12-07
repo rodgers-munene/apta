@@ -2145,6 +2145,11 @@ export interface components {
              * @default []
              */
             certifications: components["schemas"]["Certification"][];
+            /**
+             * Languages
+             * @default []
+             */
+            languages: components["schemas"]["SpokenLanguage"][];
         };
         /** MasterCVData */
         "MasterCVData-Output": {
@@ -2174,6 +2179,11 @@ export interface components {
              * @default []
              */
             certifications: components["schemas"]["Certification"][];
+            /**
+             * Languages
+             * @default []
+             */
+            languages: components["schemas"]["SpokenLanguage"][];
         };
         /** MasterCVRead */
         MasterCVRead: {
@@ -2672,6 +2682,16 @@ export interface components {
          * @enum {string}
          */
         SortOrder: "asc" | "desc";
+        /**
+         * SpokenLanguage
+         * @description A human language the candidate speaks (programming languages go in skills).
+         */
+        SpokenLanguage: {
+            /** Language */
+            language: string;
+            /** Fluency */
+            fluency?: string | null;
+        };
         /** StatusChange */
         StatusChange: {
             status: components["schemas"]["ApplicationStatus"];
@@ -2698,6 +2718,13 @@ export interface components {
              * @description Guidance for a regeneration, e.g. 'lead with the AWS work'.
              */
             instructions?: string | null;
+            /**
+             * Language
+             * @description Language the resume and cover letter are written in.
+             * @default en
+             * @enum {string}
+             */
+            language: "en" | "fr";
         };
         /** TailoredBullet */
         TailoredBullet: {

@@ -83,6 +83,7 @@ def extracted(cv: dict) -> dict:
                       | {"details": e.get("details", [])} for e in cv["education"]],
         "certifications": [{k: c.get(k) for k in ("name", "issuer", "date", "url")}
                            for c in cv.get("certifications", [])],
+        "languages": cv.get("languages", []),
     }
 
 
@@ -163,7 +164,7 @@ async def test_upload_a_word_cv_check_it_and_save_it(other, use_llm, groq_key, c
     r = await other.post("/cv/import", files=files)
     assert r.status_code == 200, r.text
     body = r.json()
-    assert body["warnings"] == [] and body["tokens"] == 150 and "cv_import_v1" in body["model"]
+    assert body["warnings"] == [] and body["tokens"] == 150 and "cv_import_v2" in body["model"]
     assert "Northwind Logistics" in fake.calls[0][1]["content"]  # the file's text went to the model
     assert (await other.get("/cv/versions")).json() == []  # nothing saved yet
     # The user checks it in the form and saves it as their first version.

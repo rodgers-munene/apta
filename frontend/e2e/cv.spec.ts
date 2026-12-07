@@ -36,6 +36,7 @@ const base: MasterCVData = {
   projects: [],
   education: [{ institution: "ZZ University", degree: "BSc", details: [] }],
   certifications: [],
+  languages: [],
 };
 
 function v2data(): MasterCVData {

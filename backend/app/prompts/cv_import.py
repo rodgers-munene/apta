@@ -7,7 +7,7 @@ Bump PROMPT_VERSION whenever the wording changes.
 
 from pydantic import BaseModel, Field
 
-PROMPT_VERSION = "cv_import_v1"
+PROMPT_VERSION = "cv_import_v2"
 MAX_CV_CHARS = 30_000  # ~7,500 tokens; longer CVs are cut, with a warning
 
 
@@ -71,6 +71,11 @@ class XCertification(BaseModel):
     url: str | None
 
 
+class XLanguage(BaseModel):
+    language: str
+    fluency: str | None
+
+
 class ExtractedCV(BaseModel):
     """What the model returns: the CV's content, without ids."""
 
@@ -80,6 +85,7 @@ class ExtractedCV(BaseModel):
     projects: list[XProject]
     education: list[XEducation]
     certifications: list[XCertification]
+    languages: list[XLanguage]
 
 
 SYSTEM_PROMPT = """\
@@ -101,6 +107,8 @@ role has end null.
 - basics.headline: the CV's own one-line title, if it has one. basics.summary: the \
 profile or summary paragraph, if it has one.
 - links: LinkedIn, GitHub, portfolio and similar, as full URLs.
+- languages: spoken languages only (e.g. English, French, Swahili) with the level the \
+CV gives (e.g. "Fluent", "Native", "B2"), or null. Programming languages go in skills.
 """
 
 

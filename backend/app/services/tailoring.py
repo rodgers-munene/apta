@@ -105,6 +105,15 @@ def _strings(value: object) -> list[str]:
     return []
 
 
+def _metric_numbers(highlights) -> set[str]:
+    """Numbers a highlight's metrics state: each value, and any number in the label ("p95 latency")."""
+    out: set[str] = set()
+    for h in highlights:
+        for m in h.metrics:
+            out |= {f"{m.value:g}"} | _numbers(m.label)
+    return out
+
+
 def _cv_corpus(cv: MasterCVData) -> str:
     return "\n".join(_strings(cv_for_prompt(cv)))
 
@@ -211,8 +220,7 @@ def check_against_cv(
                 allowed: set[str] = set()
                 for sid in bullet.source_ids:
                     h = highlights[sid]
-                    allowed |= _numbers(h.text)
-                    allowed |= {f"{m.value:g}" for m in h.metrics}
+                    allowed |= _numbers(h.text) | _metric_numbers([h])
                 invented = sorted(_numbers(bullet.text) - allowed)
                 if invented:
                     problems.append(f"{where}: numbers {invented} are not in the cited highlights")
@@ -231,7 +239,7 @@ def check_against_cv(
     if missing_roles:
         problems.append(f"experience: roles {missing_roles} are missing; include every role")
 
-    if re.search(r"\b(the|this) (candidate|applicant)\b", content.cover_letter, re.I):
+    if re.search(r"\b((the|this) (candidate|applicant)|(le|la|ce|cette) candidat(e)?)\b", content.cover_letter, re.I):
         problems.append(
             'cover_letter: written in the third person ("the candidate"); rewrite it in the '
             'first person ("I built ...")'
@@ -252,7 +260,9 @@ def check_against_cv(
             )
 
     # Free text: any number must come from the CV (or the job title/company, e.g. "Engineer II").
-    known_numbers = _numbers(_cv_corpus(cv))
+    known_numbers = _numbers(_cv_corpus(cv)) | _metric_numbers(
+        h for item in [*cv.experience, *cv.projects] for h in item.highlights
+    )
     if job:
         known_numbers |= _numbers(f"{job.title} {job.company}")
     for name in ("summary", "cover_letter"):
@@ -314,9 +324,12 @@ async def generate(
     cv: MasterCVData,
     *,
     instructions: str | None = None,
+    language: str = "en",
 ) -> TailorResult:
-    messages = build_messages(job, cv, instructions)
-    repair_base = build_messages(job.model_copy(update={"description": _POSTING_OMITTED}), cv, instructions)
+    messages = build_messages(job, cv, instructions, language)
+    repair_base = build_messages(
+        job.model_copy(update={"description": _POSTING_OMITTED}), cv, instructions, language
+    )
     totals = {"prompt_tokens": 0, "completion_tokens": 0, "latency_ms": 0}
     history: list[str] = []
     raw = ""

@@ -37,6 +37,7 @@ export function normalizeCv(data: Partial<MasterCVData> & { basics: MasterCVData
     })),
     education: (data.education ?? []).map((e) => ({ ...e, details: e.details ?? [] })),
     certifications: data.certifications ?? [],
+    languages: data.languages ?? [],
   };
 }
 
@@ -112,6 +113,7 @@ export function validateCv(d: MasterCVData): Record<string, string> {
     req(`education.${i}.institution`);
     req(`education.${i}.degree`);
   });
+  (d.languages ?? []).forEach((_, i) => req(`languages.${i}.language`));
   return e;
 }
 
@@ -467,6 +469,22 @@ export function CvForm({
                 <F path={`${p}.start`} label="Start" />
                 <F path={`${p}.end`} label="End" />
                 <F path={`${p}.details`} label="Details" kind="lines" className="col-span-3" />
+              </div>
+            )}
+          </Items>
+        </Group>
+
+        <Group title="Languages">
+          <Items<NonNullable<MasterCVData["languages"]>[number]>
+            path="languages"
+            noun="language"
+            name={(x, i) => `Language ${i + 1}${x.language ? `: ${x.language}` : ""}`}
+            make={() => ({ language: "", fluency: "" })}
+          >
+            {(p) => (
+              <div className="grid grid-cols-2 gap-2">
+                <F path={`${p}.language`} label="Language" placeholder="French" />
+                <F path={`${p}.fluency`} label="Level" placeholder="Fluent, Native, B2…" />
               </div>
             )}
           </Items>

@@ -27,6 +27,7 @@ const read: MasterCVData = {
   projects: [],
   education: [],
   certifications: [],
+  languages: [],
 };
 
 type Calls = { creates: MasterCVCreate[]; answers: OnboardingAnswers[]; runs: number };

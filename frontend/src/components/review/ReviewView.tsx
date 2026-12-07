@@ -27,6 +27,8 @@ import {
   useJobDrafts,
   useJobs,
   useTailor,
+  draftLanguage,
+  type DraftLanguage,
 } from "@/lib/queries";
 import type { DraftSummary, Job, TailoredDraft } from "@/lib/types";
 
@@ -217,11 +219,11 @@ export function ReviewView({ jobId }: { jobId: string }) {
     }
     setRegenOpen(true);
   };
-  const regenerate = async (instructions: string) => {
+  const regenerate = async (instructions: string, language: DraftLanguage) => {
     if (!j || !(await editor.flush())) return;
     regenFrom.current = drafts.data?.[0]?.revision ?? 0;
     tailor.mutate(
-      { id: j.id, instructions: instructions || undefined },
+      { id: j.id, instructions: instructions || undefined, language },
       {
         onSuccess: () => {
           setRegenOpen(false);
@@ -541,9 +543,10 @@ export function ReviewView({ jobId }: { jobId: string }) {
         key={regenOpen ? "open" : "closed"}
         open={regenOpen}
         nextRevision={(drafts.data?.[0]?.revision ?? 0) + 1}
+        language={draftLanguage(d?.generation_meta)}
         pending={tailor.isPending}
         onClose={() => setRegenOpen(false)}
-        onSubmit={(text) => void regenerate(text)}
+        onSubmit={(text, language) => void regenerate(text, language)}
       />
       <Dialog open={confirmApprove} onClose={() => setConfirmApprove(false)} title="Approve with fact warnings?">
         <ul className="mb-3 grid gap-1 text-xs text-danger">
