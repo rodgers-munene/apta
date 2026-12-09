@@ -78,7 +78,7 @@ class Settings(BaseSettings):
     # these (word starts, case-insensitive). Empty = keep every title.
     ingest_title_keywords: str = (
         "engineer,developer,software,programmer,backend,back-end,back end,full stack,full-stack,fullstack,"
-        "frontend,front-end,devops,sre,python,django,fastapi,api,platform,web"
+        "frontend,front-end,devops,sre,python,django,fastapi,api,platform,web,systems,support analyst"
     )
     # Searches run by sources that take a query (JobIndex; short terms match more there).
     ingest_search_terms: str = "software engineer,developer,python,data engineer,devops"
