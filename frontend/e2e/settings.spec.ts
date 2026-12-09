@@ -1,7 +1,7 @@
 import { expect, test, type Page } from "@playwright/test";
 
 import type { SettingsPatch, SettingsRead } from "../src/lib/types";
-import { detail, mockApi, type Reply } from "./mock";
+import { detail, ME, mockApi, type Reply } from "./mock";
 import { GROUPS, initial, SECRETS } from "./settingsFixture";
 
 /**
@@ -367,6 +367,68 @@ test.describe("settings", () => {
     await expect(page.getByTestId("test-groq").getByRole("status")).toContainText("Model zz-model is available");
     await page.getByRole("button", { name: "Test Alerts mailbox" }).click();
     await expect(page.getByTestId("test-imap").getByRole("status")).toContainText("No alerts mailbox");
+  });
+
+  test("people: invite, refuse a repeat, remove with typed confirmation", async ({ page }) => {
+    const other = {
+      ...ME,
+      id: "00000000-0000-4000-8000-00000000a002",
+      email: "zz.friend@example.com",
+      name: null,
+      is_admin: false,
+      last_login_at: null,
+    };
+    let users = [ME, other];
+    const calls: string[] = [];
+    await settingsApi(page, {
+      "GET /auth/users": () => ({ json: users }),
+      "POST /auth/users": (route: { request: () => { postDataJSON: () => { email: string } } }) => {
+        const { email } = route.request().postDataJSON();
+        calls.push(`invite ${email}`);
+        if (users.some((u) => u.email === email)) return { status: 409, json: detail("Already invited") };
+        const u = { ...other, id: "00000000-0000-4000-8000-00000000a003", email };
+        users = [...users, u];
+        return { status: 201, json: u };
+      },
+      [`DELETE /auth/users/${other.id}`]: () => {
+        calls.push(`remove ${other.id}`);
+        users = users.filter((u) => u.id !== other.id);
+        return { status: 204, body: "" };
+      },
+    });
+    await open(page, "people");
+    const table = page.getByTestId("people");
+    await expect(table.locator(`tr[data-email="${ME.email}"]`)).toContainText("(you)");
+    await expect(table.locator(`tr[data-email="${ME.email}"]`).getByRole("button")).toHaveCount(0);
+    await expect(table.locator(`tr[data-email="${other.email}"]`)).toContainText("Not yet");
+
+    const email = page.getByLabel("Google account email");
+    await email.fill("not-an-email");
+    await expect(page.getByRole("button", { name: "Invite" })).toBeDisabled();
+    await email.fill("  ZZ.New@Example.com ");
+    await page.getByRole("button", { name: "Invite" }).click();
+    await expect(table.locator('tr[data-email="zz.new@example.com"]')).toBeVisible();
+    await expect(email).toHaveValue("");
+
+    await email.fill(other.email);
+    await page.getByRole("button", { name: "Invite" }).click();
+    await expect(page.getByText(`${other.email} is already invited.`)).toBeVisible();
+
+    await table.locator(`tr[data-email="${other.email}"]`).getByRole("button", { name: "Remove" }).click();
+    const dialog = page.getByRole("dialog");
+    const confirm = dialog.getByRole("button", { name: "Remove and delete their data" });
+    await expect(confirm).toBeDisabled();
+    await dialog.getByLabel("Type their email to confirm").fill(other.email);
+    await confirm.click();
+    await expect(dialog).toBeHidden();
+    await expect(table.locator(`tr[data-email="${other.email}"]`)).toHaveCount(0);
+    expect(calls).toEqual(["invite zz.new@example.com", `invite ${other.email}`, `remove ${other.id}`]);
+  });
+
+  test("people: hidden from non-admins", async ({ page }) => {
+    await settingsApi(page, { "GET /auth/me": { json: { ...ME, is_admin: false } } });
+    await open(page, "connections");
+    await expect(page.locator('a[data-section="people"]')).toHaveCount(0);
   });
 
   test("settings fail to load", async ({ page }) => {

@@ -5,7 +5,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Button, cn, Kbd, StatePanel, useToast } from "@/components/ui";
 import { ApiError, isUnreachable } from "@/lib/api";
 import { useHotkeys } from "@/lib/hotkeys";
-import { useSaveSettings, useSettings } from "@/lib/queries";
+import { useMe, useSaveSettings, useSettings } from "@/lib/queries";
 import type { SettingsRead, SettingsValues } from "@/lib/types";
 
 import { CvSection } from "./cv/CvSection";
@@ -20,6 +20,7 @@ import {
   SearchSection,
   SourcesSection,
 } from "./sections";
+import { PeopleSection } from "./PeopleSection";
 
 const SECTIONS = [
   { id: "schedule", label: "Schedule", group: "schedule", View: ScheduleSection },
@@ -32,6 +33,8 @@ const SECTIONS = [
   { id: "cv", label: "Master CV", group: null, View: () => null },
   { id: "resume", label: "Resume output", group: "resume", View: ResumeSection },
   { id: "connections", label: "Connections", group: null, View: ConnectionsSection },
+  // Admins only (see `shown` below).
+  { id: "people", label: "People", group: null, View: PeopleSection },
 ] as const satisfies readonly { id: string; label: string; group: Group | null; View: () => React.ReactNode }[];
 
 type SectionId = (typeof SECTIONS)[number]["id"];
@@ -69,6 +72,8 @@ function SettingsForm({ saved }: { saved: SettingsRead }) {
   const [tried, setTried] = useState(false);
   const [cvDirty, setCvDirty] = useState(false);
   const cvSave = useRef<(() => void) | null>(null);
+  const isAdmin = useMe().data?.is_admin ?? false;
+  const shown = useMemo(() => SECTIONS.filter((s) => s.id !== "people" || isAdmin), [isAdmin]);
 
   // The section in the URL hash, so a reload or a link lands on it.
   useEffect(() => {
@@ -136,7 +141,8 @@ function SettingsForm({ saved }: { saved: SettingsRead }) {
     setTried(false);
   };
 
-  const idx = SECTIONS.findIndex((s) => s.id === section);
+  const found = shown.findIndex((s) => s.id === section);
+  const idx = found < 0 ? 0 : found;
   useHotkeys(
     [
       {
@@ -150,13 +156,13 @@ function SettingsForm({ saved }: { saved: SettingsRead }) {
         keys: "j",
         description: "Next section",
         group: "Settings",
-        handler: () => go(SECTIONS[Math.min(idx + 1, SECTIONS.length - 1)].id),
+        handler: () => go(shown[Math.min(idx + 1, shown.length - 1)].id),
       },
       {
         keys: "k",
         description: "Previous section",
         group: "Settings",
-        handler: () => go(SECTIONS[Math.max(idx - 1, 0)].id),
+        handler: () => go(shown[Math.max(idx - 1, 0)].id),
       },
     ],
     [],
@@ -164,7 +170,7 @@ function SettingsForm({ saved }: { saved: SettingsRead }) {
 
   useLeaveGuard(dirty || cvDirty);
 
-  const current = SECTIONS[idx] ?? SECTIONS[0];
+  const current = shown[idx];
   const View = current.View;
   // Errors not tied to a field this form shows (unexpected 422 shapes).
   const stray = Object.entries(server).filter(([k]) => !sectionOf(k));
@@ -213,7 +219,7 @@ function SettingsForm({ saved }: { saved: SettingsRead }) {
           className="w-48 shrink-0 overflow-auto border-r border-border py-2 max-sm:w-full max-sm:border-r-0 max-sm:border-b max-sm:py-0"
         >
           <ul className="max-sm:flex">
-            {SECTIONS.map((s) => {
+            {shown.map((s) => {
               const changed = !!s.group && dirtyGroups.has(s.group);
               const bad = !!s.group && Object.keys(shownErrors).some((k) => sectionOf(k) === s.id);
               return (

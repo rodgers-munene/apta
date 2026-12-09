@@ -53,6 +53,7 @@ export const keys = {
   application: (id: string) => ["applications", "detail", id] as const,
   jobApplication: (jobId: string) => ["applications", "job", jobId] as const,
   me: ["auth", "me"] as const,
+  users: ["auth", "users"] as const,
 };
 
 const isBusy = (status: JobStatus | undefined) => status === "analyzing";
@@ -510,5 +511,37 @@ export function useMe({ enabled = true }: { enabled?: boolean } = {}) {
 export function useSignOut() {
   return useMutation({
     mutationFn: () => unwrap(client.POST("/auth/logout")),
+  });
+}
+
+// --- people (admins only) -------------------------------------------------------------
+
+/** Everyone invited, oldest first. */
+export function useUsers({ enabled = true }: { enabled?: boolean } = {}) {
+  return useQuery({
+    queryKey: keys.users,
+    queryFn: ({ signal }) => unwrap(client.GET("/auth/users", { signal })),
+    enabled,
+  });
+}
+
+/** Invite someone by their Google account's email. A row in users is the invite. */
+export function useInviteUser() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: (email: string) => unwrap(client.POST("/auth/users", { body: { email } })),
+    meta: { inlineError: true },
+    onSuccess: () => qc.invalidateQueries({ queryKey: keys.users }),
+  });
+}
+
+/** Remove someone and everything of theirs. Can't be undone. */
+export function useRemoveUser() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: (user_id: string) =>
+      unwrap(client.DELETE("/auth/users/{user_id}", { params: { path: { user_id } } })),
+    meta: { inlineError: true },
+    onSuccess: () => qc.invalidateQueries({ queryKey: keys.users }),
   });
 }
