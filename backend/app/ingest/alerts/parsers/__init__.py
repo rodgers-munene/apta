@@ -15,6 +15,7 @@ from typing import Protocol
 
 from app.ingest.alerts.parsers.glassdoor import GlassdoorParser
 from app.ingest.alerts.parsers.google import GoogleJobsParser
+from app.ingest.alerts.parsers.myjobmag import MyJobMagParser
 from app.ingest.alerts.parsers.wellfound import WellfoundParser
 from app.ingest.base import RawPosting
 
@@ -27,7 +28,7 @@ class AlertParser(Protocol):
     def parse(self, msg: EmailMessage, received: datetime) -> list[RawPosting]: ...
 
 
-PARSERS: Sequence[AlertParser] = (GlassdoorParser(), WellfoundParser(), GoogleJobsParser())
+PARSERS: Sequence[AlertParser] = (GlassdoorParser(), WellfoundParser(), GoogleJobsParser(), MyJobMagParser())
 
 # The original sender inside a forwarded message ("From: Glassdoor <noreply@glassdoor.com>").
 _FORWARDED_FROM = re.compile(r"From:\s*(?:<[^>]*>|[^<\n]){0,120}?<?([\w.+-]+@[\w-]+(?:\.[\w-]+)+)>?", re.I)

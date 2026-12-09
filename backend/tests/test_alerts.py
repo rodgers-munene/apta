@@ -26,6 +26,7 @@ from app.ingest.alerts.page import description_from_page
 from app.ingest.alerts.parsers import parser_for
 from app.ingest.alerts.parsers.common import posted_from_age
 from app.ingest.alerts.parsers.google import posted as google_posted
+from app.ingest.alerts.parsers.myjobmag import split_title as myjobmag_split
 from app.ingest.alerts.parsers.wellfound import place as wellfound_place
 from app.ingest.alerts.source import AlertsNotConfigured, AlertsSource
 from app.ingest.base import RawPosting
@@ -198,6 +199,70 @@ def test_other_google_emails_yield_nothing() -> None:
     msg["From"] = "Google <no-reply@accounts.google.com>"
     msg.set_content("<p>Security alert</p><a href='https://notifications.googleapis.com/email/redirect?t=x'>Check</a>",
                     subtype="html")
+    assert parser_for(msg).parse(msg, datetime.now(timezone.utc)) == []
+
+
+# --- MyJobMag ----------------------------------------------------------------------------
+
+
+def test_myjobmag_alert_yields_each_job_once_from_the_plain_text() -> None:
+    msg = load("myjobmag.eml")
+    parser = parser_for(msg)
+    assert parser is not None and parser.board == "myjobmag" and parser.fetch_description is True
+    items = parser.parse(msg, received(msg))
+    # Company lists ("Vacancies at X (2 positions)"), a line with no company and a job
+    # listed again in a later section are left out.
+    assert [(i.company, i.title) for i in items] == [
+        ("Elite Interactive LTD", "IT Solutions Partnership Opportunity"),
+        ("NTT Ltd", "Networking Service Delivery Field Support Engineer (L3)"),
+        ("Powervision Consultancy", "Digital Marketing & IT Officer Intern"),
+        ("Cigna", "Scrum Master Senior Supervisor"),
+        ("Jambojet", "Information Systems Officer"),
+        ("Achyutam", "Head of Marketing & Branding"),
+        ("Wilder Institute", "Conservation Program Manager"),
+        ("Afrilux Foods Ltd", "HR and Admin"),
+        ("Mission for Essential Drugs and Supplies (MEDS)", "Client Relations Officer"),
+        ("Solvo Global", "Technical Support Specialist – Payroll & HR Systems"),
+        ("ZZ Example Ltd", "Junior Backend Developer (Python)"),  # made up
+    ]
+    first = items[0]
+    # The tracking query is dropped: the posting page itself, which robots.txt allows.
+    assert first.url == "https://www.myjobmag.co.ke/job/it-solutions-partnership-opportunity-elite-interactive-ltd"
+    assert first.external_id == "it-solutions-partnership-opportunity-elite-interactive-ltd"
+    assert (first.source, first.location, first.remote, first.posted_at) == ("myjobmag", "Kenya", False, None)
+    assert first.meta == {"needs_description": True, "section": "Picked for you"}
+    assert items[5].meta["section"] == "Today's top jobs"
+    assert "paste the description" in first.description
+
+
+def test_myjobmag_jobs_are_on_site_in_kenya() -> None:
+    msg = load("myjobmag.eml")
+    job = runner.to_job_values(parser_for(msg).parse(msg, received(msg))[-1], "alerts")
+    assert job["source"] == "myjobmag" and job["ingest_meta"]["via"] == "alerts"
+    assert (job["remote_scope"], job["ingest_meta"]["remote_eligible"]) == (RemoteScope.onsite, True)
+    assert job["ingest_meta"]["remote_why"] == "on-site in Kenya"
+
+
+@pytest.mark.parametrize("line, slug, expected", [
+    ("Information Systems Officer at Jambojet", "information-systems-officer-jambojet",
+     ("Information Systems Officer", "Jambojet")),
+    # " at " in the title: the URL slug ends with the company.
+    ("Analyst at Large at Absa Bank Limited", "analyst-at-large-absa-bank-limited-2",
+     ("Analyst at Large", "Absa Bank Limited")),
+    ("Head of Marketing & Branding at Achyutam", "head-of-marketing-and-branding-achyutam",
+     ("Head of Marketing & Branding", "Achyutam")),
+    # The slug spells the company differently: the last " at " wins.
+    ("Analyst at Sheer Logic", "analyst-sheer-logistics", ("Analyst", "Sheer Logic")),
+    ("Sub-County Coordinator", "sub-county-coordinator", None),
+])
+def test_myjobmag_title_and_company(line, slug, expected) -> None:
+    assert myjobmag_split(line, slug) == expected
+
+
+def test_myjobmag_newsletters_yield_nothing() -> None:
+    msg = EmailMessage()
+    msg["From"] = "MyJobMag <no_reply@myjobmag.co.ke>"
+    msg.set_content("4 Things You Should Do To Get A Job Fast\n\nRead more: https://www.myjobmag.co.ke/blog/4-things")
     assert parser_for(msg).parse(msg, datetime.now(timezone.utc)) == []
 
 
@@ -379,7 +444,7 @@ async def test_alerts_without_settings_fail_the_run_clearly(session, factory, mo
 
 
 class PageParser:
-    """A board whose posting pages may be fetched (BrighterMonday, Fuzu, MyJobMag will be)."""
+    """A board whose posting pages may be fetched (as MyJobMag's may)."""
 
     board = "zzboard"
     senders = ("zzboard.example",)
@@ -393,8 +458,9 @@ class PageParser:
 
 async def test_alerts_fetch_the_description_where_the_board_allows(session, factory, monkeypatch) -> None:
     monkeypatch.setattr(parsers_mod, "PARSERS", (*parsers_mod.PARSERS, PageParser()))
+    posted = (datetime.now(timezone.utc) - timedelta(days=2)).replace(microsecond=0)
     page = ('<script type="application/ld+json">{"@type": "JobPosting", "description": '
-            '"<p>Build APIs in Python for a Nairobi team.</p>"}</script>')
+            f'"<p>Build APIs in Python for a Nairobi team.</p>", "datePosted": "{posted.isoformat()}"}}</script>')
     hits: list[str] = []
 
     def handler(req: httpx.Request) -> httpx.Response:
@@ -408,6 +474,8 @@ async def test_alerts_fetch_the_description_where_the_board_allows(session, fact
     job = (await session.scalars(select(Job).where(Job.source == "zzboard"))).one()
     assert job.description == "Build APIs in Python for a Nairobi team."
     assert "needs_description" not in job.ingest_meta
+    # The alert had no date; the page's datePosted fills it in.
+    assert job.posted_at == posted
 
 
 async def test_pasting_the_description_clears_needs_description(session, factory, client: AsyncClient) -> None:

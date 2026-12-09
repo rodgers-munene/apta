@@ -19,9 +19,9 @@ from sqlalchemy.dialects.postgresql import insert
 
 from app.core.config import get_settings
 from app.ingest.alerts.mailbox import Mail, Mailbox
-from app.ingest.alerts.page import description_from_page
+from app.ingest.alerts.page import description_from_page, job_posting
 from app.ingest.alerts.parsers import by_board, parser_for, sender_domains
-from app.ingest.base import RawPosting
+from app.ingest.base import RawPosting, parse_dt
 from app.models import AlertEmail
 from app.services.pipeline import SessionFactory
 
@@ -52,7 +52,7 @@ def mailbox_from_settings() -> Mailbox:
 
 class AlertsSource:
     name = "alerts"
-    description = "Job alert emails (Glassdoor; LinkedIn, BrighterMonday, Fuzu, MyJobMag as parsers are added) over IMAP."
+    description = "Job alert emails (Glassdoor, Wellfound, Google, MyJobMag; LinkedIn, BrighterMonday, Fuzu as parsers are added) over IMAP."
 
     def __init__(self, mailbox: Mailbox | None = None) -> None:
         self._mailbox = mailbox
@@ -111,11 +111,13 @@ class AlertsSource:
         self._pages += 1
         r = await http.get(raw.url)
         r.raise_for_status()
+        posting = job_posting(r.text)
         description = description_from_page(r.text)
         if not description:
             return raw
         meta = {k: v for k, v in raw.meta.items() if k != "needs_description"}
-        return replace(raw, description=description, meta=meta)
+        posted_at = raw.posted_at or parse_dt((posting or {}).get("datePosted"))
+        return replace(raw, description=description, meta=meta, posted_at=posted_at)
 
     async def after_run(self, session, report) -> None:
         for r in self._read:
