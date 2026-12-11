@@ -26,6 +26,7 @@ from app.prompts.tailor import (
     allowed_skills,
     build_messages,
     cv_for_prompt,
+    latest_role,
 )
 from app.schemas.master_cv import MasterCVData
 from app.schemas.tailoring import TailoredContent
@@ -155,10 +156,29 @@ def _item_names(item) -> list[str]:
     return sorted({name, short}, key=len, reverse=True)
 
 
+def _resume_text(content: TailoredContent) -> str:
+    bullets = [b.text for s in [*content.experience, *content.projects] for b in s.bullets]
+    return "\n".join([content.summary, *bullets])
+
+
 def normalize(content: TailoredContent, cv: MasterCVData) -> tuple[TailoredContent, list[str]]:
     """Fix mechanical slips in code instead of spending a repair call on them."""
     fixes: list[str] = []
+    corpus = _cv_corpus(cv)
+
+    # Added keywords: one per term, and only terms the CV doesn't already state.
+    added, in_cv, seen = [], [], set()
+    for a in content.added_keywords:
+        key = a.keyword.strip().lower()
+        if not key or key in seen:
+            continue
+        seen.add(key)
+        (in_cv if _present(a.keyword, corpus) else added).append(a)
+    if in_cv:
+        fixes.append(f"added_keywords: moved {[a.keyword for a in in_cv]} to matched (they appear in the CV)")
+
     canonical = {s.lower(): s for s in allowed_skills(cv)}
+    canonical |= {a.keyword.strip().lower(): a.keyword.strip() for a in added}
     skills, dropped = [], []
     for s in content.skills_to_emphasize:
         if (c := canonical.get(s.strip().lower())) and c not in skills:
@@ -168,14 +188,32 @@ def normalize(content: TailoredContent, cv: MasterCVData) -> tuple[TailoredConte
     if dropped:
         fixes.append(f"skills_to_emphasize: dropped {dropped} (not spelled as in the CV)")
 
-    corpus = _cv_corpus(cv)
+    # An added keyword is there to be read (by people and ATS parsers): if no bullet or
+    # the summary uses it, list it with the skills.
+    text = _resume_text(content)
+    unused = [a.keyword.strip() for a in added if not _present(a.keyword, text) and a.keyword.strip() not in skills]
+    if unused:
+        skills += unused
+        fixes.append(f"skills_to_emphasize: added {unused} (added keywords no bullet uses)")
+
     moved = [k for k in content.missing_keywords if _present(k, corpus)]
     if moved:
         fixes.append(f"missing_keywords: moved {moved} to matched (they appear in the CV)")
-    matched = content.matched_keywords + [k for k in moved if k not in content.matched_keywords]
-    missing = [k for k in content.missing_keywords if k not in moved]
+    added_keys = {a.keyword.strip().lower() for a in added}
+    also_added = [k for k in content.missing_keywords if k.strip().lower() in added_keys and k not in moved]
+    if also_added:
+        fixes.append(f"missing_keywords: removed {also_added} (listed as added keywords)")
+    missing = [k for k in content.missing_keywords if k not in moved and k not in also_added]
+
+    matched = list(content.matched_keywords)
+    have = {k.strip().lower() for k in matched}
+    for k in [*moved, *(a.keyword.strip() for a in [*in_cv, *added])]:
+        if k.strip().lower() not in have:
+            matched.append(k)
+            have.add(k.strip().lower())
     return content.model_copy(update={
         "skills_to_emphasize": skills, "matched_keywords": matched, "missing_keywords": missing,
+        "added_keywords": added,
     }), fixes
 
 
@@ -235,9 +273,18 @@ def check_against_cv(
     if len(content.projects) > MAX_PROJECTS:
         problems.append(f"projects: {len(content.projects)} listed, at most {MAX_PROJECTS}")
 
-    missing_roles = [e.id for e in cv.experience if e.id not in {s.ref_id for s in content.experience}]
-    if missing_roles:
-        problems.append(f"experience: roles {missing_roles} are missing; include every role")
+    # Roles are chosen per posting, but the most recent one always stays: leaving it out
+    # makes the resume look like the candidate stopped working.
+    latest = latest_role(cv)
+    if latest and latest not in {s.ref_id for s in content.experience}:
+        problems.append(f"experience: the most recent role '{latest}' is missing; always include it")
+
+    all_highlights = cv.highlight_ids()
+    for a in content.added_keywords:
+        if not a.source_ids:
+            problems.append(f"added_keywords: '{a.keyword}' cites no highlights; cite the ones that show it or drop it")
+        elif bad := [s for s in a.source_ids if s not in all_highlights]:
+            problems.append(f"added_keywords: '{a.keyword}' cites {bad}, which are not highlight ids in the CV")
 
     if re.search(r"\b((the|this) (candidate|applicant)|(le|la|ce|cette) candidat(e)?)\b", content.cover_letter, re.I):
         problems.append(
@@ -312,9 +359,12 @@ def keyword_check(content: TailoredContent, cv: MasterCVData) -> dict[str, list[
     Informational only; the draft is stored either way.
     """
     corpus = _cv_corpus(cv)
+    added = {a.keyword.strip().lower() for a in content.added_keywords}
     return {
         "missing_but_in_cv": [k for k in content.missing_keywords if _present(k, corpus)],
-        "matched_not_in_cv": [k for k in content.matched_keywords if not _present(k, corpus)],
+        "matched_not_in_cv": [
+            k for k in content.matched_keywords if not _present(k, corpus) and k.strip().lower() not in added
+        ],
     }
 
 

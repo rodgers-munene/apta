@@ -26,6 +26,7 @@ import {
   jobsQuery,
   useJobDrafts,
   useJobs,
+  useReopenDraft,
   useTailor,
   draftLanguage,
   type DraftLanguage,
@@ -77,6 +78,7 @@ export function ReviewView({ jobId }: { jobId: string }) {
   const drafts = useJobDrafts(jobId);
   const tailor = useTailor();
   const approve = useApproveDraft();
+  const reopen = useReopenDraft();
 
   // ?rev=N picks a revision; default is the newest.
   const rev = Number(search.get("rev")) || undefined;
@@ -97,6 +99,7 @@ export function ReviewView({ jobId }: { jobId: string }) {
   const [editing, setEditing] = useState(false);
   const [regenOpen, setRegenOpen] = useState(false);
   const [confirmApprove, setConfirmApprove] = useState(false);
+  const [confirmReopen, setConfirmReopen] = useState(false);
   const coverRef = useRef<HTMLTextAreaElement>(null);
 
   // When tailoring finishes, fetch the new revision.
@@ -197,7 +200,10 @@ export function ReviewView({ jobId }: { jobId: string }) {
   const notEditable = () => {
     if (!d) return "There's no draft yet.";
     if (j?.status === "analyzing") return "A new revision is being generated.";
-    if (d.status === "approved") return "This revision is approved; it can't be changed.";
+    if (d.status === "approved")
+      return j?.status === "approved"
+        ? `r${d.revision} is approved. Reopen it to make changes.`
+        : `r${d.revision} is approved; it can't be changed.`;
     if (d.status === "superseded")
       return `r${d.revision} was replaced by a newer revision; switch to the newest to edit.`;
     return `The job is ${j?.status}.`;
@@ -276,6 +282,20 @@ export function ReviewView({ jobId }: { jobId: string }) {
       onSuccess: (a) => {
         setTab("pdf");
         toast(`Approved. ${a.pdf?.pages ?? "?"}-page PDF ready to download.`, "ok");
+      },
+    });
+  };
+
+  const canReopen = d?.status === "approved" && j?.status === "approved";
+  const doReopen = () => {
+    if (!d || reopen.isPending) return;
+    reopen.mutate(d.id, {
+      onSuccess: (n) => {
+        setConfirmReopen(false);
+        setCompare(false);
+        setTab("bullets");
+        void setRev(n.revision);
+        toast(`r${n.revision} is open for editing. Approve it again for a new PDF.`, "ok");
       },
     });
   };
@@ -383,6 +403,8 @@ export function ReviewView({ jobId }: { jobId: string }) {
       onRegenerate={openRegenerate}
       onApprove={() => void doApprove()}
       onDownload={download}
+      canReopen={canReopen}
+      onReopen={() => setConfirmReopen(true)}
     />
   );
 
@@ -411,6 +433,20 @@ export function ReviewView({ jobId }: { jobId: string }) {
           and citations can&apos;t be edited.
         </p>
       )}
+      {d && d.job_changed && editable && !busy && (
+        <div
+          role="status"
+          className="flex items-center gap-2 border-b border-border bg-bg-subtle px-4 py-1.5 text-xs text-warn"
+          data-testid="job-changed"
+        >
+          <span className="min-w-0 flex-1">
+            The job was edited after r{d.revision} was tailored. Regenerate to tailor the draft to the new version.
+          </span>
+          <Button size="sm" variant="ghost" onClick={openRegenerate}>
+            Regenerate <Kbd keys="r" />
+          </Button>
+        </div>
+      )}
       {d && busy && (
         <p className="apta-scan border-b border-border bg-bg-subtle px-4 py-1.5 text-xs text-fg-muted" role="status">
           <Spinner className="mr-2" />
@@ -420,7 +456,21 @@ export function ReviewView({ jobId }: { jobId: string }) {
     </>
   );
 
-  const jobPane = <JobDescription job={j} matched={d?.matched_keywords ?? []} missing={d?.missing_keywords ?? []} />;
+  const jobLocked =
+    j.status === "analyzing"
+      ? "A revision is being generated; edit the job when it's done."
+      : j.status === "approved"
+        ? "The job is approved. Reopen the approved draft to edit the job."
+        : undefined;
+  const jobPane = (
+    <JobDescription
+      job={j}
+      matched={d?.matched_keywords ?? []}
+      missing={d?.missing_keywords ?? []}
+      hasDraft={!!d}
+      locked={jobLocked}
+    />
+  );
 
   const draftPane =
     drafts.isError || draft.isError ? (
@@ -548,6 +598,26 @@ export function ReviewView({ jobId }: { jobId: string }) {
         onClose={() => setRegenOpen(false)}
         onSubmit={(text, language) => void regenerate(text, language)}
       />
+      <Dialog open={confirmReopen} onClose={() => setConfirmReopen(false)} title={`Reopen r${d?.revision ?? ""} to edit?`}>
+        <p className="mb-2 text-xs text-fg-muted">
+          This makes r{(drafts.data?.[0]?.revision ?? 0) + 1}, an editable copy of the approved revision, and moves the
+          job back to In review. You can then edit the draft or the job, and approve again for a new PDF.
+        </p>
+        <p className="mb-3 text-xs text-fg-muted">
+          r{d?.revision} and its PDF stay on record. A recorded application keeps the PDF that was sent.
+        </p>
+        {reopen.isError && (
+          <p role="alert" className="mb-3 text-xs text-danger">
+            {reopen.error.message}
+          </p>
+        )}
+        <div className="flex justify-end gap-2">
+          <Button onClick={() => setConfirmReopen(false)}>Cancel</Button>
+          <Button variant="primary" data-autofocus disabled={reopen.isPending} onClick={doReopen}>
+            {reopen.isPending ? "Reopening…" : "Reopen"}
+          </Button>
+        </div>
+      </Dialog>
       <Dialog open={confirmApprove} onClose={() => setConfirmApprove(false)} title="Approve with fact warnings?">
         <ul className="mb-3 grid gap-1 text-xs text-danger">
           {d?.checks.facts.map((f, i) => (
@@ -591,6 +661,8 @@ function Toolbar(p: {
   onRegenerate: () => void;
   onApprove: () => void;
   onDownload: () => void;
+  canReopen: boolean;
+  onReopen: () => void;
 }) {
   const noFocus = (e: React.MouseEvent) => e.preventDefault(); // keep shortcuts working after a click
   const saveLabel = (p.editable || p.save.kind !== "saved") && p.hasDraft ? SAVE_LABEL[p.save.kind] : "";
@@ -650,6 +722,17 @@ function Toolbar(p: {
             {p.approving ? "Rendering PDF…" : "Approve"} <Kbd keys="mod+enter" inverse />
           </Button>
         </>
+      )}
+      {p.canReopen && (
+        <Button
+          size="sm"
+          variant="ghost"
+          onMouseDown={noFocus}
+          onClick={p.onReopen}
+          title="Make an editable copy of the approved revision"
+        >
+          Reopen to edit
+        </Button>
       )}
       {p.approved && (
         <Button size="sm" variant="primary" onMouseDown={noFocus} onClick={p.onDownload}>
@@ -739,6 +822,25 @@ function Header({
       <JobOrigin job={job} />
       {job.status === "failed" && job.error && (
         <p className="mt-1 text-xs text-danger">Tailoring failed: {job.error}</p>
+      )}
+      {draft && draft.content.added_keywords.length > 0 && (
+        <div className="mt-1.5 flex flex-wrap items-center gap-1 text-xs" data-testid="added-keywords">
+          <span
+            className="mr-1 cursor-help text-fg-muted underline decoration-dotted underline-offset-2"
+            title="Terms from the posting that your CV doesn't name but its highlights show. Check each one before approving."
+          >
+            Added from your experience:
+          </span>
+          {draft.content.added_keywords.map((a) => (
+            <span
+              key={a.keyword}
+              title={`${a.reason} (cites ${a.source_ids.join(", ")})`}
+              className="cursor-help rounded border border-accent/40 px-1.5 text-fg"
+            >
+              {a.keyword}
+            </span>
+          ))}
+        </div>
       )}
       {draft && draft.missing_keywords.length > 0 && (
         <div className="mt-1.5 flex flex-wrap items-center gap-1 text-xs" data-testid="missing-keywords">

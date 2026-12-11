@@ -37,6 +37,7 @@ export type TailoredContent = Schemas["TailoredContent-Output"];
 export type TailoredContentInput = Schemas["TailoredContent-Input"];
 export type TailoredSection = Schemas["TailoredSection"];
 export type TailoredBullet = Schemas["TailoredBullet"];
+export type AddedKeyword = Schemas["AddedKeyword"];
 
 // Applications
 export type ApplicationStatus = Schemas["ApplicationStatus"];

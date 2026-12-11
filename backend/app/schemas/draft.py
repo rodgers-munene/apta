@@ -54,3 +54,8 @@ class DraftRead(DraftSummary):
     generation_meta: dict[str, Any] = Field(description="Model, prompt, attempts, token usage, and `pdf` once approved.")
     checks: DraftChecks
     pdf: PdfInfo | None = None
+    job_changed: bool = Field(
+        False,
+        description="The job's title, company, location or description was edited after this draft was "
+        "tailored; regenerate to tailor to the new version.",
+    )

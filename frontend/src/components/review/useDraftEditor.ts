@@ -46,6 +46,7 @@ export function fromEditable(e: EditContent): TailoredContent {
     experience: sections(e.experience),
     projects: sections(e.projects),
     skills_to_emphasize: e.skills_to_emphasize ?? [],
+    added_keywords: e.added_keywords ?? [],
     matched_keywords: e.matched_keywords,
     missing_keywords: e.missing_keywords,
     match_score: e.match_score,

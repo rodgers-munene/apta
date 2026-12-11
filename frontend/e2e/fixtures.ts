@@ -44,6 +44,7 @@ export function draft(patch: Partial<TailoredDraft> = {}): TailoredDraft {
     ],
     projects: [],
     skills_to_emphasize: ["Python"],
+    added_keywords: [],
     matched_keywords: ["Python", "FastAPI", "PostgreSQL"],
     missing_keywords: [],
     match_score: 80,
@@ -69,6 +70,7 @@ export function draft(patch: Partial<TailoredDraft> = {}): TailoredDraft {
     generation_meta: {},
     checks: { facts: [], style: [] },
     pdf: null,
+    job_changed: false,
     ...patch,
   };
 }

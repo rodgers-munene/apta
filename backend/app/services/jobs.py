@@ -1,3 +1,4 @@
+import hashlib
 import re
 import uuid
 from dataclasses import dataclass
@@ -40,6 +41,12 @@ _TITLE_NOISE = {
     "full", "time", "fulltime", "permanent", "contract", "m", "f", "d", "x", "w",
 }
 _WORD = re.compile(r"[a-z0-9+#]+")
+
+
+def fingerprint(job: Job) -> str:
+    """Hash of what tailoring reads from a job, so a draft can tell the job was edited after it."""
+    parts = [job.title, job.company, job.location or "", job.description]
+    return hashlib.sha256("\x1f".join(p.strip() for p in parts).encode()).hexdigest()[:16]
 
 
 def dedupe_key(company: str, title: str) -> str:

@@ -23,7 +23,7 @@ from app.services import master_cv as cv_service
 from app.core.config import get_settings
 from app.services.groq_client import LLMError
 from app.services.jd_clean import CleanedJD, clean_job_description
-from app.services.jobs import JobConflict
+from app.services.jobs import JobConflict, fingerprint
 from app.services.tailoring import (
     JSONCompleter,
     TailoringOutputError,
@@ -87,6 +87,7 @@ async def _save_draft(
     instructions: str | None,
     jd: CleanedJD,
     language: str = "en",
+    job_fingerprint: str | None = None,
 ) -> TailoredDraft:
     # Row lock serialises revision numbering per job.
     await session.execute(select(Job.id).where(Job.id == job_id).with_for_update())
@@ -131,6 +132,7 @@ async def _save_draft(
                 "sent_chars": len(jd.text),
                 "removed_paragraphs": jd.removed_paragraphs,
                 "truncated": jd.truncated,
+                "fingerprint": job_fingerprint,  # services.jobs.fingerprint() when tailored
             },
         },
     )
@@ -172,10 +174,13 @@ async def run(
                 title=job.title, company=job.company, location=job.location, description=jd.text
             )
             cv = MasterCVData.model_validate(cv_row.data)
+            job_fingerprint = fingerprint(job)
             await session.commit()  # don't hold a transaction open during the LLM call
 
             result = await generate(llm_factory(), posting, cv, instructions=instructions, language=language)
-            draft = await _save_draft(session, job_id, cv_id, result, cv, instructions, jd, language)
+            draft = await _save_draft(
+                session, job_id, cv_id, result, cv, instructions, jd, language, job_fingerprint
+            )
             log.info(
                 "tailored job=%s revision=%s model=%s prompt=%s attempts=%s tokens=%s+%s latency_ms=%s warnings=%d",
                 job_id, draft.revision, result.model, result.prompt_version, result.attempts,

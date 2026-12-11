@@ -509,6 +509,31 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/drafts/{draft_id}/reopen": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Reopen Draft
+         * @description Make an approved draft editable again, to fix something after approving it.
+         *
+         *     Copies it to a new revision in `draft` (returned), marks the approved one
+         *     `superseded` and moves the job back to `in_review`, where its details can be
+         *     edited and it can be regenerated. Approve the new revision for a new PDF. An
+         *     application already recorded keeps the PDF it was sent with.
+         */
+        post: operations["reopen_draft_drafts__draft_id__reopen_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/drafts/{draft_id}/pdf": {
         parameters: {
             query?: never;
@@ -981,6 +1006,29 @@ export interface paths {
 export type webhooks = Record<string, never>;
 export interface components {
     schemas: {
+        /**
+         * AddedKeyword
+         * @description A posting term the CV doesn't state in words but its highlights clearly show
+         *     (e.g. "SQL" for a highlight about PostgreSQL queries). Shown to the reviewer with
+         *     its evidence, so it can be checked before approving.
+         */
+        AddedKeyword: {
+            /**
+             * Keyword
+             * @description The term in the posting's wording, 1 to 4 words.
+             */
+            keyword: string;
+            /**
+             * Source Ids
+             * @description Highlight ids from the master CV that show it.
+             */
+            source_ids: string[];
+            /**
+             * Reason
+             * @description One short sentence: why the cited highlights show this term.
+             */
+            reason: string;
+        };
         /** AlertPatch */
         AlertPatch: {
             /**
@@ -1507,6 +1555,12 @@ export interface components {
             generation_meta: Record<string, unknown>;
             checks: components["schemas"]["DraftChecks"];
             pdf?: components["schemas"]["PdfInfo"] | null;
+            /**
+             * Job Changed
+             * @description The job's title, company, location or description was edited after this draft was tailored; regenerate to tailor to the new version.
+             * @default false
+             */
+            job_changed: boolean;
         };
         /**
          * DraftStatus
@@ -2761,6 +2815,11 @@ export interface components {
             matched_keywords: string[];
             /** Missing Keywords */
             missing_keywords: string[];
+            /**
+             * Added Keywords
+             * @default []
+             */
+            added_keywords: components["schemas"]["AddedKeyword"][];
             /** Match Score */
             match_score: number;
             /** Cover Letter */
@@ -2786,6 +2845,11 @@ export interface components {
             matched_keywords: string[];
             /** Missing Keywords */
             missing_keywords: string[];
+            /**
+             * Added Keywords
+             * @default []
+             */
+            added_keywords: components["schemas"]["AddedKeyword"][];
             /** Match Score */
             match_score: number;
             /** Cover Letter */
@@ -3843,6 +3907,46 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content?: never;
+            };
+        };
+    };
+    reopen_draft_drafts__draft_id__reopen_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                draft_id: string;
+            };
+            cookie?: {
+                apta_session?: string | null;
+            };
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DraftRead"];
+                };
+            };
+            /** @description The draft (or its job) is not in a state that allows this. */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
             };
         };
     };

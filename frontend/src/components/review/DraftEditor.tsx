@@ -6,11 +6,15 @@
 //
 // In a bullet: Enter splits it into a new bullet, Backspace in an empty one
 // removes it, Alt+↑/↓ moves it.
+//
+// The model picks only the roles and projects that fit the posting; any other
+// one in the master CV can be added back (its highlights become cited bullets)
+// and any can be removed.
 
 import { useEffect, useMemo, useRef, useState, type KeyboardEvent } from "react";
 
 import { Kbd } from "@/components/ui";
-import type { Highlight, MasterCVData } from "@/lib/types";
+import type { AddedKeyword, Highlight, MasterCVData } from "@/lib/types";
 
 import { cvIndex, type CvSection } from "./DraftPane";
 import { newBulletKey, type EditBullet, type EditContent, type EditSection, type SectionKind } from "./useDraftEditor";
@@ -39,6 +43,28 @@ export function DraftEditor({
       [kind]: c[kind].map((s) => (s.ref_id === ref ? { ...s, bullets: fn(s.bullets) } : s)),
     }));
 
+  /** Add a CV role or project, in the CV's order, with one cited bullet per highlight. */
+  const addSection = (kind: SectionKind, ref: string) => {
+    const src = index[kind].get(ref);
+    if (!src) return;
+    const order = [...index[kind].keys()];
+    const bullets = [...src.highlights.values()].map((h) => ({
+      key: newBulletKey(),
+      text: h.text,
+      source_ids: [h.id],
+      keywords_used: [],
+    }));
+    onChange((c) => ({
+      ...c,
+      [kind]: [...c[kind], { ref_id: ref, bullets }].sort(
+        (a, b) => order.indexOf(a.ref_id) - order.indexOf(b.ref_id),
+      ),
+    }));
+    if (bullets[0]) setFocus({ key: bullets[0].key, caret: "end" });
+  };
+  const removeSection = (kind: SectionKind, ref: string) =>
+    onChange((c) => ({ ...c, [kind]: c[kind].filter((s) => s.ref_id !== ref) }));
+
   const sections = (kind: SectionKind, list: EditSection[]) =>
     list.map((section) => {
       const src = index[kind].get(section.ref_id);
@@ -50,9 +76,19 @@ export function DraftEditor({
       };
       return (
         <section key={section.ref_id} className="mb-4" data-section={`${kind}/${section.ref_id}`}>
-          <h4 className="mb-1 font-medium">
-            {src?.heading ?? section.ref_id}
-            {src?.sub && <span className="ml-2 font-normal text-fg-muted">{src.sub}</span>}
+          <h4 className="mb-1 flex items-baseline gap-2 font-medium">
+            <span className="min-w-0 flex-1">
+              {src?.heading ?? section.ref_id}
+              {src?.sub && <span className="ml-2 font-normal text-fg-muted">{src.sub}</span>}
+            </span>
+            <button
+              type="button"
+              onClick={() => removeSection(kind, section.ref_id)}
+              className="shrink-0 text-xs font-normal text-fg-muted hover:text-danger"
+              title={`Leave this ${kind === "experience" ? "role" : "project"} out of the resume`}
+            >
+              Remove {kind === "experience" ? "role" : "project"}
+            </button>
           </h4>
           <ul className="grid gap-1.5">
             {section.bullets.map((b, i) => (
@@ -125,10 +161,12 @@ export function DraftEditor({
       />
       <Heading>Experience</Heading>
       {sections("experience", content.experience)}
-      {content.projects.length > 0 && (
+      <AddSection kind="experience" index={index} used={content.experience} onAdd={addSection} />
+      {(content.projects.length > 0 || index.projects.size > 0) && (
         <>
           <Heading>Projects</Heading>
           {sections("projects", content.projects)}
+          <AddSection kind="projects" index={index} used={content.projects} onAdd={addSection} />
         </>
       )}
       <Heading>Skills to emphasise</Heading>
@@ -136,6 +174,85 @@ export function DraftEditor({
         skills={content.skills_to_emphasize ?? []}
         onChange={(skills_to_emphasize) => onChange((c) => ({ ...c, skills_to_emphasize }))}
       />
+      {(content.added_keywords ?? []).length > 0 && (
+        <>
+          <Heading>Added keywords</Heading>
+          <AddedKeywordsField
+            added={content.added_keywords ?? []}
+            onRemove={(kw) =>
+              onChange((c) => {
+                const k = kw.toLowerCase();
+                return {
+                  ...c,
+                  added_keywords: (c.added_keywords ?? []).filter((a) => a.keyword.toLowerCase() !== k),
+                  skills_to_emphasize: (c.skills_to_emphasize ?? []).filter((x) => x.toLowerCase() !== k),
+                  matched_keywords: c.matched_keywords.filter((x) => x.toLowerCase() !== k),
+                };
+              })
+            }
+          />
+        </>
+      )}
+    </div>
+  );
+}
+
+/** "+ Add role from your CV": the CV's roles (or projects) the draft leaves out. */
+function AddSection({
+  kind,
+  index,
+  used,
+  onAdd,
+}: {
+  kind: SectionKind;
+  index: ReturnType<typeof cvIndex>;
+  used: EditSection[];
+  onAdd: (kind: SectionKind, ref: string) => void;
+}) {
+  const taken = new Set(used.map((s) => s.ref_id));
+  const left = [...index[kind].entries()].filter(([id]) => !taken.has(id));
+  if (left.length === 0) return null;
+  const noun = kind === "experience" ? "role" : "project";
+  return (
+    <select
+      aria-label={`Add a ${noun} from your CV`}
+      value=""
+      onChange={(e) => e.target.value && onAdd(kind, e.target.value)}
+      className="mb-4 h-6 max-w-full rounded border border-dashed border-border bg-bg px-1 text-xs text-fg-muted"
+      data-testid={`add-${noun}`}
+    >
+      <option value="">+ Add {noun} from your CV ({left.length} left out)</option>
+      {left.map(([id, s]) => (
+        <option key={id} value={id}>
+          {s.heading}
+          {s.sub ? ` · ${s.sub}` : ""}
+        </option>
+      ))}
+    </select>
+  );
+}
+
+/** Terms the model added because the CV's highlights show them. Removing one also drops it from skills and matched. */
+function AddedKeywordsField({ added, onRemove }: { added: AddedKeyword[]; onRemove: (keyword: string) => void }) {
+  return (
+    <div className="mb-4 flex flex-wrap gap-1 text-xs">
+      {added.map((a) => (
+        <span
+          key={a.keyword}
+          title={`${a.reason} (cites ${a.source_ids.join(", ")})`}
+          className="inline-flex items-center gap-1 rounded border border-accent/40 px-1.5 text-fg"
+        >
+          {a.keyword}
+          <button
+            type="button"
+            aria-label={`Remove added keyword ${a.keyword}`}
+            onClick={() => onRemove(a.keyword)}
+            className="text-fg-muted hover:text-danger"
+          >
+            ✕
+          </button>
+        </span>
+      ))}
     </div>
   );
 }

@@ -11,7 +11,7 @@ from pydantic import BaseModel
 
 from app.schemas.master_cv import MasterCVData
 
-PROMPT_VERSION = "tailor_v7"
+PROMPT_VERSION = "tailor_v8"
 
 # Words that make generated resumes read as generated. Enforced by the checks too.
 BANNED_PHRASES = [
@@ -22,7 +22,9 @@ BANNED_PHRASES = [
 
 SYSTEM_PROMPT = """\
 You tailor a candidate's resume to one job posting. You work only from the \
-candidate's master CV, which is the single source of truth.
+candidate's master CV, which is the single source of truth. The master CV holds \
+everything the candidate has done; a tailored resume shows only the parts that fit \
+this posting.
 
 Output: one JSON object that matches the provided schema. No prose outside it.
 
@@ -37,6 +39,14 @@ of another role or project, even if it is relevant.
 - A bullet may merge or rephrase cited highlights, and may use the posting's \
 terminology for something the CV already shows (e.g. "role-based access control" \
 -> "RBAC"). It must not claim experience with a tool or skill the CV does not show.
+- Added keywords: a skill or requirement of the posting that the CV doesn't name, but \
+that a highlight's work clearly is or directly includes, may be used, and must then be \
+listed in `added_keywords`. Good: "SQL" for a highlight about PostgreSQL queries, \
+"REST APIs" for a highlight about building HTTP endpoints, "code review" for a \
+highlight about reviewing teammates' pull requests. Never: a named tool, language, \
+framework, cloud, database or certification the CV doesn't name ("MySQL" from \
+PostgreSQL, "AWS" from "deployed to a server"), a number of years, a seniority, a \
+soft skill, or anything that needs a guess. If in doubt, it is missing, not added.
 - Do not state a number of years of experience unless the CV states it.
 - Attribute each tool and achievement only to the role or project where the CV shows \
 it. <allowed_source_ids> lists the tools of each role and project: a tool not in a \
@@ -47,16 +57,18 @@ project in the summary or cover letter.
 - Spoken languages: mention only those in the CV's `languages`, at the level stated there.
 
 Content rules:
-- `experience`: one section for every role in the CV, in the CV's order. 2 to 5 \
-bullets per role, most relevant to the posting first.
+- `experience`: the roles relevant to this posting, in the CV's order. Always \
+include the role named in <latest_role>. Leave out a role whose highlights support \
+none of the posting's requirements. 2 to 5 bullets per role, chosen from that role's \
+highlights that best fit the posting, most relevant first.
 - `projects`: the 1 to 3 projects most relevant to the posting, 2 to 4 bullets each.
 - Bullets: start with a strong past-tense verb (present tense for a current role), \
 at most 30 words, no first person.
 - `summary`: 2 to 3 sentences, no pronouns, aimed at this role, concrete \
 (name the stack and the kind of systems built).
 - Never use these words: {banned}.
-- `skills_to_emphasize`: up to 12 entries copied exactly from <allowed_skills>, most \
-relevant first.
+- `skills_to_emphasize`: up to 12 entries copied exactly from <allowed_skills> or \
+from your `added_keywords`, most relevant first.
 - `matched_keywords`: short keywords (1 to 4 words each, e.g. "PostgreSQL", \
 "role-based access control") for the posting's skills and requirements that the CV \
 evidences, in the posting's wording. Not sentences.
@@ -64,6 +76,11 @@ evidences, in the posting's wording. Not sentences.
 requirements the CV does not evidence. A term listed in the CV (skills, tools or \
 highlights) is matched, not missing. A years-of-experience requirement is missing \
 unless the CV's dates clearly cover it. Leave missing items out of the resume text.
+- `added_keywords`: at most 8 entries, each a posting term (1 to 4 words, in the \
+posting's wording) that follows the added-keywords rule above, with `source_ids` \
+(the highlight ids that show it) and a one-sentence `reason`. Use each one in a \
+bullet that cites one of those highlights, or in `skills_to_emphasize`. Also list it \
+in `matched_keywords`, never in `missing_keywords`. Empty if there are none.
 - `match_score`: 0 to 100, how well the CV covers the posting's core requirements \
 (hard requirements weigh more than nice-to-haves).
 - `cover_letter`: 200 to 260 words of plain text in this shape:
@@ -121,6 +138,13 @@ def allowed_ids(cv: MasterCVData) -> str:
     return "\n".join(lines)
 
 
+def latest_role(cv: MasterCVData) -> str | None:
+    """Id of the most recent role: a current one (latest start first), else the latest end."""
+    if not cv.experience:
+        return None
+    return max(cv.experience, key=lambda e: (e.end is None, e.end or "", e.start)).id
+
+
 def allowed_skills(cv: MasterCVData) -> list[str]:
     """Every skill term the CV states, deduplicated case-insensitively, in CV order."""
     terms = [k for g in cv.skills for k in g.keywords]
@@ -142,8 +166,8 @@ Write `summary`, every bullet's `text` and `cover_letter` in natural, profession
 don't translate them.
 - Write every number exactly as the CV writes it (same digits, "." for decimals, no spaces \
 inside numbers).
-- `skills_to_emphasize` stay copied exactly from <allowed_skills>; `matched_keywords` and \
-`missing_keywords` stay in the posting's wording.
+- `skills_to_emphasize` stay copied exactly from <allowed_skills> or `added_keywords`; \
+`matched_keywords`, `missing_keywords` and `added_keywords` stay in the posting's wording.
 - `cover_letter`: 190 to 260 words, starting "Madame, Monsieur," and ending "Cordialement," \
 and the candidate's name, in the first person ("j'ai conçu ...").
 - Use straight quotes or French guillemets, never curly quotes.
@@ -165,6 +189,8 @@ def build_messages(
         "<allowed_skills>",
         "; ".join(allowed_skills(cv)),
         "</allowed_skills>",
+        "",
+        f"<latest_role>{latest_role(cv) or '(none)'}</latest_role>",
         "",
         "<job_posting>",
         f"Title: {job.title}",

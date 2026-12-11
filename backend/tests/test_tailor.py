@@ -193,14 +193,14 @@ async def test_repair_call_fixes_bad_source_ids(client, session, cv, use_llm):
 
 
 async def test_output_still_invalid_after_repair_fails_job(client, session, cv, use_llm):
-    bad = good_output(experience=[good_output()["experience"][0]])  # drops a role
+    bad = good_output(experience=[good_output()["experience"][1]])  # drops the current role
     use_llm(FakeLLM(bad, bad))
     job_id = await make_job(client)
     await client.post(f"/jobs/{job_id}/tailor")
 
     job = (await client.get(f"/jobs/{job_id}")).json()
     assert job["status"] == "failed"
-    assert "brightpay" in job["error"] and "repair" in job["error"]
+    assert "northwind" in job["error"] and "repair" in job["error"]
     assert await drafts(session, job_id) == []
 
 

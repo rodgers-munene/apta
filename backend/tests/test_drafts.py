@@ -223,3 +223,92 @@ async def test_cover_letter(client, session, cv, use_llm):
     r = await client.get(f"/drafts/{d.id}/cover-letter", params={"download": True})
     assert r.text.startswith("Dear Acme,")
     assert r.headers["content-disposition"] == 'attachment; filename="Alex-Rivera_Acme_Backend-Engineer_Cover-Letter.txt"'
+
+
+# --- reopening an approved draft --------------------------------------------------
+
+async def _mark_approved(session, job_id: str, d: TailoredDraft) -> None:
+    """Approve without rendering a PDF (WeasyPrint isn't needed to test reopening)."""
+    d.status = DraftStatus.approved
+    d.generation_meta = {**d.generation_meta, "pdf": {"filename": "x.pdf", "pages": 1}}
+    job = await session.get(Job, uuid.UUID(job_id))
+    job.status = JobStatus.approved
+    await session.flush()
+    await session.refresh(d)  # updated_at is set by the database
+
+
+async def test_reopen_copies_the_approved_draft_to_an_editable_revision(client, session, cv, use_llm):
+    job_id, [d] = await tailored(client, session, use_llm)
+    content = await edited_content(client, d.id, summary="Edited before approving.")
+    assert (await client.patch(f"/drafts/{d.id}/content", json=content)).status_code == 200
+    await _mark_approved(session, job_id, d)
+
+    r = await client.post(f"/drafts/{d.id}/reopen")
+    assert r.status_code == 201, r.text
+    new = r.json()
+    assert (new["revision"], new["status"], new["pdf"]) == (2, "draft", None)
+    assert new["content"]["summary"] == "Edited before approving." and new["edited"] is True
+    assert new["ai_output"] == (await client.get(f"/drafts/{d.id}")).json()["ai_output"]
+    assert new["generation_meta"]["reopened_from"] == 1 and "pdf" not in new["generation_meta"]
+
+    await session.refresh(d)
+    assert d.status is DraftStatus.superseded
+    assert (await client.get(f"/jobs/{job_id}")).json()["status"] == "in_review"
+
+    # Editable again, and so is the job.
+    content = await edited_content(client, new["id"], summary="Fixed after approving.")
+    assert (await client.patch(f"/drafts/{new['id']}/content", json=content)).status_code == 200
+    assert (await client.patch(f"/jobs/{job_id}", json={"location": "Remote"})).status_code == 200
+
+
+async def test_only_an_approved_draft_can_be_reopened(client, session, cv, use_llm):
+    _, [d] = await tailored(client, session, use_llm)
+    r = await client.post(f"/drafts/{d.id}/reopen")
+    assert r.status_code == 409 and "only an approved draft" in r.json()["detail"]
+    assert (await client.post(f"/drafts/{uuid.uuid4()}/reopen")).status_code == 404
+
+
+async def test_reopen_then_approve_keeps_the_sent_pdf(client, session, cv, use_llm, storage):
+    needs_weasyprint()
+    job_id, [d] = await tailored(client, session, use_llm)
+    assert (await client.post(f"/drafts/{d.id}/approve")).status_code == 200
+    app = (await client.post(f"/jobs/{job_id}/application", json={})).json()
+    sent = (await client.get(f"/applications/{app['id']}/pdf")).content
+
+    new = (await client.post(f"/drafts/{d.id}/reopen")).json()
+    content = await edited_content(client, new["id"], summary="A different summary for the next send.")
+    assert (await client.patch(f"/drafts/{new['id']}/content", json=content)).status_code == 200
+    r = await client.post(f"/drafts/{new['id']}/approve")
+    assert r.status_code == 200, r.text
+    assert r.json()["pdf"]["url"] == f"/drafts/{new['id']}/pdf"
+
+    app = (await client.get(f"/applications/{app['id']}")).json()
+    assert app["revision"] == 1
+    assert (await client.get(f"/applications/{app['id']}/pdf")).content == sent
+    assert [x["status"] for x in (await client.get(f"/jobs/{job_id}/drafts")).json()] == ["approved", "superseded"]
+
+
+# --- the job changing after tailoring ---------------------------------------------
+
+async def test_draft_says_when_the_job_changed_after_tailoring(client, session, cv, use_llm):
+    job_id, [d] = await tailored(client, session, use_llm)
+    assert (await client.get(f"/drafts/{d.id}")).json()["job_changed"] is False
+
+    r = await client.patch(f"/jobs/{job_id}", json={"description": "PostgreSQL, Kafka, Rust, Terraform. On call 1 week in 6."})
+    assert r.status_code == 200
+    assert (await client.get(f"/drafts/{d.id}")).json()["job_changed"] is True
+
+    # Regenerating tailors to the new version.
+    use_llm(FakeLLM(good_output()))
+    assert (await client.post(f"/jobs/{job_id}/tailor")).status_code == 202
+    [_, r2] = await drafts(session, job_id)  # oldest first
+    assert (await client.get(f"/drafts/{r2.id}")).json()["job_changed"] is False
+
+
+async def test_drafts_from_before_the_fingerprint_dont_claim_a_change(client, session, cv, use_llm):
+    job_id, [d] = await tailored(client, session, use_llm)
+    d.generation_meta = {k: v for k, v in d.generation_meta.items() if k != "job_description"}
+    await session.flush()
+    await session.refresh(d)
+    await client.patch(f"/jobs/{job_id}", json={"title": "Staff Engineer"})
+    assert (await client.get(f"/drafts/{d.id}")).json()["job_changed"] is False

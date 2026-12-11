@@ -77,6 +77,22 @@ async def approve_draft(draft_id: uuid.UUID, session: AsyncSession = Depends(get
     return await drafts.read(session, draft)
 
 
+@router.post("/{draft_id}/reopen", response_model=DraftRead, status_code=status.HTTP_201_CREATED, responses=CONFLICT)
+async def reopen_draft(draft_id: uuid.UUID, session: AsyncSession = Depends(get_session)) -> DraftRead:
+    """Make an approved draft editable again, to fix something after approving it.
+
+    Copies it to a new revision in `draft` (returned), marks the approved one
+    `superseded` and moves the job back to `in_review`, where its details can be
+    edited and it can be regenerated. Approve the new revision for a new PDF. An
+    application already recorded keeps the PDF it was sent with."""
+    draft = await _get_or_404(session, draft_id)
+    try:
+        draft = await drafts.reopen(session, draft)
+    except drafts.DraftConflict as e:
+        raise HTTPException(status.HTTP_409_CONFLICT, str(e)) from e
+    return await drafts.read(session, draft)
+
+
 @router.get(
     "/{draft_id}/pdf",
     response_class=FileResponse,

@@ -18,6 +18,7 @@ import type {
   JobListItem,
   JobPage,
   JobStatus,
+  JobUpdate,
   MasterCVCreate,
   operations,
   SearchPrefs,
@@ -258,6 +259,22 @@ export function useSetJobStatus() {
   });
 }
 
+/** Edit a job's details (title, company, location, description). The API refuses while it is analyzing or approved. */
+export function useUpdateJob() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: ({ id, ...body }: { id: string } & Pick<JobUpdate, "title" | "company" | "location" | "description">) =>
+      unwrap(client.PATCH("/jobs/{job_id}", { params: { path: { job_id: id } }, body })),
+    meta: { inlineError: true },
+    onSuccess: (job) => {
+      qc.setQueryData(keys.job(job.id), job);
+      // Drafts say whether the job changed after they were tailored.
+      void qc.invalidateQueries({ queryKey: ["drafts"] });
+      return qc.invalidateQueries({ queryKey: keys.jobs });
+    },
+  });
+}
+
 export type DraftLanguage = "en" | "fr";
 
 /** The language a draft was written in (drafts from before the option are English). */
@@ -303,6 +320,20 @@ export function useApproveDraft() {
     meta: { inlineError: true },
     onSuccess: (draft) => {
       qc.setQueryData(keys.draft(draft.id), draft);
+      return qc.invalidateQueries({ queryKey: keys.jobs });
+    },
+  });
+}
+
+/** Copy an approved draft to a new editable revision; the job goes back to in_review. */
+export function useReopenDraft() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: (id: string) =>
+      unwrap(client.POST("/drafts/{draft_id}/reopen", { params: { path: { draft_id: id } } })),
+    onSuccess: (draft) => {
+      qc.setQueryData(keys.draft(draft.id), draft);
+      void qc.invalidateQueries({ queryKey: ["drafts"] });
       return qc.invalidateQueries({ queryKey: keys.jobs });
     },
   });

@@ -1736,6 +1736,69 @@
         }
       }
     },
+    "/drafts/{draft_id}/reopen": {
+      "post": {
+        "tags": [
+          "drafts"
+        ],
+        "summary": "Reopen Draft",
+        "description": "Make an approved draft editable again, to fix something after approving it.\n\nCopies it to a new revision in `draft` (returned), marks the approved one\n`superseded` and moves the job back to `in_review`, where its details can be\nedited and it can be regenerated. Approve the new revision for a new PDF. An\napplication already recorded keeps the PDF it was sent with.",
+        "operationId": "reopen_draft_drafts__draft_id__reopen_post",
+        "parameters": [
+          {
+            "name": "draft_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Draft Id"
+            }
+          },
+          {
+            "name": "apta_session",
+            "in": "cookie",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Apta Session"
+            }
+          }
+        ],
+        "responses": {
+          "201": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DraftRead"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "The draft (or its job) is not in a state that allows this."
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/drafts/{draft_id}/pdf": {
       "get": {
         "tags": [
@@ -3621,6 +3684,36 @@
   },
   "components": {
     "schemas": {
+      "AddedKeyword": {
+        "properties": {
+          "keyword": {
+            "type": "string",
+            "title": "Keyword",
+            "description": "The term in the posting's wording, 1 to 4 words."
+          },
+          "source_ids": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Source Ids",
+            "description": "Highlight ids from the master CV that show it."
+          },
+          "reason": {
+            "type": "string",
+            "title": "Reason",
+            "description": "One short sentence: why the cited highlights show this term."
+          }
+        },
+        "type": "object",
+        "required": [
+          "keyword",
+          "source_ids",
+          "reason"
+        ],
+        "title": "AddedKeyword",
+        "description": "A posting term the CV doesn't state in words but its highlights clearly show\n(e.g. \"SQL\" for a highlight about PostgreSQL queries). Shown to the reviewer with\nits evidence, so it can be checked before approving."
+      },
       "AlertPatch": {
         "properties": {
           "label": {
@@ -4804,6 +4897,12 @@
                 "type": "null"
               }
             ]
+          },
+          "job_changed": {
+            "type": "boolean",
+            "title": "Job Changed",
+            "description": "The job's title, company, location or description was edited after this draft was tailored; regenerate to tailor to the new version.",
+            "default": false
           }
         },
         "type": "object",
@@ -7838,6 +7937,14 @@
             "type": "array",
             "title": "Missing Keywords"
           },
+          "added_keywords": {
+            "items": {
+              "$ref": "#/components/schemas/AddedKeyword"
+            },
+            "type": "array",
+            "title": "Added Keywords",
+            "default": []
+          },
           "match_score": {
             "type": "integer",
             "maximum": 100.0,
@@ -7902,6 +8009,14 @@
             },
             "type": "array",
             "title": "Missing Keywords"
+          },
+          "added_keywords": {
+            "items": {
+              "$ref": "#/components/schemas/AddedKeyword"
+            },
+            "type": "array",
+            "title": "Added Keywords",
+            "default": []
           },
           "match_score": {
             "type": "integer",

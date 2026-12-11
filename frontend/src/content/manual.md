@@ -25,7 +25,7 @@ Apta is private: only people the admin (the person who runs Apta) has invited ca
 
 The first time you sign in, Apta asks for two things.
 
-1. **Your CV**, as a PDF or Word file. Apta reads it into a form. Check every field: names of employers, dates, and the bullet points under each role. Fill in anything it marks as missing, then **Save**. Everything Apta writes later comes from this CV, so it's worth getting right.
+1. **Your CV**, as a PDF or Word file. Apta reads it into a form. Check every field: names of employers, dates, and the bullet points under each role. Fill in anything it marks as missing, then **Save**. Everything Apta writes later comes from this CV, so it's worth getting right. Put everything in it: every job, project and achievement, even the ones that don't fit most postings. For each job Apta picks only the roles that fit (always keeping your most recent one), so a long CV doesn't make long applications.
 2. **What you're looking for:** job titles, level (junior, mid…), whether you only want remote work, any cities you could work in, and companies to watch. Then tap **Save and find jobs**. The first search takes a few minutes.
 
 You can change both later in **Settings** (CV under "Master CV", the search under "Search preferences").
@@ -55,7 +55,11 @@ Tap a card to open it. On a phone the screen has four tabs:
 - **Cover letter**: a short letter for this job.
 - **PDF**: a preview of the CV as it will look.
 
-**Edit** changes the text yourself. **Regenerate** asks Apta to write it again, with an instruction if you like ("shorter summary", "lead with the data work").
+**Edit** changes the text yourself. In Edit, **Remove role** leaves a job out, and **+ Add role from your CV** brings back one Apta left out, with your CV's bullet points for it. **Regenerate** asks Apta to write it again, with an instruction if you like ("shorter summary", "lead with the data work").
+
+**Added from your experience** (under the job title) lists words from the posting that your CV doesn't say but clearly shows, such as "SQL" when your CV describes PostgreSQL work. Hold or tap one to see why it was added and which lines of your CV show it. If one isn't true for you, remove it in Edit under **Added keywords**. Apta never adds a tool, language or certificate your CV doesn't name; those stay under "Missing from your CV".
+
+**Edit job** (on the Job side) fixes the posting itself: its title, company, location or text, for example when a job came from an alert email with only a snippet. The CV already written isn't changed; Apta then says the job was edited and offers **Regenerate**.
 
 Regenerate can also write the CV and cover letter in **French**: pick it under **Language**. Section headings and dates switch to French too; names of tools, employers and job titles stay as your CV writes them. An instruction can't add facts: a job or a language that isn't in your master CV is left out, so add it there first (spoken languages go under **Languages** in the CV form).
 
@@ -63,7 +67,7 @@ Regenerate can also write the CV and cover letter in **French**: pick it under *
 
 ### Approve and send the PDF
 
-When it's right, tap **Approve**. Apta makes the PDF, and the CV is locked so what you sent can't change. On the **PDF** tab:
+When it's right, tap **Approve**. Apta makes the PDF, and the CV is locked so what you sent can't change. To change it after all, tap **Reopen to edit**: Apta makes a new editable copy and the job goes back to review, so you can edit the CV or the job and approve again for a new PDF. The approved one stays in the revision list, and an application you already recorded keeps the PDF you sent. On the **PDF** tab:
 
 - **Open PDF** shows it in your phone's PDF viewer.
 - **Share** sends the file straight to WhatsApp, email, Google Drive or another app (on phones that support it).

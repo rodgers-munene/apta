@@ -2,6 +2,7 @@
 
     draft (editable) --approve--> approved (locked, PDF on disk, job approved)
     draft --regenerate--> superseded  (pipeline.py)
+    approved --reopen--> superseded, plus a copy as revision N+1 in `draft` (job back to in_review)
 
 Reviewer edits replace `content` wholesale. Only problems that would break the
 resume or its evidence trail are rejected (an unknown role/project or an unknown
@@ -16,7 +17,7 @@ from datetime import UTC, datetime
 from pathlib import Path
 
 from pydantic import ValidationError
-from sqlalchemy import select
+from sqlalchemy import func, select
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -27,6 +28,7 @@ from app.schemas.draft import DraftChecks, DraftRead, DraftSummary, PdfInfo
 from app.schemas.master_cv import MasterCVData
 from app.schemas.tailoring import TailoredContent
 from app.services import pdf, render
+from app.services.jobs import fingerprint
 from app.services.tailoring import check_against_cv, style_warnings
 
 
@@ -76,10 +78,18 @@ def _posting(job: Job) -> JobPosting:
 def checks(content: TailoredContent, cv: MasterCVData, job: Job) -> DraftChecks:
     posting = _posting(job)
     facts = check_against_cv(content, cv, posting)
-    known = {s.lower() for s in allowed_skills(cv)}
+    known = {s.lower() for s in allowed_skills(cv)} | {a.keyword.strip().lower() for a in content.added_keywords}
     if extra := [s for s in content.skills_to_emphasize if s.strip().lower() not in known]:
         facts.append(f"skills_to_emphasize: {extra} are not skills in the CV")
     return DraftChecks(facts=facts, style=style_warnings(content, posting, cv))
+
+
+def job_changed(draft: TailoredDraft, job: Job) -> bool:
+    """The job's title, company, location or description changed after this draft was tailored.
+
+    Drafts from before the fingerprint was stored can't tell, and say no."""
+    tailored = ((draft.generation_meta or {}).get("job_description") or {}).get("fingerprint")
+    return bool(tailored) and tailored != fingerprint(job)
 
 
 def pdf_info(draft: TailoredDraft) -> PdfInfo | None:
@@ -103,6 +113,7 @@ async def read(session: AsyncSession, draft: TailoredDraft) -> DraftRead:
         generation_meta=draft.generation_meta,
         checks=checks(content, ctx.cv, ctx.job),
         pdf=pdf_info(draft),
+        job_changed=job_changed(draft, ctx.job),
     )
 
 
@@ -221,10 +232,10 @@ async def approve(session: AsyncSession, draft: TailoredDraft) -> TailoredDraft:
     await session.refresh(job, with_for_update=True)
     await session.refresh(draft)
     if draft.status is not DraftStatus.draft or job.status is not JobStatus.in_review:
+        # Build the message first: rollback expires both rows.
+        message = f"Draft is {draft.status.value} and job is {job.status.value}; it changed while the PDF was rendering."
         await session.rollback()
-        raise DraftConflict(
-            f"Draft is {draft.status.value} and job is {job.status.value}; it changed while the PDF was rendering."
-        )
+        raise DraftConflict(message)
     now = datetime.now(UTC)
     draft.status = DraftStatus.approved
     draft.approved_at = now
@@ -249,6 +260,52 @@ async def approve(session: AsyncSession, draft: TailoredDraft) -> TailoredDraft:
         raise DraftConflict("Another draft of this job is already approved.") from e
     await session.refresh(draft)
     return draft
+
+
+async def reopen(session: AsyncSession, draft: TailoredDraft) -> TailoredDraft:
+    """Unlock an approved draft for more changes: copy it to revision N+1 in `draft`,
+    mark the approved one superseded and move the job back to `in_review`.
+
+    The approved revision keeps its content and PDF file, and an application that was
+    recorded keeps the PDF copy it pinned, so what was sent stays on record. Approving
+    the new revision renders a new PDF. Raises DraftConflict unless the draft and its
+    job are both approved.
+    """
+    job = await session.get(Job, draft.job_id)
+    # Lock the job (serialises revision numbers with tailoring), then re-check both rows.
+    await session.refresh(job, with_for_update=True)
+    await session.refresh(draft)
+    if draft.status is not DraftStatus.approved or job.status is not JobStatus.approved:
+        message = (
+            f"Draft is {draft.status.value} and job is {job.status.value}; only an approved draft of an "
+            "approved job can be reopened."
+        )
+        await session.rollback()  # expires both rows, so the message is built first
+        raise DraftConflict(message)
+    last = await session.scalar(select(func.max(TailoredDraft.revision)).where(TailoredDraft.job_id == job.id))
+    meta = {k: v for k, v in draft.generation_meta.items() if k != "pdf"}
+    copy = TailoredDraft(
+        job_id=job.id,
+        master_cv_id=draft.master_cv_id,
+        revision=last + 1,
+        model=draft.model,
+        prompt_version=draft.prompt_version,
+        ai_output=draft.ai_output,
+        content=draft.content,
+        matched_keywords=draft.matched_keywords,
+        missing_keywords=draft.missing_keywords,
+        match_score=draft.match_score,
+        cover_letter=draft.cover_letter,
+        generation_meta={**meta, "reopened_from": draft.revision},
+    )
+    draft.status = DraftStatus.superseded
+    job.status = JobStatus.in_review
+    job.error = None
+    session.add(copy)
+    await session.commit()
+    await session.refresh(copy)
+    await session.refresh(draft)  # updated_at is set by the database
+    return copy
 
 
 async def pdf_file(session: AsyncSession, draft: TailoredDraft) -> tuple[Path, str]:

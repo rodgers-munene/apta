@@ -372,3 +372,86 @@ def test_third_person_cover_letter_is_an_error(cv):
     letter = "Dear Hiring Manager,\n\nThis candidate built Kafka pipelines at Northwind Logistics.\n\nAlex Rivera"
     problems = check_against_cv(TailoredContent.model_validate(good_output(cover_letter=letter)), cv, JOB)
     assert any("third person" in p for p in problems)
+
+
+# --- choosing roles and added keywords (tailor_v8) -------------------------------
+
+def test_prompt_names_the_latest_role(cv):
+    prompt = build_messages(JOB, cv)[1]["content"]
+    assert "<latest_role>northwind</latest_role>" in prompt  # the current role
+
+
+def test_latest_role_prefers_a_current_role_then_the_latest_end(cv):
+    from app.prompts.tailor import latest_role
+
+    assert latest_role(cv) == "northwind"
+    ended = cv.model_copy(deep=True)
+    ended.experience[0].end = "2023-01"
+    ended.experience[1].end = "2024-05"
+    assert latest_role(ended) == "brightpay"
+    assert latest_role(cv.model_copy(update={"experience": []})) is None
+
+
+def test_an_older_role_can_be_left_out(cv):
+    out = good_output()
+    out["experience"] = out["experience"][:1]  # only Northwind, the current role
+    assert check_against_cv(TailoredContent.model_validate(out), cv, JOB) == []
+
+
+def test_leaving_out_the_latest_role_is_an_error(cv):
+    out = good_output()
+    out["experience"] = out["experience"][1:]  # only BrightPay
+    problems = check_against_cv(TailoredContent.model_validate(out), cv, JOB)
+    assert problems == ["experience: the most recent role 'northwind' is missing; always include it"]
+
+
+def _added(keyword, *source_ids, reason="Shown by the cited work."):
+    return {"keyword": keyword, "source_ids": list(source_ids), "reason": reason}
+
+
+def test_added_keyword_must_cite_known_highlights(cv):
+    out = good_output(added_keywords=[
+        _added("payment APIs", "brightpay-idempotency"),
+        _added("SRE", "made-up-id"),
+        _added("on-call"),
+    ])
+    problems = check_against_cv(TailoredContent.model_validate(out), cv, JOB)
+    assert problems == [
+        "added_keywords: 'SRE' cites ['made-up-id'], which are not highlight ids in the CV",
+        "added_keywords: 'on-call' cites no highlights; cite the ones that show it or drop it",
+    ]
+
+
+def test_normalize_handles_added_keywords(cv):
+    out = good_output(
+        summary="Backend engineer focused on PostgreSQL and payment APIs.",
+        skills_to_emphasize=["PostgreSQL", "Payment APIs"],  # an added keyword may be a skill
+        matched_keywords=["PostgreSQL"],
+        missing_keywords=["Rust", "payment APIs", "Redis"],
+        added_keywords=[
+            _added("payment APIs", "brightpay-idempotency"),
+            _added("Payment APIs", "brightpay-idempotency"),  # duplicate
+            _added("Redis", "brightpay-throughput"),  # in the CV already, so just matched
+            _added("latency tuning", "northwind-tracking-latency"),  # used nowhere yet
+        ],
+    )
+    content, fixes = normalize(TailoredContent.model_validate(out), cv)
+    assert [a.keyword for a in content.added_keywords] == ["payment APIs", "latency tuning"]
+    assert content.skills_to_emphasize == ["PostgreSQL", "payment APIs", "latency tuning"]
+    assert content.missing_keywords == ["Rust"]
+    assert content.matched_keywords == ["PostgreSQL", "Redis", "payment APIs", "latency tuning"]
+    assert "added_keywords: moved ['Redis'] to matched (they appear in the CV)" in fixes
+    assert "skills_to_emphasize: added ['latency tuning'] (added keywords no bullet uses)" in fixes
+
+
+def test_added_keywords_are_not_flagged_as_matched_but_not_in_cv(cv):
+    from app.services.tailoring import keyword_check
+
+    out = good_output(matched_keywords=["payment APIs"], added_keywords=[_added("payment APIs", "brightpay-idempotency")])
+    assert keyword_check(TailoredContent.model_validate(out), cv)["matched_not_in_cv"] == []
+
+
+def test_drafts_without_added_keywords_still_load():
+    out = good_output()
+    out.pop("added_keywords", None)
+    assert TailoredContent.model_validate(out).added_keywords == []
