@@ -6,7 +6,7 @@ from datetime import UTC, date, datetime, timedelta
 
 import pytest
 
-from app.models import DraftStatus, Job, JobStatus
+from app.models import DraftStatus, Job, JobStatus, TailoredDraft
 from app.services import applications as service
 from tests.test_drafts import tailored
 from tests.test_pdf import needs_weasyprint, storage  # noqa: F401  (fixture)
@@ -181,6 +181,66 @@ async def test_missing_pinned_pdf_is_gone_not_rerendered(client, session, cv, us
     (mine(storage, session) / job_id / "applied-r1.pdf").unlink()
     r = await client.get(a["pdf_url"])
     assert r.status_code == 410 and "missing" in r.json()["detail"]
+
+
+# --- re-pinning after a reopen ----------------------------------------------------
+
+NEW_PDF = b"%PDF-1.7 corrected resume\n"
+
+
+async def reapproved(client, session, storage, job_id: str, old_draft_id: str) -> dict:
+    """Reopen the approved draft, then approve r2 with a stand-in PDF."""
+    r = await client.post(f"/drafts/{old_draft_id}/reopen")
+    assert r.status_code == 201, r.text
+    new = r.json()
+    d = await session.get(TailoredDraft, uuid.UUID(new["id"]))
+    rel = f"{job_id}/r{d.revision}.pdf"
+    (storage / rel).write_bytes(NEW_PDF)
+    d.status, d.approved_at, d.pdf_path = DraftStatus.approved, datetime.now(UTC), rel
+    d.generation_meta = {**d.generation_meta, "pdf": {"filename": "Resume-r2.pdf"}}
+    (await session.get(Job, uuid.UUID(job_id))).status = JobStatus.approved
+    await session.commit()
+    return new
+
+
+async def test_repin_moves_the_application_to_the_reapproved_revision(client, session, cv, use_llm, storage):
+    job_id = await approved_job(client, session, use_llm, storage)
+    a = await apply(client, job_id, channel="Email")
+    a = (await client.post(f"/applications/{a['id']}/status", json={"status": "interviewing"})).json()
+    new = await reapproved(client, session, storage, job_id, a["draft_id"])
+
+    # Approving again leaves the application alone until you re-pin it.
+    assert (await client.get(f"/applications/{a['id']}")).json()["revision"] == 1
+
+    r = await client.post(f"/applications/{a['id']}/repin")
+    assert r.status_code == 200, r.text
+    b = r.json()
+    assert (b["revision"], b["draft_id"], b["pdf_filename"]) == (2, new["id"], "Resume-r2.pdf")
+    assert b["pdf_sha256"] == hashlib.sha256(NEW_PDF).hexdigest()
+    # The rest of the application is untouched.
+    assert (b["status"], b["channel"], b["applied_at"]) == ("interviewing", "Email", a["applied_at"])
+    assert [e["status"] for e in b["events"]] == ["applied", "interviewing"]
+
+    folder = mine(storage, session) / job_id
+    assert (folder / "applied-r2.pdf").read_bytes() == NEW_PDF
+    assert not (folder / "applied-r1.pdf").exists()
+    assert (await client.get(b["pdf_url"])).content == NEW_PDF
+
+    # Already on r2.
+    r = await client.post(f"/applications/{a['id']}/repin")
+    assert r.status_code == 409 and "already has r2" in r.json()["detail"]
+
+
+async def test_repin_needs_an_approved_job(client, session, cv, use_llm, storage):
+    job_id = await approved_job(client, session, use_llm, storage)
+    a = await apply(client, job_id)
+    assert (await client.post(f"/applications/{a['id']}/repin")).status_code == 409  # same revision
+    assert (await client.post(f"/drafts/{a['draft_id']}/reopen")).status_code == 201
+    r = await client.post(f"/applications/{a['id']}/repin")
+    assert r.status_code == 409 and "in_review" in r.json()["detail"]
+    # The pinned copy is still there.
+    assert (await client.get(a["pdf_url"])).content == FAKE_PDF
+    assert (await client.post(f"/applications/{uuid.uuid4()}/repin")).status_code == 404
 
 
 # --- listing ----------------------------------------------------------------------

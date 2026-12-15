@@ -537,7 +537,9 @@ export function ReviewView({ jobId }: { jobId: string }) {
         onPrev={() => go(-1)}
         onNext={() => go(1)}
       />
-      {j.status === "approved" && <ApplicationBar job={j} />}
+      {j.status === "approved" && (
+        <ApplicationBar job={j} approvedRevision={drafts.data?.find((x) => x.status === "approved")?.revision} />
+      )}
       {d && (d.checks.facts.length > 0 || d.checks.style.length > 0) && <Checks draft={d} />}
       {mobile ? (
         // A phone: the job and the draft are tabs of one pane.
@@ -604,7 +606,7 @@ export function ReviewView({ jobId }: { jobId: string }) {
           job back to In review. You can then edit the draft or the job, and approve again for a new PDF.
         </p>
         <p className="mb-3 text-xs text-fg-muted">
-          r{d?.revision} and its PDF stay on record. A recorded application keeps the PDF that was sent.
+          r{d?.revision} and its PDF stay on record. A recorded application keeps the PDF that was sent until you choose the new one.
         </p>
         {reopen.isError && (
           <p role="alert" className="mb-3 text-xs text-danger">

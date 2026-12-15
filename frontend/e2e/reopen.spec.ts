@@ -1,6 +1,7 @@
 import { expect, test, type Page } from "@playwright/test";
 
 import { CV_ID, cv, draft, DRAFT_ID, job, JOB_ID, listItem, summary } from "./fixtures";
+import { APP_ID, application } from "./applicationsFixture";
 import { mockApi } from "./mock";
 
 /**
@@ -84,7 +85,7 @@ test("reopen an approved draft, then the job can be edited too", async ({ page }
 
   await page.getByRole("button", { name: "Reopen to edit" }).click();
   const dialog = page.getByRole("dialog");
-  await expect(dialog).toContainText("A recorded application keeps the PDF that was sent.");
+  await expect(dialog).toContainText("A recorded application keeps the PDF that was sent until you choose the new one.");
   await dialog.getByRole("button", { name: "Reopen", exact: true }).click();
 
   await expect(page.getByText("r2 is open for editing.")).toBeVisible();
@@ -94,6 +95,42 @@ test("reopen an approved draft, then the job can be edited too", async ({ page }
   await expect(page.getByRole("button", { name: "Reopen to edit" })).toHaveCount(0);
   await page.getByTestId("edit-job").click();
   await expect(page.getByTestId("job-form")).toBeVisible();
+});
+
+test("after approving r2, the application can take r2's PDF", async ({ page }) => {
+  const r2 = draft({ id: DRAFT2_ID, revision: 2, status: "approved", approved_at: "2026-01-02T09:00:00Z", pdf });
+  const r1 = { ...draft({ status: "superseded" }), pdf: null };
+  let app = application({ revision: 1, draft_id: DRAFT_ID, channel: "Email" });
+  let repins = 0;
+  await mockApi(page, {
+    "GET /jobs": page1([listItem(job({ status: "approved" }))]),
+    "GET /cv/active": { json: cv },
+    [`GET /cv/${CV_ID}`]: { json: cv },
+    [`GET /jobs/${JOB_ID}`]: { json: job({ status: "approved" }) },
+    [`GET /jobs/${JOB_ID}/drafts`]: { json: [summary(r2), summary(r1)] },
+    [`GET /drafts/${DRAFT2_ID}`]: { json: r2 },
+    [`GET /drafts/${DRAFT_ID}`]: { json: r1 },
+    [`GET /jobs/${JOB_ID}/application`]: () => ({ json: app }),
+    [`POST /applications/${APP_ID}/repin`]: () => {
+      repins++;
+      app = { ...app, revision: 2, draft_id: DRAFT2_ID };
+      return { json: app };
+    },
+  });
+  await page.goto(`/jobs/${JOB_ID}`);
+  await hydrated(page, "[data-pane=draft] [role=toolbar]");
+
+  const bar = page.getByTestId("application-bar");
+  await expect(bar).toContainText("sent r1");
+  await bar.getByTestId("repin").click();
+  const dialog = page.getByRole("dialog");
+  await expect(dialog).toContainText("The application has r1's PDF.");
+  await dialog.getByRole("button", { name: "Use r2" }).click();
+
+  await expect(page.getByText("The application now has r2's PDF.")).toBeVisible();
+  expect(repins).toBe(1);
+  await expect(bar).toContainText("sent r2");
+  await expect(bar.getByTestId("repin")).toHaveCount(0);
 });
 
 test("edit the job, then the draft says it was tailored to the old version", async ({ page }) => {

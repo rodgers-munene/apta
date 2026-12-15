@@ -707,6 +707,29 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/applications/{application_id}/repin": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Repin Pdf
+         * @description Pin the job's current approved revision as what was sent, replacing the earlier copy.
+         *
+         *     Use it after reopening and approving the draft again, when you sent the new PDF.
+         *     409 if the job isn't approved or the application already has that revision.
+         */
+        post: operations["repin_pdf_applications__application_id__repin_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/applications/{application_id}/pdf": {
         parameters: {
             query?: never;
@@ -4327,6 +4350,46 @@ export interface operations {
         };
     };
     undo_status_applications__application_id__status_last_delete: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                application_id: string;
+            };
+            cookie?: {
+                apta_session?: string | null;
+            };
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApplicationRead"];
+                };
+            };
+            /** @description The application (or its job) is not in a state that allows this. */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    repin_pdf_applications__application_id__repin_post: {
         parameters: {
             query?: never;
             header?: never;

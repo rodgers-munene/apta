@@ -2,7 +2,8 @@
 
 An application is created for an `approved` job. It pins the approved draft and
 copies its PDF to storage/pdfs/{user_id}/{job_id}/applied-r{revision}.pdf, so what was sent
-stays fixed. Every status change is an ApplicationEvent with the date it happened.
+stays fixed. If the draft is reopened and approved again, repin() moves the
+application to the new revision (you sent the corrected PDF). Every status change is an ApplicationEvent with the date it happened.
 """
 
 import asyncio
@@ -101,17 +102,9 @@ async def create(session: AsyncSession, job: Job, data: ApplicationCreate) -> Ap
 
     Raises ApplicationConflict (job not approved, or already applied) or InvalidDate.
     """
-    if job.status is not JobStatus.approved:
-        raise ApplicationConflict(f"Job is {job.status.value}; approve a draft before recording the application.")
-    if await get_for_job(session, job.id) is not None:
+    if job.status is JobStatus.approved and await get_for_job(session, job.id) is not None:
         raise ApplicationConflict("This job already has an application.")
-    draft = (
-        await session.execute(
-            select(TailoredDraft).where(TailoredDraft.job_id == job.id, TailoredDraft.status == DraftStatus.approved)
-        )
-    ).scalar_one_or_none()
-    if draft is None:
-        raise ApplicationConflict("Job has no approved draft.")
+    draft = await _approved_draft(session, job)
 
     now = datetime.now(UTC)
     applied_at = _when(data.applied_at, now)
@@ -137,6 +130,47 @@ async def create(session: AsyncSession, job: Job, data: ApplicationCreate) -> Ap
     )
     session.add(app)
     await session.commit()
+    return await get(session, app.id)
+
+
+async def _approved_draft(session: AsyncSession, job: Job) -> TailoredDraft:
+    if job.status is not JobStatus.approved:
+        raise ApplicationConflict(f"Job is {job.status.value}; approve a draft before recording the application.")
+    draft = (
+        await session.execute(
+            select(TailoredDraft).where(TailoredDraft.job_id == job.id, TailoredDraft.status == DraftStatus.approved)
+        )
+    ).scalar_one_or_none()
+    if draft is None:
+        raise ApplicationConflict("Job has no approved draft.")
+    return draft
+
+
+async def repin(session: AsyncSession, app: Application) -> Application:
+    """Point the application at the job's current approved draft and pin a copy of its PDF.
+
+    For a draft reopened and approved again after you applied, e.g. when you sent the
+    corrected resume. The earlier pinned copy is removed. Raises ApplicationConflict when
+    the job isn't approved or the application already has this revision.
+    """
+    job = app.job
+    draft = await _approved_draft(session, job)
+    if draft.id == app.draft_id:
+        raise ApplicationConflict(f"The application already has r{draft.revision}'s PDF.")
+
+    src, filename = await drafts.pdf_file(session, draft)
+    rel = Path(str(job.user_id)) / str(job.id) / f"applied-r{draft.revision}.pdf"
+    sha = await asyncio.to_thread(_pin, src, pdf.storage_dir() / rel)
+    old = pdf.storage_dir() / app.pdf_path
+
+    app.draft_id = draft.id
+    app.revision = draft.revision
+    app.pdf_path = str(rel)
+    app.pdf_sha256 = sha
+    app.pdf_filename = filename
+    await session.commit()
+    if old != pdf.storage_dir() / rel:
+        old.unlink(missing_ok=True)
     return await get(session, app.id)
 
 

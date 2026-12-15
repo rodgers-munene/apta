@@ -514,6 +514,17 @@ export function useUndoApplicationStatus() {
   });
 }
 
+/** Pin the job's newer approved revision as what was sent (after reopening and approving again). */
+export function useRepinApplication() {
+  const written = useApplicationWrite();
+  return useMutation({
+    mutationFn: (id: string) =>
+      unwrap(client.POST("/applications/{application_id}/repin", { params: { path: { application_id: id } } })),
+    meta: { inlineError: true },
+    onSuccess: written,
+  });
+}
+
 export function useDeleteApplication() {
   const qc = useQueryClient();
   return useMutation({

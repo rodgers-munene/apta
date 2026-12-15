@@ -6,13 +6,18 @@ import { useState, type FormEvent } from "react";
 import { dayToTime, localDate, relativeDay, shortDate } from "@/components/applications/labels";
 import { Button, cn, Dialog, Kbd, StatusBadge, useToast } from "@/components/ui";
 import { useHotkeys } from "@/lib/hotkeys";
-import { useCreateApplication, useJobApplication } from "@/lib/queries";
+import { useCreateApplication, useJobApplication, useRepinApplication } from "@/lib/queries";
 import type { ApplicationCreate, Job } from "@/lib/types";
 
-/** Under the header of an approved job: record that you applied (a), or where the application stands. */
-export function ApplicationBar({ job }: { job: Job }) {
+/**
+ * Under the header of an approved job: record that you applied (a), or where the application stands.
+ * After a reopen and a new approval, it offers to pin the newer revision as what was sent.
+ */
+export function ApplicationBar({ job, approvedRevision }: { job: Job; approvedRevision?: number }) {
   const app = useJobApplication(job.id);
+  const repin = useRepinApplication();
   const [recording, setRecording] = useState(false);
+  const [repinning, setRepinning] = useState(false);
   const toast = useToast();
 
   useHotkeys(
@@ -32,6 +37,17 @@ export function ApplicationBar({ job }: { job: Job }) {
 
   if (app.isPending) return null;
   const a = app.data;
+  const newer = a && approvedRevision !== undefined && approvedRevision !== a.revision ? approvedRevision : null;
+
+  const doRepin = () => {
+    if (!a || repin.isPending) return;
+    repin.mutate(a.id, {
+      onSuccess: (b) => {
+        setRepinning(false);
+        toast(`The application now has r${b.revision}'s PDF.`, "ok");
+      },
+    });
+  };
   return (
     <div
       className="flex flex-wrap items-center gap-x-3 gap-y-1 border-b border-border bg-bg-subtle px-4 py-1.5 text-xs"
@@ -45,6 +61,11 @@ export function ApplicationBar({ job }: { job: Job }) {
             applied {shortDate(a.applied_at)}
             {a.channel ? ` via ${a.channel}` : ""} · sent r{a.revision}
           </span>
+          {newer !== null && (
+            <Button size="sm" onClick={() => setRepinning(true)} data-testid="repin">
+              Sent r{newer} instead?
+            </Button>
+          )}
           {a.follow_up_on && (
             <span className={cn(a.follow_up_due ? "text-warn" : "text-fg-muted")}>
               follow up {relativeDay(a.follow_up_on)}
@@ -67,6 +88,26 @@ export function ApplicationBar({ job }: { job: Job }) {
       )}
       <Dialog open={recording} onClose={() => setRecording(false)} title="Record application">
         {recording && <RecordForm job={job} onClose={() => setRecording(false)} />}
+      </Dialog>
+      <Dialog open={repinning} onClose={() => setRepinning(false)} title={`Use r${newer ?? ""}'s PDF for this application?`}>
+        <p className="mb-2 text-xs text-fg-muted">
+          The application has r{a?.revision}&apos;s PDF. Do this if you sent r{newer}, for example after fixing the
+          resume and sending it again.
+        </p>
+        <p className="mb-3 text-xs text-fg-muted">
+          r{a?.revision}&apos;s copy is removed from the application. Its status, dates and notes stay the same.
+        </p>
+        {repin.isError && (
+          <p role="alert" className="mb-3 text-xs text-danger">
+            {repin.error.message}
+          </p>
+        )}
+        <div className="flex justify-end gap-2">
+          <Button onClick={() => setRepinning(false)}>Cancel</Button>
+          <Button variant="primary" data-autofocus disabled={repin.isPending} onClick={doRepin}>
+            {repin.isPending ? "Saving…" : `Use r${newer ?? ""}`}
+          </Button>
+        </div>
       </Dialog>
     </div>
   );

@@ -67,7 +67,7 @@ Regenerate can also write the CV and cover letter in **French**: pick it under *
 
 ### Approve and send the PDF
 
-When it's right, tap **Approve**. Apta makes the PDF, and the CV is locked so what you sent can't change. To change it after all, tap **Reopen to edit**: Apta makes a new editable copy and the job goes back to review, so you can edit the CV or the job and approve again for a new PDF. The approved one stays in the revision list, and an application you already recorded keeps the PDF you sent. On the **PDF** tab:
+When it's right, tap **Approve**. Apta makes the PDF, and the CV is locked so what you sent can't change. To change it after all, tap **Reopen to edit**: Apta makes a new editable copy and the job goes back to review, so you can edit the CV or the job and approve again for a new PDF. The approved one stays in the revision list, and an application you already recorded keeps the PDF you sent. If you send the new one instead, tap **Sent r2 instead?** on the application bar and the application takes the new PDF. On the **PDF** tab:
 
 - **Open PDF** shows it in your phone's PDF viewer.
 - **Share** sends the file straight to WhatsApp, email, Google Drive or another app (on phones that support it).

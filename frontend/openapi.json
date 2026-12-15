@@ -2645,6 +2645,69 @@
         }
       }
     },
+    "/applications/{application_id}/repin": {
+      "post": {
+        "tags": [
+          "applications"
+        ],
+        "summary": "Repin Pdf",
+        "description": "Pin the job's current approved revision as what was sent, replacing the earlier copy.\n\nUse it after reopening and approving the draft again, when you sent the new PDF.\n409 if the job isn't approved or the application already has that revision.",
+        "operationId": "repin_pdf_applications__application_id__repin_post",
+        "parameters": [
+          {
+            "name": "application_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Application Id"
+            }
+          },
+          {
+            "name": "apta_session",
+            "in": "cookie",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Apta Session"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApplicationRead"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "The application (or its job) is not in a state that allows this."
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/applications/{application_id}/pdf": {
       "get": {
         "tags": [

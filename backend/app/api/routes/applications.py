@@ -171,6 +171,20 @@ async def delete_application(application_id: uuid.UUID, session: AsyncSession = 
     return Response(status_code=status.HTTP_204_NO_CONTENT)
 
 
+@router.post("/applications/{application_id}/repin", response_model=ApplicationRead, responses=CONFLICT)
+async def repin_pdf(application_id: uuid.UUID, session: AsyncSession = Depends(get_session)) -> ApplicationRead:
+    """Pin the job's current approved revision as what was sent, replacing the earlier copy.
+
+    Use it after reopening and approving the draft again, when you sent the new PDF.
+    409 if the job isn't approved or the application already has that revision.
+    """
+    app = await _get_or_404(session, application_id)
+    try:
+        return _read(await service.repin(session, app))
+    except (ApplicationConflict, draft_service.DraftConflict) as e:
+        raise HTTPException(status.HTTP_409_CONFLICT, str(e)) from e
+
+
 @router.get(
     "/applications/{application_id}/pdf",
     response_class=FileResponse,
